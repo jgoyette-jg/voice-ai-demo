@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/api", "apps/interpreter", "spikes"]
+  "include": ["packages/*/src", "packages/*/test", "apps/api", "apps/interpreter", "infra", "spikes"]
 }

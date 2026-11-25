@@ -14,6 +14,10 @@ import {
 } from '@livekit/rtc-node';
 
 export const SAMPLE_RATE = 48_000;
+export const OPERATOR = 'operator';
+
+/** Until the API assigns rooms, Room B is named after Room A. */
+export const deskRoomFor = (roomA: string) => roomA.replace(/^(call-)?/, 'desk-');
 
 /** Publishes audio into one room. */
 export class Sink {

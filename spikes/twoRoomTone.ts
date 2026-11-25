@@ -8,9 +8,11 @@
  *
  * Includes a negative control (naive one-room layout must leak), so a broken detector cannot pass.
  */
-import { AudioFrame, AudioStream, Room, RoomEvent, SimulateScenarioKind, TrackKind } from '@livekit/rtc-node';
+import { Room, RoomEvent, SimulateScenarioKind } from '@livekit/rtc-node';
 import { AccessToken, RoomServiceClient, type VideoGrant } from 'livekit-server-sdk';
-import { runLeg, SAMPLE_RATE, Sink } from '../apps/interpreter/src/bridge.ts';
+import { runLeg, Sink } from '../apps/interpreter/src/bridge.ts';
+import { toneAs } from '../apps/interpreter/src/selfTest.ts';
+import { Ear, speak } from './ear.ts';
 
 const url = process.env.LIVEKIT_URL ?? 'ws://127.0.0.1:7880';
 const key = process.env.LIVEKIT_API_KEY ?? 'devkey';
@@ -35,82 +37,6 @@ async function join(room: string, identity: string, grant: Partial<VideoGrant> =
   return r;
 }
 
-function tone(freq: number) {
-  const n = SAMPLE_RATE / 100; // 10 ms
-  let phase = 0;
-  return () => {
-    const data = new Int16Array(n);
-    for (let i = 0; i < n; i++) data[i] = Math.sin((2 * Math.PI * freq * phase++) / SAMPLE_RATE) * 8000;
-    return new AudioFrame(data, SAMPLE_RATE, 1, n);
-  };
-}
-
-async function speak(room: Room, freq: number, stop: AbortSignal) {
-  const sink = await Sink.publish(room, `tone-${freq}`);
-  const next = tone(freq);
-  void (async () => {
-    while (!stop.aborted) await sink.write(next());
-  })().catch(() => {});
-}
-
-/** Stand-in for STT/LLM/TTS: emits its own tone for as long as it hears someone. */
-const interpretAs = (freq: number) => {
-  const next = tone(freq);
-  return async function* (frames: AsyncIterable<AudioFrame>) {
-    let held = 0;
-    for await (const f of frames) {
-      held += f.samplesPerChannel;
-      for (; held >= SAMPLE_RATE / 100; held -= SAMPLE_RATE / 100) yield next();
-    }
-  };
-};
-
-/** Goertzel: amplitude of one frequency. */
-function level(samples: Int16Array, freq: number): number {
-  const c = 2 * Math.cos((2 * Math.PI * freq) / SAMPLE_RATE);
-  let a = 0;
-  let b = 0;
-  for (const x of samples) [a, b] = [x + c * a - b, a];
-  return (2 * Math.sqrt(Math.max(0, a * a + b * b - c * a * b))) / samples.length;
-}
-
-/** Hears everything in the room, like the SIP mixer. Tracks the peak per frequency since reset. */
-class Ear {
-  private peaks = new Map<number, number>();
-  constructor(room: Room) {
-    const attach = (track: ConstructorParameters<typeof AudioStream>[0]) => void this.pump(track).catch(() => {});
-    room.on(RoomEvent.TrackSubscribed, (t) => {
-      if (t.kind === TrackKind.KIND_AUDIO) attach(t);
-    });
-    for (const p of room.remoteParticipants.values())
-      for (const pub of p.trackPublications.values()) if (pub.track?.kind === TrackKind.KIND_AUDIO) attach(pub.track);
-  }
-  private async pump(track: ConstructorParameters<typeof AudioStream>[0]) {
-    const reader = new AudioStream(track, { sampleRate: SAMPLE_RATE, numChannels: 1 }).getReader();
-    const window = new Int16Array(SAMPLE_RATE / 10);
-    let fill = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      for (const s of value.data) {
-        window[fill++] = s;
-        if (fill < window.length) continue;
-        fill = 0;
-        for (const f of ALL) this.peaks.set(f, Math.max(this.peaks.get(f) ?? 0, level(window, f)));
-      }
-    }
-  }
-  reset() {
-    this.peaks.clear();
-  }
-  get(freq: number) {
-    return Math.round(this.peaks.get(freq) ?? 0);
-  }
-  toString() {
-    return ALL.map((f) => `${f}Hz=${this.get(f)}`).join('  ');
-  }
-}
-
 const HEARD = 1500;
 // Speech codecs leave small sidebands, so "silent" is a small fraction of the 8000 amplitude.
 const SILENT = 100;
@@ -133,7 +59,7 @@ async function main() {
     const one = `spike-${run}-naive`;
     const halt = new AbortController();
     const phone = await join(one, 'customer');
-    const ear = new Ear(phone);
+    const ear = new Ear(phone, ALL);
     await speak(await join(one, 'operator'), OPERATOR, halt.signal);
     await sleep(2500);
     check('control: one-room layout leaks the operator (detector works)', ear.get(OPERATOR) > HEARD, ear);
@@ -146,15 +72,15 @@ async function main() {
   const operatorA = await join(A, 'operator-listen', { canPublish: false });
   const interpA = await join(A, 'interpreter');
   const interpB = await join(B, 'interpreter');
-  const phoneEar = new Ear(phone);
-  const operatorEar = new Ear(operatorB);
-  const originalEar = new Ear(operatorA);
+  const phoneEar = new Ear(phone, ALL);
+  const operatorEar = new Ear(operatorB, ALL);
+  const originalEar = new Ear(operatorA, ALL);
 
   await speak(phone, CUSTOMER, stop.signal);
   await speak(operatorB, OPERATOR, stop.signal);
   const stopLegs = [
-    await runLeg({ from: interpB, speaker: 'operator', to: interpA, trackName: 'to-customer', process: interpretAs(TO_CUSTOMER) }),
-    await runLeg({ from: interpA, speaker: 'customer', to: interpB, trackName: 'to-operator', process: interpretAs(TO_OPERATOR) }),
+    await runLeg({ from: interpB, speaker: 'operator', to: interpA, trackName: 'to-customer', process: toneAs(TO_CUSTOMER) }),
+    await runLeg({ from: interpA, speaker: 'customer', to: interpB, trackName: 'to-operator', process: toneAs(TO_OPERATOR) }),
   ];
   await sleep(3000);
   isolated('steady state', phoneEar);
