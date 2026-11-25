@@ -1,0 +1,33 @@
+import { z } from 'zod';
+
+/** What the operator reads before claiming a call. Model-proposed, schema-validated. */
+export const Brief = z.object({
+  reason: z.string().min(1).max(500),
+  language: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/),
+  facts: z.array(z.string().max(300)).max(20).default([]),
+  openQuestions: z.array(z.string().max(300)).max(10).default([]),
+});
+export type Brief = z.infer<typeof Brief>;
+
+const base = { eventId: z.string().min(1).max(200), at: z.coerce.date() };
+
+export const CallEvent = z.discriminatedUnion('type', [
+  z.object({ ...base, type: z.literal('dialing') }),
+  z.object({ ...base, type: z.literal('ai_joined') }),
+  z.object({ ...base, type: z.literal('person_requested'), brief: Brief }),
+  z.object({ ...base, type: z.literal('claimed'), operatorId: z.string().min(1) }),
+  z.object({ ...base, type: z.literal('bridge_requested'), attempt: z.number().int().min(1) }),
+  z.object({ ...base, type: z.literal('bridge_ready'), attempt: z.number().int().min(1) }),
+  z.object({ ...base, type: z.literal('bridge_lost'), attempt: z.number().int().min(1) }),
+  z.object({ ...base, type: z.literal('released'), operatorId: z.string().min(1) }),
+  z.object({ ...base, type: z.literal('offer_expired') }),
+  z.object({ ...base, type: z.literal('hangup'), reason: z.string().max(200).default('unknown') }),
+]);
+export type CallEvent = z.infer<typeof CallEvent>;
+
+/** Event without its envelope, for callers that let the store assign id and time. */
+export type CallEventBody = CallEvent extends infer E
+  ? E extends CallEvent
+    ? Omit<E, 'eventId' | 'at'>
+    : never
+  : never;

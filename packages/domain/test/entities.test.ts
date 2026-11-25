@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { compare, extract, isCritical } from '../src/index.ts';
+
+const check = (en: string, es: string) => compare(extract(en, 'en'), extract(es, 'es'));
+
+describe('equivalent across languages', () => {
+  it.each([
+    ['Take 2 tablets every 8 hours.', 'Tome dos tabletas cada ocho horas.'],
+    ['Take five hundred milligrams of metformin twice a day.', 'Tome 500 miligramos de metformina dos veces al día.'],
+    ['Take twenty five milligrams.', 'Tome veinticinco miligramos.'],
+    ['Take thirty-five units of insulin.', 'Tome treinta y cinco unidades de insulina.'],
+    ['Take 2.5 ml.', 'Tome 2,5 mililitros.'],
+    ['Take 1,000 mg.', 'Tome 1.000 mg.'],
+    ['Take one thousand milligrams.', 'Tome mil miligramos.'],
+    ['Take two thousand five hundred mg.', 'Tome dos mil quinientos mg.'],
+    ['Take 1,200 mg.', 'Tome mil doscientos mg.'],
+    ['Take one hundred and twenty mg.', 'Tome ciento veinte mg.'],
+    ['Do not take ibuprofen.', 'No tome ibuprofeno.'],
+    ['I will check on that for you.', 'Voy a revisar una cosa por usted.'],
+    ['Take it once every day.', 'Tómelo una vez cada día.'],
+    ['Take eleven units.', 'Tome once unidades.'],
+  ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [] }));
+});
+
+describe('unsafe differences block', () => {
+  it.each([
+    ['fifteen vs fifty', 'Take fifteen milligrams.', 'Tome cincuenta miligramos.'],
+    ['ten times the dose', 'Take 2.5 mg.', 'Tome 25 mg.'],
+    ['dropped number', 'Take 2 tablets.', 'Tome las tabletas.'],
+    ['invented number', 'Take the tablets.', 'Tome 3 tabletas.'],
+    ['wrong unit', 'Take 5 mg.', 'Tome 5 ml.'],
+    ['micrograms vs milligrams', 'Take 50 micrograms.', 'Tome 50 miligramos.'],
+    ['wrong drug', 'Take warfarin.', 'Tome metformina.'],
+    ['dropped drug', 'Take 5 mg of warfarin.', 'Tome 5 mg.'],
+  ])('%s', (_name, en, es) => expect(check(en, es).blocking.length).toBeGreaterThan(0));
+});
+
+it('flags lost negation without blocking', () => {
+  expect(check('Do not drive.', 'Conduzca.')).toEqual({ blocking: [], advisory: ['negation may differ'] });
+});
+
+it('keeps separate spoken digits separate', () => {
+  expect(extract('room two three', 'en').numbers).toEqual(['2', '3']);
+});
+
+it('only holds sentences with critical content', () => {
+  expect(isCritical(extract('Thank you for calling.', 'en'))).toBe(false);
+  expect(isCritical(extract('Take warfarin.', 'en'))).toBe(true);
+});

@@ -1,0 +1,25 @@
+{
+  "name": "voice-ai-demo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "db:up": "docker compose up -d --wait postgres",
+    "sfu:up": "docker compose up -d livekit",
+    "spike:rooms": "tsx --env-file-if-exists=.env spikes/twoRoomTone.ts"
+  },
+  "devDependencies": {
+    "@livekit/rtc-node": "^1.2.3",
+    "@types/node": "^24.19.2",
+    "@types/pg": "^8.23.1",
+    "livekit-server-sdk": "^2.20.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

@@ -1,0 +1,90 @@
+import type { Brief, CallEvent } from './events.ts';
+
+export const CALL_STATES = [
+  'queued',
+  'dialing',
+  'ai_active',
+  'offered',
+  'claimed',
+  'bridging',
+  'live',
+  'degraded',
+  'ended',
+] as const;
+export type CallState = (typeof CALL_STATES)[number];
+
+export interface Call {
+  state: CallState;
+  operatorId: string | null;
+  brief: Brief | null;
+  /** Interpreter generation. Events from an older, dead interpreter are ignored. */
+  bridgeAttempt: number;
+  endReason: string | null;
+}
+
+export const newCall = (): Call => ({
+  state: 'queued',
+  operatorId: null,
+  brief: null,
+  bridgeAttempt: 0,
+  endReason: null,
+});
+
+export type Outcome = { ok: true; call: Call } | { ok: false; reason: string };
+
+const WITH_OPERATOR: readonly CallState[] = ['claimed', 'bridging', 'live', 'degraded'];
+
+/** The only place call transitions are defined. Pure: no clock, no I/O. */
+export function transition(call: Call, event: CallEvent): Outcome {
+  const to = (patch: Partial<Call>): Outcome => ({ ok: true, call: { ...call, ...patch } });
+  const no = (): Outcome => ({ ok: false, reason: `${event.type} is not allowed while ${call.state}` });
+
+  // Absorbing: a late claim or a dying interpreter cannot revive a finished call.
+  if (call.state === 'ended') return no();
+
+  switch (event.type) {
+    case 'hangup':
+      return to({ state: 'ended', endReason: event.reason });
+
+    case 'dialing':
+      return call.state === 'queued' ? to({ state: 'dialing' }) : no();
+
+    case 'ai_joined': // inbound calls skip `dialing`
+      return call.state === 'queued' || call.state === 'dialing' ? to({ state: 'ai_active' }) : no();
+
+    case 'person_requested':
+      return call.state === 'ai_active' ? to({ state: 'offered', brief: event.brief }) : no();
+
+    case 'claimed':
+      return call.state === 'offered' ? to({ state: 'claimed', operatorId: event.operatorId }) : no();
+
+    case 'offer_expired': // nobody came; the AI resumes and offers a callback
+      return call.state === 'offered' ? to({ state: 'ai_active' }) : no();
+
+    case 'bridge_requested':
+      if (event.attempt !== call.bridgeAttempt + 1) return no();
+      if (call.state === 'claimed') return to({ state: 'bridging', bridgeAttempt: event.attempt });
+      if (call.state === 'degraded') return to({ bridgeAttempt: event.attempt });
+      return no();
+
+    case 'bridge_ready':
+      return (call.state === 'bridging' || call.state === 'degraded') && event.attempt === call.bridgeAttempt
+        ? to({ state: 'live' })
+        : no();
+
+    case 'bridge_lost':
+      return (call.state === 'bridging' || call.state === 'live') && event.attempt === call.bridgeAttempt
+        ? to({ state: 'degraded' })
+        : no();
+
+    case 'released': // tab closed or operator let go: back to the queue
+      return WITH_OPERATOR.includes(call.state) && event.operatorId === call.operatorId
+        ? to({ state: 'offered', operatorId: null })
+        : no();
+
+    default: {
+      const unreachable: never = event;
+      throw new Error(`unhandled event ${JSON.stringify(unreachable)}`);
+    }
+  }
+}
