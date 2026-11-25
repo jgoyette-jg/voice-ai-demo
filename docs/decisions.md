@@ -8,7 +8,8 @@ operator's microphone, but they depend on timing around publish and reconnect, a
 not expose them. Instead the operator's microphone is published only in room B, and the interpreter
 is the only path between rooms.
 
-**Evidence** (`pnpm spike:rooms`, local LiveKit 1.13.11, tone amplitude at the customer, full scale 8000):
+**Evidence** (`pnpm spike:rooms`, tone amplitude at the customer, full scale 8000; same result on local LiveKit 1.13.11
+and on LiveKit Cloud):
 
 | Layout | Operator tone heard by customer |
 |---|---|
@@ -17,7 +18,9 @@ is the only path between rooms.
 
 The spike exits non-zero when a leak is planted on purpose.
 
-**Not yet proven:** a real SIP leg, 8 kHz phone audio, LiveKit Cloud.
+One `rtc-node` process holding both rooms under self-minted tokens works on both.
+
+**Not yet proven:** a real SIP leg and 8 kHz phone audio.
 
 ## 2. Call state is a projection, guarded by compare-and-set
 
