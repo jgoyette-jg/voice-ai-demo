@@ -1,29 +1,12 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import pg from 'pg';
+import { testStore } from './db.ts';
 import type { CallEventBody } from '@desk/domain';
-import { Store } from '../src/store.ts';
+import type { Store } from '../src/store.ts';
 
-// A dedicated database, so tests can never touch demo data.
-const ADMIN = 'postgres://voice:voice@127.0.0.1:5433/voice';
-const name = `test_${Date.now().toString(36)}_${process.pid}`;
 let store: Store;
-
-async function admin(sql: string) {
-  const c = new pg.Client(ADMIN);
-  await c.connect();
-  await c.query(sql);
-  await c.end();
-}
-
-beforeAll(async () => {
-  await admin(`CREATE DATABASE ${name}`);
-  store = new Store(new pg.Pool({ connectionString: ADMIN.replace(/voice$/, name), max: 20 }));
-  await store.migrate();
-});
-afterAll(async () => {
-  await store.pool.end();
-  await admin(`DROP DATABASE ${name}`);
-});
+let drop: () => Promise<void>;
+beforeAll(async () => ({ store, drop } = await testStore()));
+afterAll(async () => drop());
 
 const brief = { reason: 'refill', language: 'es', facts: [], openQuestions: [] };
 async function offered() {

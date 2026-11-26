@@ -1,0 +1,179 @@
+import { EventEmitter } from 'node:events';
+import type { CallEventBody, CallState } from '@desk/domain';
+import type { LiveKit } from './livekit.ts';
+import { type Action, plan } from './reconcile.ts';
+import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
+
+/** What the browser sees of a call. */
+export interface CallSummary {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  state: CallState;
+  brief: CallRecord['brief'];
+  operatorId: string | null;
+  bridgeAttempt: number;
+  endReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export const summarize = (c: CallRecord): CallSummary => ({
+  id: c.id,
+  direction: c.direction,
+  state: c.state,
+  brief: c.brief,
+  operatorId: c.operatorId,
+  bridgeAttempt: c.bridgeAttempt,
+  endReason: c.endReason,
+  createdAt: c.createdAt.toISOString(),
+  updatedAt: c.updatedAt.toISOString(),
+});
+
+export type ClaimResult =
+  | { status: 'ok'; call: CallSummary; url: string; token: string }
+  | { status: 'conflict'; call: CallSummary; reason: string };
+
+const WITH_OPERATOR: readonly CallState[] = ['claimed', 'bridging', 'live', 'degraded'];
+
+/**
+ * The one place that changes calls and talks to LiveKit. Every change goes through the store's
+ * state machine; this decides what to ask for and what follows from what was accepted.
+ */
+export class Desk {
+  readonly changes = new EventEmitter<{ call: [CallSummary] }>();
+  /** Heartbeats are in memory: one API process. After a restart the reconciler waits before judging. */
+  private readonly beats = new Map<string, { attempt: number; at: number }>();
+  private readonly requested = new Map<string, { attempt: number; at: number }>();
+  private readonly watching = new Map<string, number>();
+
+  constructor(
+    private readonly store: Store,
+    private readonly lk: LiveKit,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  async open(): Promise<CallSummary[]> {
+    return (await this.store.open()).map(summarize);
+  }
+
+  /** Called by the intake agent when it answers. Idempotent per room. */
+  async register(room: string, direction: 'inbound' | 'outbound'): Promise<CallSummary> {
+    const call = summarize(await this.store.createForRoom(direction, room, new Date(this.now())));
+    this.changes.emit('call', call);
+    return call;
+  }
+
+  async apply(id: string, body: CallEventBody, eventId: string): Promise<ApplyResult> {
+    const result = await this.store.apply(id, body, eventId, new Date(this.now()));
+    if (result.status === 'applied') {
+      this.changes.emit('call', summarize(result.call));
+      if (result.call.state === 'ended') await this.forget(result.call);
+    }
+    return result;
+  }
+
+  async claim(id: string, operatorId: string): Promise<ClaimResult> {
+    const result = await this.apply(id, { type: 'claimed', operatorId }, `claim-${operatorId}`);
+    let call = result.call;
+    const mine = call.operatorId === operatorId && WITH_OPERATOR.includes(call.state);
+    if (result.status === 'rejected' && !mine) return { status: 'conflict', call: summarize(call), reason: result.reason };
+    if (result.status === 'applied') call = (await this.requestInterpreter(call)) ?? call;
+    // A repeated claim by the same operator (a retry or a reloaded tab) gets a fresh token.
+    return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId) };
+  }
+
+  async release(id: string, operatorId: string): Promise<ApplyResult> {
+    return this.apply(id, { type: 'released', operatorId }, `released-${operatorId}-${(await this.store.get(id)).bridgeAttempt}`);
+  }
+
+  async hangup(id: string, reason: string): Promise<ApplyResult> {
+    return this.apply(id, { type: 'hangup', reason }, 'hangup');
+  }
+
+  /**
+   * A worker checks in. The reply is how a replaced or unwanted worker learns to leave: an
+   * interpreter is current only for the attempt the call is on; the intake stays until the call is live.
+   */
+  async heartbeat(id: string, role: 'interpreter' | 'intake', attempt = 0): Promise<{ stay: boolean }> {
+    let call: CallRecord;
+    try {
+      call = await this.store.get(id);
+    } catch (err) {
+      if (err instanceof CallNotFound) return { stay: false };
+      throw err;
+    }
+    if (role === 'intake') return { stay: call.state !== 'live' && call.state !== 'ended' };
+    const current = attempt === call.bridgeAttempt && ['bridging', 'live', 'degraded'].includes(call.state);
+    if (current) this.beats.set(id, { attempt, at: this.now() });
+    return { stay: current };
+  }
+
+  /** One pass over every open call. Safe to run concurrently with itself and with requests. */
+  async reconcile(): Promise<void> {
+    for (const record of await this.store.open()) {
+      const now = this.now();
+      if (!this.watching.has(record.id)) this.watching.set(record.id, now);
+      const seen = await this.lk.observe(record.room);
+      const beat = this.beats.get(record.id);
+      const asked = this.requested.get(record.id);
+      const actions = plan(
+        {
+          id: record.id,
+          state: record.state,
+          bridgeAttempt: record.bridgeAttempt,
+          operatorId: record.operatorId,
+          createdAt: record.createdAt.getTime(),
+          updatedAt: record.updatedAt.getTime(),
+        },
+        {
+          roomExists: seen?.exists,
+          callerPresent: seen?.callerPresent,
+          operatorPresent: seen?.operatorPresent,
+          interpreterBeatAt: beat?.attempt === record.bridgeAttempt ? beat.at : undefined,
+          requestedAt: asked?.attempt === record.bridgeAttempt ? asked.at : undefined,
+          watchingSince: this.watching.get(record.id),
+        },
+        now,
+      );
+      await this.run(record, actions);
+    }
+  }
+
+  private async run(record: CallRecord, actions: Action[]): Promise<void> {
+    let call = record;
+    for (const action of actions) {
+      if (action.kind === 'apply') {
+        const result = await this.apply(call.id, action.body, action.eventId);
+        if (result.status !== 'applied') return; // someone else acted first; the rest no longer follows
+        call = result.call;
+        if (action.body.type === 'bridge_lost') console.warn(`call ${call.id}: interpreter ${action.body.attempt} lost`);
+      } else {
+        await this.dispatch(call, action.attempt);
+      }
+    }
+  }
+
+  private async requestInterpreter(call: CallRecord): Promise<CallRecord | undefined> {
+    const attempt = call.bridgeAttempt + 1;
+    const result = await this.apply(call.id, { type: 'bridge_requested', attempt }, `bridge-requested-${attempt}`);
+    if (result.status !== 'applied') return undefined;
+    await this.dispatch(result.call, attempt);
+    return result.call;
+  }
+
+  private async dispatch(call: CallRecord, attempt: number): Promise<void> {
+    this.requested.set(call.id, { attempt, at: this.now() });
+    try {
+      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt });
+    } catch (err) {
+      // The reconciler sees no heartbeat within its join limit and asks again.
+      console.error(`call ${call.id}: dispatching interpreter ${attempt} failed`, err);
+    }
+  }
+
+  private async forget(call: CallRecord): Promise<void> {
+    this.beats.delete(call.id);
+    this.requested.delete(call.id);
+    this.watching.delete(call.id);
+    await this.lk.deleteRoom(call.room); // only the API deletes rooms
+  }
+}

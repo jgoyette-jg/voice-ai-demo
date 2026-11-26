@@ -8,7 +8,20 @@ this is not a certified medical interpreter.
 pnpm install
 pnpm db:up && pnpm sfu:up     # Postgres and a local LiveKit server, in Docker
 pnpm typecheck && pnpm test   # tests need Postgres
-pnpm spike:rooms              # isolation proof, about 45 s
+pnpm sip:setup                # trunks and dispatch rule, safe to re-run
 ```
+
+Run the desk (four terminals):
+
+```
+pnpm api                      # control plane and reconciler on :8787
+pnpm intake                   # answers calls
+pnpm interpreter              # sent by the API when an operator claims
+pnpm web                      # operator screen on http://127.0.0.1:5173
+```
+
+Call the number, or `tsx --env-file=.env spikes/fakeCaller.ts` for a caller without a phone.
+`tsx --env-file=.env spikes/desk.ts` runs the whole flow end to end, including killing the interpreter
+(start the interpreter with `INTERPRETER_TEST=tone-steady` for it).
 
 See `docs/decisions.md` for the reasoning and what is still unproven.

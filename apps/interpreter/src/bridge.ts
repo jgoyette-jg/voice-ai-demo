@@ -12,6 +12,7 @@ import {
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
+  ParticipantKind,
 } from '@livekit/rtc-node';
 
 export const SAMPLE_RATE = 48_000;
@@ -153,5 +154,22 @@ export async function runLeg({ from, speaker, to, trackName, process = (f) => f 
   const sink = await Sink.publish(to, trackName);
   return listen(from, speaker, async (frames, signal) => {
     for await (const frame of process(frames, signal)) await sink.write(frame);
+  });
+}
+
+/** Waits for the phone leg to be in the room; `null` if it never comes. */
+export function phoneLeg(room: Room, timeoutMs = 30_000): Promise<RemoteParticipant | null> {
+  return new Promise((resolve) => {
+    const done = (p: RemoteParticipant | null) => {
+      clearTimeout(timer);
+      room.off(RoomEvent.ParticipantConnected, check);
+      resolve(p);
+    };
+    const check = (p: RemoteParticipant) => {
+      if (p.kind === ParticipantKind.SIP) done(p);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    room.on(RoomEvent.ParticipantConnected, check);
+    room.remoteParticipants.forEach(check);
   });
 }

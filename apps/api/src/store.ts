@@ -9,6 +9,7 @@ export interface CallRecord extends Call {
   room: string;
   version: number;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 export type ApplyResult =
@@ -27,6 +28,7 @@ interface Row {
   end_reason: string | null;
   version: number;
   created_at: Date;
+  updated_at: Date;
 }
 
 const toRecord = (r: Row): CallRecord => ({
@@ -40,6 +42,7 @@ const toRecord = (r: Row): CallRecord => ({
   endReason: r.end_reason,
   version: r.version,
   createdAt: r.created_at,
+  updatedAt: r.updated_at,
 });
 
 export class CallNotFound extends Error {}
@@ -68,6 +71,16 @@ export class Store {
       'INSERT INTO calls (id, direction, room) VALUES ($1, $2, $3) RETURNING *',
       // Room names reach logs and traces, so they never contain a phone number.
       [id, direction, room ?? `call-${id}`],
+    );
+    return toRecord(rows[0]!);
+  }
+
+  /** Idempotent: a worker that retries, or two workers for one room, get the same call. */
+  async createForRoom(direction: 'inbound' | 'outbound', room: string, at = new Date()): Promise<CallRecord> {
+    const { rows } = await this.pool.query<Row>(
+      `INSERT INTO calls (id, direction, room, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)
+       ON CONFLICT (room) DO UPDATE SET room = excluded.room RETURNING *`,
+      [randomUUID(), direction, room, at],
     );
     return toRecord(rows[0]!);
   }
@@ -121,9 +134,10 @@ export class Store {
       const next = outcome.call;
       const updated = await c.query<Row>(
         `UPDATE calls SET state = $3, operator_id = $4, brief = $5, bridge_attempt = $6, end_reason = $7,
-                          version = version + 1, updated_at = now()
+                          version = version + 1, updated_at = $8
          WHERE id = $1 AND version = $2 RETURNING *`,
-        [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason],
+        // Times come from the caller's clock, the same one the reconciler judges them by.
+        [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason, event.at],
       );
       if (!updated.rows[0]) throw new VersionConflict(); // rolls back the event insert
       return { status: 'applied', call: toRecord(updated.rows[0]) };

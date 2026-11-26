@@ -3,6 +3,9 @@
  * left alone. Uses the SDK rather than `lk` flags so the SIP password is never a process argument.
  */
 import { RoomAgentDispatch, RoomConfiguration, SIPTransport } from '@livekit/protocol';
+
+/** Every inbound call is answered by the intake. The API sends interpreters. */
+const AGENT = 'intake';
 import { SipClient } from 'livekit-server-sdk';
 
 function env(name: string): string {
@@ -28,7 +31,7 @@ const outbound =
 
 // A callee rule names rooms after our own number plus a random suffix. An individual rule would
 // name them after the caller, and room names reach logs that PII redaction does not cover.
-const rule =
+let rule =
   (await sip.listSipDispatchRule()).find((r) => r.name === NAME) ??
   (await sip.createSipDispatchRule(
     { type: 'callee', roomPrefix: 'call-', randomize: true },
@@ -36,9 +39,16 @@ const rule =
       name: NAME,
       trunkIds: [inbound.sipTrunkId],
       hidePhoneNumber: true,
-      roomConfig: new RoomConfiguration({ agents: [new RoomAgentDispatch({ agentName: 'interpreter' })] }),
+      roomConfig: new RoomConfiguration({ agents: [new RoomAgentDispatch({ agentName: AGENT })] }),
     },
   ));
+
+// An existing rule that dispatches some other agent is updated in place.
+if (rule.roomConfig?.agents.map((a) => a.agentName).join() !== AGENT) {
+  rule.roomConfig = new RoomConfiguration({ agents: [new RoomAgentDispatch({ agentName: AGENT })] });
+  await sip.updateSipDispatchRule(rule.sipDispatchRuleId, rule);
+  console.log(`dispatch rule now sends ${AGENT}`);
+}
 
 console.log(`inbound   ${inbound.sipTrunkId}  numbers=${inbound.numbers.join()}`);
 console.log(`outbound  ${outbound.sipTrunkId}  numbers=${outbound.numbers.join()}`);

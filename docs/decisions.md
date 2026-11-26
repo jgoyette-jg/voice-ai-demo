@@ -118,3 +118,26 @@ TTS classes emit spans without a session (checked with a local exporter). Plan:
   utterance, since spans export only when they end.
 - Our own histograms for stage latency, end-to-end delay, backlog, guard holds and reconnect gaps.
 - Postgres stays the audit record; traces may be sampled.
+
+## 5. Control plane: one owner for recovery, fencing for everything else
+
+- **The API is the only thing that dispatches interpreters and deletes rooms.** The SIP dispatch rule
+  sends the intake; a claim sends an interpreter. Dispatches set `JRP_NEVER`: LiveKit's default
+  restarts a failed job, which would race our own replacement and could put two interpreters on a call.
+- **The reconciler is a pure function** (`apps/api/src/reconcile.ts`) of the call and what was observed:
+  room, caller, operator and the interpreter's heartbeat. It never acts on a failed observation, and
+  after an API restart it waits before reading missing heartbeats as death. Event ids are deterministic,
+  so two passes cannot both act.
+- **Fencing:** every worker heartbeats, and the reply says whether it is still wanted. A replaced or
+  stale interpreter leaves on its next beat, and its late `bridge_ready` is refused by the state machine.
+- **One clock:** call times are stamped by the API from the same clock the reconciler judges them by.
+  The first version used the database's `now()`, and Docker-versus-host skew decided test outcomes.
+- **Placeholder intake** (until Day 3): answers, registers the call, plays a quiet hold beep to the
+  caller only, offers the call with a fixed brief, reports hangups, and leaves once the call is live.
+  **Open:** if a call returns to the queue after the intake left, the caller hears silence.
+- **Operator routes have no authentication.** Single machine, synthetic data.
+
+Measured by `spikes/desk.ts` (simulated caller, LiveKit Cloud, one run): offered 1.1 s after the call
+arrives; two simultaneous claims give 200 and 409 with one interpreter dispatched; interpreter process
+killed, then marked lost at 4.7 s, replacement live at 6.5 s, caller hears it at 6.7 s, no operator
+audio leaked; operator disconnected, call back in the queue after the 15 s grace, interpreter left.

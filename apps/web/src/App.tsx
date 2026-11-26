@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { type Call, claim, hangUp, release, useCalls } from './api.ts';
+import { useCallRoom } from './useCallRoom.ts';
+
+const STATE_LABEL: Record<Call['state'], string> = {
+  queued: 'Queued',
+  dialing: 'Dialing',
+  ai_active: 'With AI',
+  offered: 'Waiting for a person',
+  claimed: 'Claimed',
+  bridging: 'Connecting interpreter',
+  live: 'Live',
+  degraded: 'Interpreter lost: replacing',
+  ended: 'Ended',
+};
+const WITH_OPERATOR: Call['state'][] = ['claimed', 'bridging', 'live', 'degraded'];
+
+function useOperatorId(): [string, (v: string) => void] {
+  const [id, setId] = useState(() => localStorage.getItem('operatorId') ?? '');
+  return [id, (v) => (localStorage.setItem('operatorId', v), setId(v))];
+}
+
+export function App() {
+  const { calls, connected } = useCalls();
+  const [operatorId, setOperatorId] = useOperatorId();
+  const [joined, setJoined] = useState<{ callId: string; url: string; token: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const active = joined ? calls.find((c) => c.id === joined.callId) : undefined;
+
+  // The call ended or went back to the queue without us: leave the room.
+  useEffect(() => {
+    if (joined && active && !WITH_OPERATOR.includes(active.state)) {
+      setJoined(null);
+      setNotice(active.state === 'ended' ? 'The call ended.' : 'The call went back to the queue.');
+    }
+  }, [joined, active?.state]);
+
+  const take = async (call: Call) => {
+    setNotice(null);
+    const result = await claim(call.id, operatorId);
+    if (result.status === 'ok') setJoined({ callId: call.id, url: result.url, token: result.token });
+    else setNotice(`Someone else has that call (${STATE_LABEL[result.call.state].toLowerCase()}).`);
+  };
+
+  if (!operatorId) return <SignIn onDone={setOperatorId} />;
+
+  return (
+    <div className="desk">
+      <header>
+        <h1>Call desk</h1>
+        <span className={connected ? 'dot ok' : 'dot'} title={connected ? 'Live updates' : 'Reconnecting to the API'} />
+        <span className="who">
+          {operatorId} <button className="link" onClick={() => setOperatorId('')} disabled={!!joined}>switch</button>
+        </span>
+      </header>
+      {notice && <p className="notice">{notice}</p>}
+      <main>
+        <section className="queue">
+          <h2>Calls</h2>
+          {calls.length === 0 && <p className="empty">No calls right now.</p>}
+          {calls.map((c) => (
+            <CallRow
+              key={c.id}
+              call={c}
+              mine={c.operatorId === operatorId}
+              busy={!!joined}
+              onClaim={() => void take(c)}
+            />
+          ))}
+        </section>
+        <section className="panel">
+          {joined && active ? (
+            <ActiveCall call={active} join={joined} operatorId={operatorId} onLeave={() => setJoined(null)} />
+          ) : (
+            <p className="empty">Claim a call to talk to the caller through the interpreter.</p>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; busy: boolean; onClaim: () => void }) {
+  const waiting = Math.round((Date.now() - Date.parse(call.createdAt)) / 1000);
+  const rejoin = mine && WITH_OPERATOR.includes(call.state);
+  return (
+    <article className={`call ${call.state}`}>
+      <div className="row">
+        <span className={`badge ${call.state}`}>{STATE_LABEL[call.state]}</span>
+        <span className="muted">{call.direction} · {waiting}s</span>
+      </div>
+      {call.brief && (
+        <div className="brief">
+          <p>{call.brief.reason}</p>
+          <p className="muted">Language: {call.brief.language === 'und' ? 'unknown' : call.brief.language}</p>
+          {call.brief.facts.length > 0 && <ul>{call.brief.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
+        </div>
+      )}
+      {(call.state === 'offered' || rejoin) && !busy && (
+        <button onClick={onClaim}>{rejoin ? 'Rejoin' : 'Claim'}</button>
+      )}
+      {call.operatorId && !mine && <p className="muted">With {call.operatorId}</p>}
+    </article>
+  );
+}
+
+function ActiveCall(props: { call: Call; join: { url: string; token: string }; operatorId: string; onLeave: () => void }) {
+  const { call, join, operatorId, onLeave } = props;
+  const { status, setMic, startAudio } = useCallRoom(join);
+  return (
+    <div className="active">
+      <div className="row">
+        <span className={`badge ${call.state}`}>{STATE_LABEL[call.state]}</span>
+        {call.bridgeAttempt > 1 && <span className="muted">interpreter #{call.bridgeAttempt}</span>}
+      </div>
+      <dl>
+        <dt>Room</dt>
+        <dd>{status.connection}</dd>
+        <dt>Caller</dt>
+        <dd>{status.callerPresent ? 'on the line (original voice, quieter)' : 'not connected'}</dd>
+        <dt>Interpreter</dt>
+        <dd>{status.interpreterPresent ? 'connected' : 'waiting…'}</dd>
+        <dt>Your mic</dt>
+        <dd>{status.micOn ? 'on, heard only by the interpreter' : 'off'}</dd>
+      </dl>
+      {call.state === 'degraded' && (
+        <p className="warn">The interpreter dropped. You can still hear the caller; a new interpreter is on its way.</p>
+      )}
+      {status.error && <p className="warn">{status.error}</p>}
+      {status.needsClick && <button onClick={() => void startAudio()}>Enable audio</button>}
+      <div className="actions">
+        <button onClick={() => void setMic(!status.micOn)}>{status.micOn ? 'Mute' : 'Unmute'}</button>
+        <button onClick={() => void release(call.id, operatorId).then(onLeave)}>Return to queue</button>
+        <button className="danger" onClick={() => void hangUp(call.id, operatorId).then(onLeave)}>Hang up</button>
+      </div>
+    </div>
+  );
+}
+
+function SignIn({ onDone }: { onDone: (id: string) => void }) {
+  const [value, setValue] = useState('');
+  return (
+    <form className="signin" onSubmit={(e) => (e.preventDefault(), /^[\w.-]{1,64}$/.test(value) && onDone(value))}>
+      <h1>Call desk</h1>
+      <label>
+        Operator name <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. ana" />
+      </label>
+      <button type="submit">Start</button>
+      <p className="muted">Demo only: no sign-in, synthetic data.</p>
+    </form>
+  );
+}
