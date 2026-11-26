@@ -88,3 +88,35 @@ export function plan(call: CallView, seen: Observed, now: number, limits = LIMIT
       return [];
   }
 }
+
+/** A call room as LiveKit lists it. */
+export interface RoomSeen {
+  name: string;
+  createdAt: number;
+  hasCaller: boolean;
+  hasAgent: boolean;
+}
+
+export const UNANSWERED = { afterMs: 5_000, retryMs: 15_000, maxTries: 3 };
+
+/**
+ * Call rooms with a caller, no agent, and no call record: the intake never answered (its dispatch
+ * failed, or its process was dead). Without this the API cannot see the call at all, because the
+ * intake is what registers it. Returns the rooms to send the intake to again.
+ */
+export function unanswered(
+  rooms: RoomSeen[],
+  known: ReadonlySet<string>,
+  tries: ReadonlyMap<string, { count: number; at: number }>,
+  now: number,
+  limits = UNANSWERED,
+): string[] {
+  return rooms
+    .filter((r) => r.name.startsWith('call-') && !known.has(r.name) && r.hasCaller && !r.hasAgent)
+    .filter((r) => now - r.createdAt > limits.afterMs)
+    .filter((r) => {
+      const t = tries.get(r.name);
+      return !t || (t.count < limits.maxTries && now - t.at > limits.retryMs);
+    })
+    .map((r) => r.name);
+}

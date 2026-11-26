@@ -15,6 +15,8 @@ let desk: Desk;
 let clock: number;
 let dispatched: Array<{ room: string; callId: string; attempt: number }>;
 let deleted: string[];
+let callRooms: Awaited<ReturnType<LiveKit['callRooms']>> = [];
+let intakeSent: string[] = [];
 let world: { exists: boolean; callerPresent: boolean; operatorPresent: boolean } | undefined;
 
 const fakeLiveKit: LiveKit = {
@@ -23,6 +25,8 @@ const fakeLiveKit: LiveKit = {
   operatorToken: async (room, operatorId) => `token:${room}:${operatorId}`,
   observe: async () => world,
   deleteRoom: async (room) => void deleted.push(room),
+  callRooms: async () => callRooms,
+  dispatchIntake: async (room) => void intakeSent.push(room),
 };
 
 beforeAll(async () => ({ store, drop } = await testStore()));
@@ -31,6 +35,8 @@ beforeEach(() => {
   clock = Date.now();
   dispatched = [];
   deleted = [];
+  callRooms = [];
+  intakeSent = [];
   world = { exists: true, callerPresent: true, operatorPresent: true };
   desk = new Desk(store, fakeLiveKit, () => clock);
   app = buildApp(desk, TOKEN);
@@ -148,4 +154,16 @@ it('worker events are validated', async () => {
   const id = await offeredCall();
   expect((await internal(`/internal/calls/${id}/events`, { eventId: 'x', type: 'bridge_ready', attempt: 'one' })).statusCode).toBe(400);
   expect((await internal(`/internal/calls/${id}/events`, { type: 'hangup' })).statusCode).toBe(400);
+});
+
+it('a call room nobody answered gets the intake again; a registered one does not', async () => {
+  const id = await offeredCall();
+  const { room } = await store.get(id);
+  callRooms = [
+    { name: 'call-orphan', createdAt: clock - 10_000, hasCaller: true, hasAgent: false },
+    { name: room, createdAt: clock - 10_000, hasCaller: true, hasAgent: false },
+  ];
+  await desk.answerUnanswered();
+  await desk.answerUnanswered(); // too soon to retry
+  expect(intakeSent).toEqual(['call-orphan']);
 });

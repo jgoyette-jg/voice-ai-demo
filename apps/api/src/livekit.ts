@@ -1,5 +1,6 @@
 import { JobRestartPolicy, ParticipantInfo_Kind } from '@livekit/protocol';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
+import type { RoomSeen } from './reconcile.ts';
 
 export const OPERATOR = 'operator';
 export const INTERPRETER = 'interpreter';
@@ -13,6 +14,9 @@ export interface LiveKit {
   /** `undefined` when LiveKit could not be asked. */
   observe(room: string): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean } | undefined>;
   deleteRoom(room: string): Promise<void>;
+  /** Call rooms that exist now; `undefined` when LiveKit could not be asked. */
+  callRooms(): Promise<RoomSeen[] | undefined>;
+  dispatchIntake(room: string): Promise<void>;
 }
 
 export function liveKit(url: string, key: string, secret: string): LiveKit {
@@ -49,6 +53,27 @@ export function liveKit(url: string, key: string, secret: string): LiveKit {
     },
     async deleteRoom(room) {
       await rooms.deleteRoom(room).catch(() => {});
+    },
+    async callRooms() {
+      try {
+        const calls = (await rooms.listRooms()).filter((r) => r.name.startsWith('call-'));
+        return await Promise.all(
+          calls.map(async (r) => {
+            const people = await rooms.listParticipants(r.name);
+            return {
+              name: r.name,
+              createdAt: Number(r.creationTimeMs) || Number(r.creationTime) * 1000,
+              hasCaller: people.some((p) => p.kind === ParticipantInfo_Kind.SIP),
+              hasAgent: people.some((p) => p.kind === ParticipantInfo_Kind.AGENT),
+            };
+          }),
+        );
+      } catch {
+        return undefined;
+      }
+    },
+    async dispatchIntake(room) {
+      await dispatch.createDispatch(room, 'intake', { restartPolicy: JobRestartPolicy.JRP_NEVER });
     },
   };
 }

@@ -141,3 +141,12 @@ Measured by `spikes/desk.ts` (simulated caller, LiveKit Cloud, one run): offered
 arrives; two simultaneous claims give 200 and 409 with one interpreter dispatched; interpreter process
 killed, then marked lost at 4.7 s, replacement live at 6.5 s, caller hears it at 6.7 s, no operator
 audio leaked; operator disconnected, call back in the queue after the 15 s grace, interpreter left.
+
+**Found on the first real call through the desk:** the phone rang out unanswered. A network drop on
+this laptop (DNS failures, host stalls) had killed the intake worker's pre-started job process. The
+worker reconnected, but agents-js 1.10.1 keeps a dead pre-started process in its queue and handed the
+call to it (`ERR_IPC_CHANNEL_CLOSED`), twice. Two fixes:
+- Workers run with `numIdleProcesses: 0`, a fresh process per job. Measured: call offered 2.9 to 3.7 s
+  after it arrives, against 1.1 s with a warm process.
+- The API also finds call rooms with a caller, no agent and no call record, and sends the intake again
+  (`unanswered` in `reconcile.ts`). Measured with the dispatch deliberately skipped: offered at 8.3 s.

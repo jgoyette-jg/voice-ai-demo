@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { CallEventBody, CallState } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
-import { type Action, plan } from './reconcile.ts';
+import { type Action, plan, unanswered } from './reconcile.ts';
 import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
@@ -44,6 +44,8 @@ export class Desk {
   private readonly beats = new Map<string, { attempt: number; at: number }>();
   private readonly requested = new Map<string, { attempt: number; at: number }>();
   private readonly watching = new Map<string, number>();
+  private readonly intakeTries = new Map<string, { count: number; at: number }>();
+  private passes = 0;
 
   constructor(
     private readonly store: Store,
@@ -109,6 +111,7 @@ export class Desk {
 
   /** One pass over every open call. Safe to run concurrently with itself and with requests. */
   async reconcile(): Promise<void> {
+    if (this.passes++ % 3 === 0) await this.answerUnanswered();
     for (const record of await this.store.open()) {
       const now = this.now();
       if (!this.watching.has(record.id)) this.watching.set(record.id, now);
@@ -136,6 +139,20 @@ export class Desk {
       );
       await this.run(record, actions);
     }
+  }
+
+  /** Sends the intake again to a call room nobody answered. */
+  async answerUnanswered(): Promise<void> {
+    const rooms = await this.lk.callRooms();
+    if (!rooms) return;
+    const known = await this.store.knownRooms(rooms.map((r) => r.name));
+    for (const room of unanswered(rooms, known, this.intakeTries, this.now())) {
+      const tries = (this.intakeTries.get(room)?.count ?? 0) + 1;
+      this.intakeTries.set(room, { count: tries, at: this.now() });
+      console.warn(`unanswered call room, sending the intake again (try ${tries})`);
+      await this.lk.dispatchIntake(room).catch((err: unknown) => console.error('intake dispatch failed', err));
+    }
+    for (const name of this.intakeTries.keys()) if (!rooms.some((r) => r.name === name)) this.intakeTries.delete(name);
   }
 
   private async run(record: CallRecord, actions: Action[]): Promise<void> {

@@ -91,6 +91,12 @@ export class Store {
     return toRecord(rows[0]);
   }
 
+  /** Which of these rooms already have a call, open or not. */
+  async knownRooms(rooms: string[]): Promise<Set<string>> {
+    const { rows } = await this.pool.query<{ room: string }>('SELECT room FROM calls WHERE room = ANY($1)', [rooms]);
+    return new Set(rows.map((r) => r.room));
+  }
+
   async open(): Promise<CallRecord[]> {
     const { rows } = await this.pool.query<Row>(`SELECT * FROM calls WHERE state <> 'ended' ORDER BY created_at`);
     return rows.map(toRecord);

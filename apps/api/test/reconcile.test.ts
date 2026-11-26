@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { type CallView, LIMITS, plan } from '../src/reconcile.ts';
+import { describe, expect, it } from 'vitest';
+import { type CallView, LIMITS, plan, type RoomSeen, UNANSWERED, unanswered } from '../src/reconcile.ts';
 
 const T = 1_000_000;
 const call = (patch: Partial<CallView> = {}): CallView => ({
@@ -83,4 +83,25 @@ it('an operator gone past the grace period releases the call back to the queue',
   const gone = { ...alive, operatorPresent: false, interpreterBeatAt: T - 500 };
   expect(plan(call({ updatedAt: T - 5000 }), gone, T)).toEqual([]);
   expect(types(plan(call({ updatedAt: T - LIMITS.operatorGraceMs - 1 }), gone, T))).toEqual(['released']);
+});
+
+describe('unanswered calls', () => {
+  const room = (patch: Partial<RoomSeen> = {}): RoomSeen => ({ name: 'call-x', createdAt: T - 10_000, hasCaller: true, hasAgent: false, ...patch });
+  const none = new Map<string, { count: number; at: number }>();
+
+  it('a caller alone in an unknown call room gets the intake again', () => {
+    expect(unanswered([room()], new Set(), none, T)).toEqual(['call-x']);
+  });
+  it('leaves rooms that are known, answered, empty, too new, or not calls', () => {
+    expect(unanswered([room()], new Set(['call-x']), none, T)).toEqual([]);
+    expect(unanswered([room({ hasAgent: true })], new Set(), none, T)).toEqual([]);
+    expect(unanswered([room({ hasCaller: false })], new Set(), none, T)).toEqual([]);
+    expect(unanswered([room({ createdAt: T - 1000 })], new Set(), none, T)).toEqual([]);
+    expect(unanswered([room({ name: 'rec-x' })], new Set(), none, T)).toEqual([]);
+  });
+  it('retries with a gap, then gives up', () => {
+    expect(unanswered([room()], new Set(), new Map([['call-x', { count: 1, at: T - 5000 }]]), T)).toEqual([]);
+    expect(unanswered([room()], new Set(), new Map([['call-x', { count: 1, at: T - UNANSWERED.retryMs - 1 }]]), T)).toEqual(['call-x']);
+    expect(unanswered([room()], new Set(), new Map([['call-x', { count: UNANSWERED.maxTries, at: 0 }]]), T)).toEqual([]);
+  });
 });
