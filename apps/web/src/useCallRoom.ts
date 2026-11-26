@@ -93,8 +93,11 @@ export function useCallRoom(join: { url: string; token: string } | null) {
         r.localParticipant.setTrackSubscriptionPermissions(false, []); // deny everyone first
         regrant();
         await r.localParticipant.setMicrophoneEnabled(true);
-        patch({ connection: 'connected', micOn: true, needsClick: !r.canPlaybackAudio });
+        patch({ connection: 'connected', micOn: true, needsClick: !r.canPlaybackAudio, error: undefined });
       } catch (err) {
+        // A connection this effect abandoned (React mounts twice in development) fails with
+        // "Client initiated disconnect". That is not an error for the room that replaced it.
+        if (cancelled) return;
         patch({ connection: 'disconnected', error: err instanceof Error ? err.message : String(err) });
       }
     })();

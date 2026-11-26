@@ -80,14 +80,29 @@ export function App() {
   );
 }
 
+/** Re-renders once a second, for durations shown on screen. */
+function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+const duration = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+};
+
 function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; busy: boolean; onClaim: () => void }) {
-  const waiting = Math.round((Date.now() - Date.parse(call.createdAt)) / 1000);
+  const waiting = duration(useNow() - Date.parse(call.createdAt));
   const rejoin = mine && WITH_OPERATOR.includes(call.state);
   return (
     <article className={`call ${call.state}`}>
       <div className="row">
         <span className={`badge ${call.state}`}>{STATE_LABEL[call.state]}</span>
-        <span className="muted">{call.direction} · {waiting}s</span>
+        <span className="muted">{call.direction} · {waiting}</span>
       </div>
       {call.brief && (
         <div className="brief">
