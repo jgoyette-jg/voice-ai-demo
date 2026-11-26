@@ -13,11 +13,12 @@
     "spike:rooms": "tsx --env-file-if-exists=.env spikes/twoRoomTone.ts",
     "sip:setup": "tsx --env-file=.env infra/sip/setup.ts",
     "interpreter": "tsx --env-file=.env apps/interpreter/src/worker.ts start",
-    "spike:call": "tsx --env-file=.env spikes/phoneCall.ts"
+    "spike:call": "tsx --env-file=.env spikes/phoneCall.ts",
+    "spike:one-room": "tsx --env-file=.env spikes/oneRoom.ts"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",
-    "@livekit/rtc-node": "^1.2.3",
+    "@livekit/rtc-node": "1.2.3",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
     "livekit-server-sdk": "^2.20.1",

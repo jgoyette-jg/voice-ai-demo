@@ -6,8 +6,7 @@ import pg from 'pg';
 export interface CallRecord extends Call {
   id: string;
   direction: 'inbound' | 'outbound';
-  roomA: string;
-  roomB: string;
+  room: string;
   version: number;
   createdAt: Date;
 }
@@ -20,8 +19,7 @@ export type ApplyResult =
 interface Row {
   id: string;
   direction: 'inbound' | 'outbound';
-  room_a: string;
-  room_b: string;
+  room: string;
   state: CallState;
   operator_id: string | null;
   brief: unknown;
@@ -34,8 +32,7 @@ interface Row {
 const toRecord = (r: Row): CallRecord => ({
   id: r.id,
   direction: r.direction,
-  roomA: r.room_a,
-  roomB: r.room_b,
+  room: r.room,
   state: r.state,
   operatorId: r.operator_id,
   brief: r.brief === null ? null : Brief.parse(r.brief),
@@ -65,12 +62,12 @@ export class Store {
     });
   }
 
-  async create(direction: 'inbound' | 'outbound', roomA?: string): Promise<CallRecord> {
+  async create(direction: 'inbound' | 'outbound', room?: string): Promise<CallRecord> {
     const id = randomUUID();
     const { rows } = await this.pool.query<Row>(
-      'INSERT INTO calls (id, direction, room_a, room_b) VALUES ($1, $2, $3, $4) RETURNING *',
+      'INSERT INTO calls (id, direction, room) VALUES ($1, $2, $3) RETURNING *',
       // Room names reach logs and traces, so they never contain a phone number.
-      [id, direction, roomA ?? `call-${id}`, `desk-${id}`],
+      [id, direction, room ?? `call-${id}`],
     );
     return toRecord(rows[0]!);
   }

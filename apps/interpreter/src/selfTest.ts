@@ -28,19 +28,13 @@ export const toneAs = (freq: number) => {
 export const toneSwap = (frames: AsyncIterable<AudioFrame>) => toneAs(2000)(frames);
 
 /**
- * Room A gets a resume, not a full reconnect: a full reconnect replaces the agent participant, and
- * the job is terminated with it. Recovering means dispatching a new interpreter (not built yet).
+ * A resume, not a full reconnect: a full reconnect replaces the agent participant and the job is
+ * terminated with it. Recovering from that means dispatching a new interpreter (not built yet).
  */
-export async function forceReconnects(a: Room, b: Room, everyMs = 12_000): Promise<void> {
-  const steps = [
-    ['A', a, SimulateScenarioKind.SIMULATE_SIGNAL_RECONNECT, 'resume'],
-    ['B', b, SimulateScenarioKind.SIMULATE_FULL_RECONNECT, 'full reconnect'],
-  ] as const;
-  for (const [label, room, scenario, what] of steps) {
-    await new Promise((r) => setTimeout(r, everyMs));
-    if (!room.isConnected) return;
-    room.once(RoomEvent.Reconnected, () => console.log(`${Date.now()} interpreter ${label}: reconnected`));
-    console.log(`${Date.now()} interpreter ${label}: forcing ${what}`);
-    await room.simulateScenario(scenario);
-  }
+export async function forceResume(room: Room, afterMs = 12_000): Promise<void> {
+  await new Promise((r) => setTimeout(r, afterMs));
+  if (!room.isConnected) return;
+  room.once(RoomEvent.Reconnected, () => console.log(`${Date.now()} interpreter: reconnected`));
+  console.log(`${Date.now()} interpreter: forcing resume`);
+  await room.simulateScenario(SimulateScenarioKind.SIMULATE_SIGNAL_RECONNECT);
 }

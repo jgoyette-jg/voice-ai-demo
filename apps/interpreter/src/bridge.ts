@@ -1,6 +1,7 @@
 import {
   AudioSource,
   AudioStream,
+  ConnectionState,
   LocalAudioTrack,
   Room,
   RoomEvent,
@@ -15,9 +16,6 @@ import {
 
 export const SAMPLE_RATE = 48_000;
 export const OPERATOR = 'operator';
-
-/** Until the API assigns rooms, Room B is named after Room A. */
-export const deskRoomFor = (roomA: string) => roomA.replace(/^(call-)?/, 'desk-');
 
 /** Publishes audio into one room. */
 export class Sink {
@@ -71,13 +69,49 @@ export function listen(
   for (const who of room.remoteParticipants.values()) {
     for (const pub of who.trackPublications.values()) if (pub.track) start(pub.track, pub, who);
   }
+  const stopResubscribing = keepSubscribed(room, identity);
 
   return () => {
+    stopResubscribing();
     room.off(RoomEvent.TrackSubscribed, start);
     room.off(RoomEvent.TrackUnsubscribed, stop);
     for (const abort of active.values()) abort.abort();
     active.clear();
   };
+}
+
+/**
+ * Restores a speaker's audio subscription when it is lost.
+ *
+ * Measured on LiveKit Cloud with rtc-node 1.2.3, with or without track permissions: when this
+ * participant resumes 1 to 3 s after the speaker republished (a full reconnect), the subscription is
+ * dropped and never restored, though the publication stays listed. `setSubscribed(true)` alone does
+ * nothing, as the SDK still considers it wanted; turning it off and on again resubscribes.
+ * Without this the interpreter goes deaf to that speaker for the rest of the call.
+ */
+export function keepSubscribed(room: Room, identity: string, tickMs = 500): () => void {
+  const missing = new Map<string, number>(); // sid -> consecutive ticks unsubscribed
+  const tick = () => {
+    if (room.connectionState !== ConnectionState.CONN_CONNECTED) return;
+    for (const pub of room.remoteParticipants.get(identity)?.trackPublications.values() ?? []) {
+      if (pub.kind !== TrackKind.KIND_AUDIO || !pub.sid) continue;
+      if (pub.subscribed) {
+        missing.delete(pub.sid);
+        continue;
+      }
+      const ticks = (missing.get(pub.sid) ?? 0) + 1;
+      missing.set(pub.sid, ticks);
+      // Leave a subscription that is merely in progress alone for a tick, then toggle it.
+      if (ticks === 2) pub.setSubscribed(false);
+      if (ticks === 3) {
+        pub.setSubscribed(true);
+        missing.delete(pub.sid);
+        console.warn(`resubscribed to ${identity}'s audio after losing it`);
+      }
+    }
+  };
+  const timer = setInterval(tick, tickMs);
+  return () => clearInterval(timer);
 }
 
 async function pump(
@@ -114,7 +148,7 @@ export interface Leg {
   process?: (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
 }
 
-/** One direction of the bridge. The only path by which audio crosses between rooms. */
+/** One direction of interpretation: hears one speaker, publishes one track. */
 export async function runLeg({ from, speaker, to, trackName, process = (f) => f }: Leg): Promise<() => void> {
   const sink = await Sink.publish(to, trackName);
   return listen(from, speaker, async (frames, signal) => {

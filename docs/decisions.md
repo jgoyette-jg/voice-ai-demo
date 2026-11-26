@@ -1,26 +1,45 @@
 # Decisions
 
-## 1. Two rooms, and the interpreter bridges them
+## 1. One room per call, separated by track permissions
 
-LiveKit's SIP bridge subscribes to every audio track in its room and mixes them into the phone leg,
-so a phone customer cannot choose what to hear. Track subscription permissions could hide the
-operator's microphone, but they depend on timing around publish and reconnect, and `rtc-node` does
-not expose them. Instead the operator's microphone is published only in room B, and the interpreter
-is the only path between rooms.
+LiveKit's SIP bridge subscribes to every audio track in its room and mixes them into the phone leg, so
+a phone customer cannot choose what to hear. The customer, interpreter, operator and any supervisor
+share one room, and each publisher says who may subscribe (`apps/interpreter/src/audience.ts`):
 
-**Evidence** (`pnpm spike:rooms`, tone amplitude at the customer, full scale 8000; same result on local LiveKit 1.13.11
-and on LiveKit Cloud):
+| Publisher | Track | Who may hear it |
+|---|---|---|
+| Interpreter | `to-customer` | the phone leg |
+| Interpreter | `to-operator` | the operator |
+| Operator | mic | the interpreter (and a supervisor) |
+| Supervisor | mic | nobody (listen), the operator (whisper), everyone (barge) |
+| Phone leg | caller's voice | everyone; a SIP participant cannot restrict its track |
 
-| Layout | Operator tone heard by customer |
+**Why one room** (decided 2026-11-26; this started as two rooms bridged by the interpreter): listen,
+whisper and barge are one permission change each with no rejoin; one call is one LiveKit session, one
+mixed recording and one room lifetime; half the WebRTC connections. Measured cost of two rooms is
+small in money but adds failure states (one room without the other) and per-call stitching.
+
+**What we gave up:** with two rooms the server enforced the separation through tokens. Now the default
+is allow, and each publisher must deny before it publishes. Guards:
+- `Audience.lock` denies everyone before anything is published, and grants by track *name*, re-sent on
+  publish, republish and reconnect, so a stale track id fails closed (silence), never open.
+- Listener tokens get no publish right; the API grants it only for whisper or barge (not built yet).
+- A reconciler removes unexpected publishers (not built yet).
+- `rtc-node` 1.2.3 has no public method for this request. `audience.ts` sends it through the
+  native client, the project's only private API. `rtc-node` is pinned, and `pnpm spike:one-room` must
+  pass before upgrading it.
+
+**Evidence**, all on LiveKit Cloud:
+
+| Test | Result |
 |---|---|
-| One room (negative control) | about 8030, i.e. full leak |
-| Two rooms, steady state and through full reconnects of each party | 30 or less (codec residue) |
+| Python, 4 tracks, 3 unauthorised listeners, 20 full reconnects | 0 of 240 unauthorised subscriptions; control without permissions 36 of 36 |
+| `pnpm spike:one-room`, real phone leg, listen/whisper/barge and full reconnects of all three publishers | 25 of 25 checks pass |
+| Worker, simulated caller, deliberate unpermitted tone (control) | caught at full level for exactly its 3 s |
+| Worker, two recorded loopback calls through Twilio, operator full reconnect and interpreter resume | operator tone sustained for 200 ms at most -64 dB below the interpreter |
 
-The spike exits non-zero when a leak is planted on purpose.
-
-One `rtc-node` process holding both rooms under self-minted tokens works on both.
-
-**Not yet proven:** a real SIP leg and 8 kHz phone audio.
+A customer still hears the interpreter stop for 4.4 to 4.5 s while the interpreter resumes; see
+"Reconnects and hangups". `spikes/twoRoomTone.ts` is the original two-room proof, kept for the record.
 
 ## 2. Call state is a projection, guarded by compare-and-set
 
@@ -46,12 +65,20 @@ Found by rehearsing the real worker, not by the bare-room spike:
 - During our own full reconnect the SDK emits `participantDisconnected` for everyone else (measured on
   Cloud: 2 ms, back at 91 ms, `reconnected` at 237 ms). Treating that as a hangup ends a live call, so
   `onHangup` only trusts absence while connected and re-checks after `reconnected`.
-- A forced **full** reconnect of the job's own Room A connection ends the job: the parent worker
+- A forced **full** reconnect of the job's own connection ends the job: the parent worker
   receives a shutdown request about 35 ms in. Most likely LiveKit terminates a job when its agent
-  participant leaves; the sender was not traced. A **resume** of Room A and a full reconnect of Room B
-  both recover, with the gaps measured below.
-- **Open:** after a full reconnect of Room A, both directions go silent until a new interpreter is
-  dispatched. The reconciler must do that. Not built yet.
+  participant leaves; the sender was not traced. A **resume** recovers, with the gaps measured below.
+- **Open:** after a full reconnect of the interpreter's own connection, both directions go silent until
+  a new interpreter is dispatched. The reconciler must do that. Not built yet.
+- **Lost subscription** (found after moving to one room, but it happens with or without permissions):
+  when the interpreter resumes 1 to 3 s after the operator republished its mic, the interpreter's
+  subscription is dropped and never restored, though the publication stays listed, and
+  `setSubscribed(true)` does nothing. The interpreter was deaf for the rest of the call.
+  `keepSubscribed` in `bridge.ts` turns the subscription off and on again after a grace tick.
+  `spikes/lostSubscription.ts` reproduces it (4 of 4 deaf without the fix, 4 of 4 recovered with it).
+  The two-room tests never forced both events on one connection, so they could not have caught it.
+- The phone test harness had the false-hangup bug too, ended the call at 6.4 s and still printed PASS.
+  It now uses `onHangup` and fails a test call that ends before its planned length.
 - A peak-level check passed while audio was dead for 22 s. The call test now also requires audio at the end.
 
 ## What a caller actually receives
@@ -77,3 +104,17 @@ on the received recording, one call each:
   against a tone that really shifts). Re-encoding one recording with AMR-NB, AMR-WB and GSM showed no
   shift after the resumes it could measure. The operator's tone is an octave lower, so a slight drop is
   not that. What the handset played was never recorded.
+
+## 4. Observability: OpenTelemetry, added on Day 4
+
+Decided 2026-11-26. The interpreter does not use `AgentSession`: when speech overlaps a translation
+still playing, it either cuts the translation off or drops the new utterance ("skipping user input,
+current speech generation cannot be interrupted"). So it gets no Agent Insights, but the SDK's LLM and
+TTS classes emit spans without a session (checked with a local exporter). Plan:
+- An OTel Collector in front of a local Grafana stack, so the backend can change.
+- `telemetry.setTracerProvider` with `allowPii: false`: by default the exported span carried the full
+  prompt and translation.
+- One `call.id` on every span, passed from the API through dispatch metadata; one trace per
+  utterance, since spans export only when they end.
+- Our own histograms for stage latency, end-to-end delay, backlog, guard holds and reconnect gaps.
+- Postgres stays the audit record; traces may be sampled.

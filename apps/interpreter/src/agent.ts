@@ -1,38 +1,44 @@
 import { type JobContext, defineAgent } from '@livekit/agents';
-import { type RemoteParticipant, ParticipantKind, Room, RoomEvent } from '@livekit/rtc-node';
-import { AccessToken } from 'livekit-server-sdk';
+import { type RemoteParticipant, ParticipantKind, type Room, RoomEvent } from '@livekit/rtc-node';
+import { Audience } from './audience.ts';
+import { OPERATOR, runLeg } from './bridge.ts';
 import { onHangup } from './hangup.ts';
-import { deskRoomFor, OPERATOR, runLeg } from './bridge.ts';
-import { forceReconnects, toneSwap } from './selfTest.ts';
+import { forceResume, toneSwap } from './selfTest.ts';
 
 const CALLER_TIMEOUT_MS = 30_000;
 
-/** Bridges the customer's room (A) and the operator's room (B). The only path between them. */
+/**
+ * Interprets between the phone customer and the operator, both in the call room. Track permissions
+ * keep each side to its own audio: the customer hears only `to-customer`, the operator only
+ * `to-operator`, and the operator's browser locks its mic to the interpreter.
+ */
 export default defineAgent({
   entry: async (ctx: JobContext) => {
-    const a = ctx.room;
+    const room = ctx.room;
     await ctx.connect();
+    const audience = Audience.lock(room); // before anything is published
+    ctx.addShutdownCallback(async () => audience.close());
 
-    const b = new Room();
-    ctx.addShutdownCallback(() => b.disconnect());
-    await b.connect(process.env.LIVEKIT_URL!, await tokenFor(deskRoomFor(a.name!)), { autoSubscribe: true, dynacast: false });
-
-    const caller = await phoneLeg(a);
+    const caller = await phoneLeg(room);
     if (!caller) return ctx.shutdown('no caller');
-    // This job never deletes a room: after a handoff that would hang up on the customer.
-    onHangup(a, caller.identity, () => {
+    // This job never deletes the room: after a handoff that would hang up on the customer.
+    onHangup(room, caller.identity, () => {
       console.log('customer hung up');
       ctx.shutdown('customer hung up');
     });
+    audience.allow([
+      { identity: caller.identity, tracks: ['to-customer'] },
+      { identity: OPERATOR, tracks: ['to-operator'] },
+    ]);
 
     const testing = process.env.INTERPRETER_TEST?.startsWith('tone') ?? false;
     const stops = [
-      await runLeg({ from: b, speaker: OPERATOR, to: a, trackName: 'to-customer', process: testing ? toneSwap : undefined }),
-      await runLeg({ from: a, speaker: caller.identity, to: b, trackName: 'to-operator' }),
+      await runLeg({ from: room, speaker: OPERATOR, to: room, trackName: 'to-customer', process: testing ? toneSwap : undefined }),
+      await runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator' }),
     ];
     ctx.addShutdownCallback(async () => stops.forEach((stop) => stop()));
-    console.log(`bridging ${a.name} <-> ${b.name}${testing ? ' (tone test)' : ''}`);
-    if (process.env.INTERPRETER_TEST === 'tone') void forceReconnects(a, b).catch(console.error);
+    console.log(`interpreting in ${room.name}${testing ? ' (tone test)' : ''}`);
+    if (process.env.INTERPRETER_TEST === 'tone') void forceResume(room).catch(console.error);
   },
 });
 
@@ -50,13 +56,4 @@ function phoneLeg(room: Room): Promise<RemoteParticipant | null> {
     room.on(RoomEvent.ParticipantConnected, check);
     room.remoteParticipants.forEach(check);
   });
-}
-
-async function tokenFor(room: string): Promise<string> {
-  const token = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, {
-    identity: 'interpreter',
-    ttl: '2h',
-  });
-  token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true });
-  return token.toJwt();
 }
