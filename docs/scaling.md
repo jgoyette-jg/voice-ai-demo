@@ -79,11 +79,25 @@ to the API at handover. **Plan:** post it.
 
 ### API: stateless enough to roll
 - Live event stream clients reconnect by themselves and get a fresh snapshot.
-- Heartbeats move from memory to Postgres, so any API instance can answer and a restart loses nothing.
-  The reconciler already tolerates a restart (it waits before reading silence as death).
+- **Heartbeats go to a shared store with expiry, not Postgres and not fanout.** A heartbeat is written
+  every second, matters for a few seconds, and is read by one component (the reconciler). Postgres
+  would turn it into a row update per call per second, with nothing gained from durability or
+  transactions. Fanout would copy every beat into every instance's memory: replicated state rather than
+  none, which an instance restart loses anyway. Redis, one key per call and attempt with a 5 s expiry,
+  lets any instance accept a beat; a missing key means a dead interpreter. The reconciler already
+  tolerates a restart (it waits before reading silence as death).
+- **LiveKit's room membership is the authority on presence; our heartbeat is the early warning.** It
+  stays because it is faster to notice a dead process than waiting for LiveKit to drop the participant
+  (how much faster: to measure).
+- **Fence by eviction.** Today a replaced interpreter leaves when its heartbeat reply says so, which
+  depends on it being healthy enough to read the reply. The API should also remove the stale
+  participant through LiveKit's RoomService, which the server enforces even on a hung process.
 - One reconciler at a time, chosen by a Postgres advisory lock. Deterministic event ids already make a
   second one harmless; the lock just avoids duplicate work.
-- Live updates across instances use Postgres LISTEN/NOTIFY instead of the in-process event emitter.
+- **Fanout is for the browser event stream:** an operator's screen may be connected to an instance
+  other than the one that changed the call. Redis pub/sub, or Postgres LISTEN/NOTIFY to avoid adding
+  Redis for this alone, replaces the in-process event emitter. The screen already re-syncs from a
+  snapshot whenever it reconnects, so a missed message is repaired.
 
 ## Where it runs
 
