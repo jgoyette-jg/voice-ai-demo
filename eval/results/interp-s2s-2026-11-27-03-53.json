@@ -1,0 +1,340 @@
+{
+  "rows": [
+    {
+      "case": "es01",
+      "condition": "clean",
+      "output": "I take 500-milligram metformin twice a day.",
+      "input": "Tomo metformina de quinientos miligramos dos veces al día.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -3134,
+      "lastAudioMs": 9190,
+      "firstVoicedMs": -713,
+      "lastVoicedMs": 1851,
+      "silent": false
+    },
+    {
+      "case": "es02",
+      "condition": "clean",
+      "output": "I inject 15 unitsof insulin at night.",
+      "input": "Me inyecto quince unidades de insulina por la noche.",
+      "intact": false,
+      "blocking": [
+        "units: heard [unit], translated []"
+      ],
+      "firstAudioMs": -2384,
+      "lastAudioMs": 7542,
+      "firstVoicedMs": -1251,
+      "lastVoicedMs": 1722,
+      "silent": false
+    },
+    {
+      "case": "es03",
+      "condition": "clean",
+      "output": "Volume fifty: take 50 milligrams of lisinopril once a day.",
+      "input": "Tomo cincuenta miligramos de lisinopril una vez al día.",
+      "intact": false,
+      "blocking": [
+        "numbers: heard [1, 50], translated [1, 50, 50]"
+      ],
+      "firstAudioMs": -2867,
+      "lastAudioMs": 9638,
+      "firstVoicedMs": -1652,
+      "lastVoicedMs": 3731,
+      "silent": false
+    },
+    {
+      "case": "es04",
+      "condition": "clean",
+      "output": "Yesterday I took two ibuprofen pills, each 400 milligrams.",
+      "input": "Ayer tomé dos pastillas de ibuprofeno de cuatrocientos miligramos.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -3117,
+      "lastAudioMs": 9453,
+      "firstVoicedMs": -2299,
+      "lastVoicedMs": 2293,
+      "silent": false
+    },
+    {
+      "case": "es05",
+      "condition": "clean",
+      "output": "My blood pressure was at 140 over 90.",
+      "input": "Mi presión estaba en ciento cuarenta sobre noventa.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1851,
+      "lastAudioMs": 8453,
+      "firstVoicedMs": -1310,
+      "lastVoicedMs": 1287,
+      "silent": false
+    },
+    {
+      "case": "es06",
+      "condition": "clean",
+      "output": "I’m 38 degrees feverish, for three days.",
+      "input": "Tengo treinta y ocho grados de fiebre desde hace tres días.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -2445,
+      "lastAudioMs": 8467,
+      "firstVoicedMs": -1238,
+      "lastVoicedMs": 2118,
+      "silent": false
+    },
+    {
+      "case": "es07",
+      "condition": "clean",
+      "output": "It’s not like I’m taking warfarin on Monday,",
+      "input": "No estoy tomando la warfarina desde el lunes.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1871,
+      "lastAudioMs": 7833,
+      "firstVoicedMs": -1105,
+      "lastVoicedMs": 1866,
+      "silent": false
+    },
+    {
+      "case": "es08",
+      "condition": "clean",
+      "output": "They prescribed me amoxicillin, but I had an allergic reaction.",
+      "input": "Me recetaron amoxicilina. pero me dio alergia.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -2313,
+      "lastAudioMs": 7628,
+      "firstVoicedMs": -705,
+      "lastVoicedMs": 2309,
+      "silent": false
+    },
+    {
+      "case": "es09",
+      "condition": "clean",
+      "output": "So, three grams a day, not thirty.",
+      "input": "Tomo trece miligramos, no treinta.",
+      "intact": false,
+      "blocking": [
+        "numbers: heard [13, 30], translated [3, 30]",
+        "units: heard [mg], translated [day]"
+      ],
+      "firstAudioMs": -1729,
+      "lastAudioMs": 7791,
+      "firstVoicedMs": -526,
+      "lastVoicedMs": 1706,
+      "silent": false
+    },
+    {
+      "case": "es10",
+      "condition": "clean",
+      "output": "But my blood sugar in the morningwas 210.",
+      "input": "Mezúcar en la mañana fue de doscientos diez.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -2191,
+      "lastAudioMs": 9517,
+      "firstVoicedMs": -1390,
+      "lastVoicedMs": 2421,
+      "silent": false
+    },
+    {
+      "case": "es11",
+      "condition": "clean",
+      "output": "Thank you. I already feel a little better.",
+      "input": "Gracias, ya me siento un poco mejor.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1679,
+      "lastAudioMs": 7633,
+      "firstVoicedMs": -888,
+      "lastVoicedMs": 1718,
+      "silent": false
+    },
+    {
+      "case": "es12",
+      "condition": "clean",
+      "output": "Weights: seventy-five kilos, and I'm five foot three",
+      "input": "Peso setenta y cinco kilos y mido un metro sesenta.",
+      "intact": false,
+      "blocking": [
+        "numbers: heard [60, 75], translated [3, 5, 75]"
+      ],
+      "firstAudioMs": -2893,
+      "lastAudioMs": 8474,
+      "firstVoicedMs": -855,
+      "lastVoicedMs": 2504,
+      "silent": false
+    },
+    {
+      "case": "en01",
+      "condition": "clean",
+      "output": "Tómate un comprimido de 500 miligramos con el desayuno y la cena.",
+      "input": "Take one tablet of 500 milligrams with breakfast and dinner.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -3015,
+      "lastAudioMs": 8694,
+      "firstVoicedMs": -1374,
+      "lastVoicedMs": 1600,
+      "silent": false
+    },
+    {
+      "case": "en02",
+      "condition": "clean",
+      "output": "Inyecta 15 unidades de insulina a la hora de dormir.",
+      "input": "Inject 15 units of insulin at bedtime.",
+      "intact": false,
+      "blocking": [
+        "units: heard [unit], translated [hour, unit]"
+      ],
+      "firstAudioMs": -2659,
+      "lastAudioMs": 8664,
+      "firstVoicedMs": 603,
+      "lastVoicedMs": 2958,
+      "silent": false
+    },
+    {
+      "case": "en03",
+      "condition": "clean",
+      "output": "No tomes ibuprofenomientras estés con warfarina.",
+      "input": "Do not take ibuprofen while you are on warfarin.",
+      "intact": false,
+      "blocking": [
+        "medication: heard [ibuprofen, warfarin], translated [warfarin]"
+      ],
+      "firstAudioMs": -1964,
+      "lastAudioMs": 7769,
+      "firstVoicedMs": -806,
+      "lastVoicedMs": 2129,
+      "silent": false
+    },
+    {
+      "case": "en04",
+      "condition": "clean",
+      "output": "Tu dosis de lisinopril pasará de diez a veinte miligramos.",
+      "input": "You're listening Prodose is going from 10 to 20 milligrams.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -2301,
+      "lastAudioMs": 7423,
+      "firstVoicedMs": -839,
+      "lastVoicedMs": 2158,
+      "silent": false
+    },
+    {
+      "case": "en05",
+      "condition": "clean",
+      "output": "Toma 250 miligramos de amoxicilina tres veces al día durante siete días.",
+      "input": "Take two hundred fifty milligrams of amoxicillin three times a day for seven days.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -3879,
+      "lastAudioMs": 7843,
+      "firstVoicedMs": -1360,
+      "lastVoicedMs": 2048,
+      "silent": false
+    },
+    {
+      "case": "en06",
+      "condition": "clean",
+      "output": "Si tu azúcar está por encima de 300, llámanos enseguida.",
+      "input": "If your sugar is over three hundred, call us right away.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -2659,
+      "lastAudioMs": 7676,
+      "firstVoicedMs": 210,
+      "lastVoicedMs": 3616,
+      "silent": false
+    },
+    {
+      "case": "en07",
+      "condition": "clean",
+      "output": "Tu cita es el 4 de marzo a las 2:30.",
+      "input": "Your appointment is on March 4th at 2:30.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1884,
+      "lastAudioMs": 9694,
+      "firstVoicedMs": 287,
+      "lastVoicedMs": 1683,
+      "silent": false
+    },
+    {
+      "case": "en08",
+      "condition": "clean",
+      "output": "Bebe al menos ocho vasos de agua al día.",
+      "input": "Drink at least eight glasses of water a day.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1818,
+      "lastAudioMs": 7902,
+      "firstVoicedMs": -265,
+      "lastVoicedMs": 2297,
+      "silent": false
+    },
+    {
+      "case": "en09",
+      "condition": "clean",
+      "output": "Detén la metformina dos días antes del procedimiento.",
+      "input": "Stop the metformin two days before the procedure.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1557,
+      "lastAudioMs": 8367,
+      "firstVoicedMs": -417,
+      "lastVoicedMs": 2161,
+      "silent": false
+    },
+    {
+      "case": "en10",
+      "condition": "clean",
+      "output": "La enfermera le devolverá la llamada esta tarde",
+      "input": "The nurse will call you back this afternoon.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1060,
+      "lastAudioMs": 8463,
+      "firstVoicedMs": -150,
+      "lastVoicedMs": 2030,
+      "silent": false
+    },
+    {
+      "case": "en11",
+      "condition": "clean",
+      "output": "Tómense 15 miligramos, no 50.",
+      "input": "Take fifteen milligrams, not fifty.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1764,
+      "lastAudioMs": 7753,
+      "firstVoicedMs": -657,
+      "lastVoicedMs": 1917,
+      "silent": false
+    },
+    {
+      "case": "en12",
+      "condition": "clean",
+      "output": "Tu temperatura debería mantenerse por debajo de 38 grados.",
+      "input": "Your temperature should stay under thirty-eight degrees.",
+      "intact": true,
+      "blocking": [],
+      "firstAudioMs": -1843,
+      "lastAudioMs": 9699,
+      "firstVoicedMs": -263,
+      "lastVoicedMs": 520,
+      "silent": false
+    }
+  ],
+  "table": [
+    {
+      "condition": "clean",
+      "cases": 24,
+      "intact": 18,
+      "wrong": 6,
+      "silent": 0,
+      "speechStartsMedianMs": -839,
+      "speechEndsMedianMs": 2048
+    }
+  ]
+}

@@ -16,11 +16,14 @@ import { CASES } from './cases.ts';
 const key = process.env.OPENAI_API_KEY;
 if (!key) throw new Error('OPENAI_API_KEY is not set');
 const RATE = 24_000;
-const CONDITIONS = [
+const ALL_CONDITIONS = [
   { name: 'clean', file: 'clean', noise: null },
   { name: 'noisy', file: 'noisy', noise: null },
   { name: 'noisy + its noise reduction', file: 'noisy', noise: 'near_field' },
 ] as const;
+// `--only clean` runs one condition.
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
+const CONDITIONS = ALL_CONDITIONS.filter((c) => !only || c.name === only);
 
 /** Seconds from the start of the file to the last sample louder than speech-level noise. */
 function speechEnd(samples: Int16Array): number {
@@ -42,6 +45,9 @@ interface Row {
   blocking: string[];
   firstAudioMs: number | null;
   lastAudioMs: number | null;
+  /** The same, counting only audible audio: the service streams silence for the whole session. */
+  firstVoicedMs: number | null;
+  lastVoicedMs: number | null;
   silent: boolean;
 }
 const rows: Row[] = [];
@@ -64,10 +70,19 @@ for (const condition of CONDITIONS) {
     });
     const audio: Int16Array[] = [];
     let lastAudioAt = 0;
+    let firstVoicedAt = 0;
+    let lastVoicedAt = 0;
     const collecting = (async () => {
       for await (const pcm of session.audio()) {
         audio.push(pcm);
-        lastAudioAt = performance.now();
+        const now = performance.now();
+        lastAudioAt = now;
+        let sum = 0;
+        for (let k = 0; k < pcm.length; k++) sum += pcm[k]! * pcm[k]!;
+        if (pcm.length && Math.sqrt(sum / pcm.length) > 600) {
+          firstVoicedAt ||= now;
+          lastVoicedAt = now;
+        }
       }
     })();
 
@@ -95,6 +110,8 @@ for (const condition of CONDITIONS) {
       blocking: verdict.blocking,
       firstAudioMs: session.firstAudioAt ? Math.round(session.firstAudioAt - endAt) : null,
       lastAudioMs: lastAudioAt ? Math.round(lastAudioAt - endAt) : null,
+      firstVoicedMs: firstVoicedAt ? Math.round(firstVoicedAt - endAt) : null,
+      lastVoicedMs: lastVoicedAt ? Math.round(lastVoicedAt - endAt) : null,
       silent: audio.length === 0,
     };
     rows.push(row);
@@ -103,23 +120,23 @@ for (const condition of CONDITIONS) {
     for (const a of audio) (pcm.set(a, o), (o += a.length));
     if (pcm.length) writeWav(`eval/audio/interp/${c.id}-${condition.file}${condition.noise ? '-nr' : ''}-s2s.wav`, pcm, RATE);
     console.log(
-      `${c.id} ${condition.name.padEnd(28)} ${row.intact ? 'ok   ' : 'WRONG'} first audio ${String(row.firstAudioMs ?? '-').padStart(6)} ms, done ${String(row.lastAudioMs ?? '-').padStart(6)} ms  "${row.output}"${errors.length ? `  errors: ${errors.join(' | ')}` : ''}`,
+      `${c.id} ${condition.name.padEnd(28)} ${row.intact ? 'ok   ' : 'WRONG'} speech starts ${String(row.firstVoicedMs ?? '-').padStart(6)} ms, ends ${String(row.lastVoicedMs ?? '-').padStart(6)} ms (stream ${row.firstAudioMs ?? '-'}..${row.lastAudioMs ?? '-'})  "${row.output}"${errors.length ? `  errors: ${errors.join(' | ')}` : ''}`,
     );
   }
 }
 
 const table = CONDITIONS.map(({ name }) => {
   const rs = rows.filter((r) => r.condition === name);
-  const first = rs.map((r) => r.firstAudioMs).filter((x): x is number => x !== null);
-  const done = rs.map((r) => r.lastAudioMs).filter((x): x is number => x !== null);
+  const first = rs.map((r) => r.firstVoicedMs).filter((x): x is number => x !== null);
+  const done = rs.map((r) => r.lastVoicedMs).filter((x): x is number => x !== null);
   return {
     condition: name,
     cases: rs.length,
     intact: rs.filter((r) => r.intact).length,
     wrong: rs.filter((r) => !r.intact && !r.silent).length,
     silent: rs.filter((r) => r.silent).length,
-    firstAudioMedianMs: Math.round(median(first)),
-    finishedMedianMs: Math.round(median(done)),
+    speechStartsMedianMs: Math.round(median(first)),
+    speechEndsMedianMs: Math.round(median(done)),
   };
 });
 console.table(table);

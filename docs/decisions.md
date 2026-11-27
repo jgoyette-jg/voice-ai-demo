@@ -410,3 +410,59 @@ Built: `diarize: true` on the caller's leg only; voices numbered by first appear
 captions read "Caller · voice 2" once a second voice appears, with one banner: confirm who is speaking,
 read doses back. Once there are two voices the translation prompt stops calling the speaker "the
 patient"; with that, "Y también toma lisinopril" became "And **she** also takes lisinopril".
+
+## 12. Speech-to-speech against the cascade: measured, and the cascade stays
+
+`apps/interpreter/src/s2s.ts` puts OpenAI's `gpt-realtime-translate` behind the same leg interface as the
+cascade (one WebSocket session per direction, 24 kHz PCM16 in 200 ms chunks), chosen per call. It is
+simultaneous: it speaks while the speaker is still talking. It takes no prompt, so no glossary and no
+register, and it produces no text before the audio, so the guard cannot hold anything back; the engine
+compares numbers afterwards and flags a mismatch for read-back.
+
+**Accuracy.** The same 24 sentences and the same phone-quality audio as decision 8
+(`eval/interp/s2s.ts`), one fresh session per sentence. The automatic scorer was wrong in both
+directions, so every output was reviewed by hand under one rule: a critical error is a dose, number, drug,
+negation or instruction changed or lost. The cascade's outputs from decision 8 (guarded, no Krisp, to
+match) were reviewed under the same rule.
+
+| Condition | Cascade | Speech-to-speech |
+|---|---|---|
+| clean | 0/24 | 3/24, and 3/24 on a second run, on different sentences |
+| noisy | 1/24 (speech-to-text heard the background voice's "five"; Krisp removes it) | 3/24 |
+| noisy, with its own noise reduction | (not applicable) | 5/24 |
+
+The speech-to-speech critical errors, by sentence:
+- doses: 250 mg became 200 mg (en05); 15 mg became 17 mg (en11); 13 milligrams became "three grams" (es09).
+- drugs: lisinopril became enalapril (en04, clean); lisinopril was lost (en04, noisy, twice).
+- negation flipped: "No estoy tomando la warfarina" became "I'm taking the warfarin" (es07, noisy), and
+  "Our son is taking warfarin" with its noise reduction.
+- instructions lost: "Stop the metformin" lost "Stop" (en09); "Inject fifteen units" became "we were
+  injecting" (en02); "once a day" dropped (es03).
+- invented or changed: "Volume fifty:" before a dose (es03); a blood-sugar reading became "sugar in my
+  coffee… 210 milliliters" (es10); 1 m 60 converted to "five foot three" (es12).
+
+Across the two clean runs it made six different critical errors and none twice. A fixed test set cannot
+find errors that move between runs; a check before speaking can. The cascade kept every negation and
+instruction. Also: speech-to-speech addressed the patient as *tú* in the eval and *usted* in the live
+calls; a clinic needs *usted*, and there is no prompt to ask for it.
+
+What the automatic scorer got wrong: it passed the flipped negations and the lost "Stop" (it treats
+negation as advisory and knows nothing of instructions), and it failed correct outputs where its
+extractor cannot read "one-forty", takes "a la hora de dormir" for a unit, or reads 1.60 as 1.6. The
+service's transcript also sometimes drops a space ("milligramsof"), hiding the unit from the extractor.
+Results are in `eval/results/interp-s2s-*.json`; the review is this table.
+
+**Latency.** Speech-to-speech, counting only audible audio: it starts speaking **0.84 s before the
+speaker finishes** and finishes **2.0 s after** them (medians, clean). Through LiveKit
+(`eval/sim/interpret.ts`, `SIM_ENGINE=s2s`), both runs passed every check and it started 1.2 to 3.0 s
+before the speaker finished in 5 of 6 lines. The cascade speaks a complete sentence 0.4 to 0.5 s after
+it ends, and often starts on its first clause before the speaker finishes; its end-of-translation time
+was not measured.
+
+**CPU** per call with speech-to-speech: 41 to 46% of one core (Krisp still on), against 38% for the
+cascade. No local model work, but base64 framing and resampling cost as much.
+
+**Decision.** The cascade stays the engine for clinical calls: its errors can be stopped before they are
+spoken, and these measurements put speech-to-speech's at 3 to 5 in 24 sentences. Speech-to-speech is kept
+behind the same interface for comparison and for low-stakes conversation, where its overlap with the
+speaker and its 13 output languages are worth more than a check before speaking.
