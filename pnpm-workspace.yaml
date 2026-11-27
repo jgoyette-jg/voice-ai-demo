@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - eval
 # Neither install script is needed: local-inference's is a no-op, esbuild falls back to its platform package.
 allowBuilds:
   esbuild: false

@@ -1,0 +1,1186 @@
+{
+  "phrases": [
+    {
+      "id": "en1",
+      "lang": "en",
+      "text": "Hi, I'm calling about my appointment on Tuesday at three thirty."
+    },
+    {
+      "id": "en2",
+      "lang": "en",
+      "text": "I need a refill of my metformin, five hundred milligrams twice a day."
+    },
+    {
+      "id": "en3",
+      "lang": "en",
+      "text": "Can I talk to a nurse? My chest has been hurting since last night."
+    },
+    {
+      "id": "en4",
+      "lang": "en",
+      "text": "My date of birth is March fourth, nineteen eighty two."
+    },
+    {
+      "id": "es1",
+      "lang": "es",
+      "text": "Hola, llamo por mi cita del martes a las tres y media."
+    },
+    {
+      "id": "es2",
+      "lang": "es",
+      "text": "Necesito una receta de metformina, quinientos miligramos dos veces al día."
+    },
+    {
+      "id": "es3",
+      "lang": "es",
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche."
+    },
+    {
+      "id": "es4",
+      "lang": "es",
+      "text": "Mi fecha de nacimiento es el cuatro de marzo de mil novecientos ochenta y dos."
+    }
+  ],
+  "results": [
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "en1",
+      "finalMs": 434.40070000000014,
+      "text": "Hi. I'm calling about my appointment on Tuesday at three thirty.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "en2",
+      "finalMs": 1339.2327000000005,
+      "text": "I need a refill of my metformin, five hundred milligrams twice a day.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "en3",
+      "finalMs": 219.3195999999989,
+      "firstInterimMs": 528.7155999999995,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "en4",
+      "finalMs": 462.4728000000032,
+      "firstInterimMs": 470.98089999999866,
+      "text": "My date of birth is March fourth nineteen eighty two.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "es1",
+      "finalMs": 425.4268000000011,
+      "text": "Hola, llamo por mi cita del martes a las tres y media.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "es2",
+      "finalMs": 985.925900000002,
+      "firstInterimMs": 518.9723000000013,
+      "text": "Necesito una receta de metformina, quinientos miligramos dos veces al día.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "es3",
+      "finalMs": 346.65260000000126,
+      "firstInterimMs": 557.3557000000001,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "phrase": "es4",
+      "finalMs": 624.9449000000022,
+      "firstInterimMs": 297.12080000000424,
+      "text": "Mi fecha de nacimiento es el cuatro de marzo de mil novecientos ochenta y dos.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "en1",
+      "finalMs": 251.5975000000035,
+      "firstInterimMs": 515.2642000000051,
+      "text": "Hi. I'm calling about my appointment on Tuesday at three thirty.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "en2",
+      "finalMs": 212.8536000000022,
+      "firstInterimMs": 528.5933999999979,
+      "text": "I need a refill of my metformin. Five hundred milligrams twice a day.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "en3",
+      "finalMs": 195.18530000001192,
+      "firstInterimMs": 525.0580999999947,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "en4",
+      "finalMs": 330.03190000000177,
+      "firstInterimMs": 647.1039000000019,
+      "text": "My date of birth is March fourth nineteen eighty two.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "es1",
+      "finalMs": 238.9707000000053,
+      "firstInterimMs": 529.6781000000046,
+      "text": "Hola, llamo por mi cita del martes a las tres y media.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "es2",
+      "finalMs": 396.06609999999637,
+      "firstInterimMs": 670.6953999999969,
+      "text": "Necesito una receta de Metformina. Quinientos miligramos dos veces al día.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "es3",
+      "finalMs": 345.9459000000061,
+      "firstInterimMs": 617.5792999999976,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "phrase": "es4",
+      "finalMs": 283.9695000000065,
+      "firstInterimMs": 532.9683000000077,
+      "text": "Mi fecha de nacimiento es el cuatro de marzo de mil novecientos ochenta y dos.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "en1",
+      "finalMs": 346.72649999998976,
+      "firstInterimMs": 1290.963700000022,
+      "text": "Hi. I'm calling about my appointment on Tuesday at 3. 30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "vi"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "en2",
+      "finalMs": 424.72469999999157,
+      "firstInterimMs": 564.7752999999793,
+      "text": "I need a refill of my Met Foreman. 500 milligrams twice a day.",
+      "wer": 0.23076923076923078,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "en3",
+      "finalMs": 234.55830000000424,
+      "firstInterimMs": 751.9271000000008,
+      "text": "Can I talk to a nurse. My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "en4",
+      "finalMs": 375.6828000000096,
+      "firstInterimMs": 856.4436999999743,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "es1",
+      "finalMs": 333.2881000000052,
+      "firstInterimMs": 1300.5993000000017,
+      "text": "Hola, llamo por mi cita del martes a las tres y media.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "es2",
+      "finalMs": 383.6210999999894,
+      "firstInterimMs": 1182.668399999995,
+      "text": "Necesito una receta de metformina. 500 miligramos dos veces al día.",
+      "wer": 0.09090909090909091,
+      "entitiesOk": true,
+      "reportedLanguage": "ro"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "es3",
+      "finalMs": 294.68189999999595,
+      "firstInterimMs": 868.4244999999937,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "phrase": "es4",
+      "finalMs": 459.3298000000068,
+      "firstInterimMs": 896.8605000000098,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "en1",
+      "finalMs": 473.2396000000008,
+      "firstInterimMs": 1091.2578999999969,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 330.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "en2",
+      "finalMs": 503.6876999999804,
+      "firstInterimMs": 1169.185300000012,
+      "text": "I need a refill of my metformin. 500 milligrams twice a day.",
+      "wer": 0.15384615384615385,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "en3",
+      "finalMs": 342.09539999999106,
+      "firstInterimMs": 1111.9190999999992,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "en4",
+      "finalMs": 459.12429999999586,
+      "firstInterimMs": 1088.142599999992,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "es1",
+      "finalMs": 436.6893000000273,
+      "firstInterimMs": 1093.6976999999897,
+      "text": "Hola, llamo por mi cita del martes a las 03:30.",
+      "wer": 0.25,
+      "entitiesOk": false,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "es2",
+      "finalMs": 1147.7240999999922,
+      "firstInterimMs": 1096.1581000000006,
+      "text": "Necesito una receta de metformina. 500 miligramos dos veces al día.",
+      "wer": 0.09090909090909091,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "es3",
+      "finalMs": 384.00840000004973,
+      "firstInterimMs": 1095.2688999999955,
+      "text": "Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "phrase": "es4",
+      "finalMs": 473.48990000004414,
+      "firstInterimMs": 1102.9740999999922,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "en1",
+      "finalMs": 1480.259299999976,
+      "firstInterimMs": 796.0613000000012,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 3:30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "en2",
+      "finalMs": 1526.7702999999747,
+      "firstInterimMs": 698.9518999999855,
+      "text": "I need a refill of my metformin, 500 milligrams twice a day.",
+      "wer": 0.15384615384615385,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "en3",
+      "finalMs": 1498.3645000000251,
+      "firstInterimMs": 844.4261999999871,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "en4",
+      "finalMs": 1563.910600000003,
+      "firstInterimMs": 738.2618999999831,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "es1",
+      "finalMs": 1485.962899999984,
+      "firstInterimMs": 734.7644999999902,
+      "text": "Hola, llamo por mi cita del martes a las 3:30.",
+      "wer": 0.25,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "es2",
+      "finalMs": 1551.864200000011,
+      "firstInterimMs": 954.4801999999909,
+      "text": "Necesito una receta de metformina 500 mg dos veces al día.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "es3",
+      "finalMs": 1542.820699999982,
+      "firstInterimMs": 801.3235000000568,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "phrase": "es4",
+      "finalMs": 1473.7071999999462,
+      "firstInterimMs": 706.9890000000014,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "en1",
+      "finalMs": 388.61979999998584,
+      "firstInterimMs": 431.63320000004023,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 3:30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "en2",
+      "finalMs": 284.8288000000175,
+      "firstInterimMs": 323.08460000000196,
+      "text": "I need a refill of my metformin. 500 milligrams twice a day.",
+      "wer": 0.15384615384615385,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "en3",
+      "finalMs": 277.56589999998687,
+      "firstInterimMs": 427.9394999999786,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "en4",
+      "finalMs": 394.38829999999143,
+      "firstInterimMs": 317.3544000000111,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "es1",
+      "finalMs": 397.7546999999904,
+      "firstInterimMs": 428.98339999996824,
+      "text": "Hola, llamo por mi cita del martes a las 3:30.",
+      "wer": 0.25,
+      "entitiesOk": false,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "es2",
+      "finalMs": 426.20120000001043,
+      "firstInterimMs": 526.641100000008,
+      "text": "Necesito una receta de metformina. 500 miligramos 2 veces al día.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "ro"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "es3",
+      "finalMs": 299.2353000000003,
+      "firstInterimMs": 424.8960000000079,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "phrase": "es4",
+      "finalMs": 538.5679000000237,
+      "firstInterimMs": 316.9005999999936,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "en1",
+      "finalMs": 441.53879999998026,
+      "firstInterimMs": 418.7029999999795,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 3:30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "en2",
+      "finalMs": 322.9744000000064,
+      "firstInterimMs": 430.14830000000075,
+      "text": "I need a refill of my metformin. 500 mg twice a day.",
+      "wer": 0.23076923076923078,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "en3",
+      "finalMs": 300.3923000000068,
+      "firstInterimMs": 419.7988999999943,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "en4",
+      "finalMs": 424.6235999999917,
+      "firstInterimMs": 416.96769999997923,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "es1",
+      "finalMs": 436.27310000004945,
+      "firstInterimMs": 439.5271000000066,
+      "text": "Hola, llamo por mi cita del martes a las 3:30.",
+      "wer": 0.25,
+      "entitiesOk": false,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "es2",
+      "finalMs": 413.32790000003297,
+      "firstInterimMs": 419.30489999998827,
+      "text": "Necesito una receta de metformina. 500 miligramos 2 veces al día.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "ro"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "es3",
+      "finalMs": 324.967399999965,
+      "firstInterimMs": 420.7001000000164,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "phrase": "es4",
+      "finalMs": 624.2692999999854,
+      "firstInterimMs": 416.8005000000121,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "en1",
+      "finalMs": 340.4189999999944,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 3:30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "en2",
+      "finalMs": 350.2160000000149,
+      "text": "I need a refill of my metformin, 500 milligrams twice a day.",
+      "wer": 0.15384615384615385,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "en3",
+      "finalMs": 336.7305000000051,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "en4",
+      "finalMs": 250.0276999999769,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "es1",
+      "finalMs": 472.7467999999644,
+      "text": "Hola, llamo por mi cita del martes a las tres y media.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "es2",
+      "finalMs": 445.00109999999404,
+      "text": "Necesito una receta de metformina. 500 miligramos dos veces al",
+      "wer": 0.18181818181818182,
+      "entitiesOk": false,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "es3",
+      "finalMs": 253.88439999998081,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "phrase": "es4",
+      "finalMs": 198.9137000000337,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "en1",
+      "finalMs": 486.39809999999125,
+      "firstInterimMs": 679.2373000000371,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 330.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "en2",
+      "finalMs": 455.35009999992326,
+      "firstInterimMs": 697.4845000000205,
+      "text": "I need a refill of my metformin. 500mg twice a day.",
+      "wer": 0.23076923076923078,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "en3",
+      "finalMs": -2222.726799999946,
+      "firstInterimMs": 1318.0235000000102,
+      "text": "Can I talk to a nurse?",
+      "wer": 0.5714285714285714,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "en4",
+      "finalMs": 412.73670000000857,
+      "firstInterimMs": 684.6509000000078,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "es1",
+      "finalMs": 435.9464999999618,
+      "firstInterimMs": 676.1527000000933,
+      "text": "Hola. Llamo por mi cita del martes a las 03:30.",
+      "wer": 0.25,
+      "entitiesOk": false,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "es2",
+      "finalMs": 474.29940000001807,
+      "firstInterimMs": 1057.028099999996,
+      "text": "Necesito una receta de metformina. 500 miligramos dos veces al día.",
+      "wer": 0.09090909090909091,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "es3",
+      "finalMs": -1417.2462999999989,
+      "firstInterimMs": 673.6630000000587,
+      "text": "Puedo hablar con una enfermera?",
+      "wer": 0.5454545454545454,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "phrase": "es4",
+      "finalMs": 520.6517999999924,
+      "firstInterimMs": 804.3500999999233,
+      "text": "Mi fecha de nacimiento es el 4 de marzo de 1982.",
+      "wer": 0.4,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "en1",
+      "finalMs": 1091.2508999999845,
+      "firstInterimMs": 731.1944000000367,
+      "text": "Hi, I'm calling about my appointment on Tuesday at 3:30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "en2",
+      "finalMs": 1346.7698000000091,
+      "firstInterimMs": 874.1918000000296,
+      "text": "I need a refill of my metformin, 500 milligrams twice a day.",
+      "wer": 0.15384615384615385,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "en3",
+      "finalMs": -2164.4960999999894,
+      "firstInterimMs": 755.4161000000313,
+      "text": "Can I talk to a nurse?",
+      "wer": 0.5714285714285714,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "en4",
+      "finalMs": 784.4403000000166,
+      "firstInterimMs": 1073.8009999999776,
+      "text": "My date of birth is March 4th, 1982.",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "es1",
+      "finalMs": 649.9287999999942,
+      "firstInterimMs": 756.9189000000479,
+      "text": "Hola, llamo por mi cita del martes a las tres y media.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "es2",
+      "finalMs": -1932.0709999999963,
+      "firstInterimMs": 825.0346000000136,
+      "text": "Necesito una receta de metformina.",
+      "wer": 0.5454545454545454,
+      "entitiesOk": false,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "es3",
+      "finalMs": 681.9770000000717,
+      "firstInterimMs": 806.6067000000039,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "phrase": "es4",
+      "finalMs": 1355.357799999998,
+      "firstInterimMs": 937.5925999999745,
+      "text": "Mi fecha de nacimiento es el cuatro de marzo de 1982.",
+      "wer": 0.3333333333333333,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "en1",
+      "finalMs": 333.0582999999169,
+      "firstInterimMs": 972.0034999999916,
+      "text": "Hi. I'm calling about my appointment on Tuesday at 3 30.",
+      "wer": 0.18181818181818182,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "en2",
+      "finalMs": 492.1600000000326,
+      "firstInterimMs": 619.8134999999311,
+      "text": "I need a refill of my metformin. 500 milligrams twice a day",
+      "wer": 0.15384615384615385,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "en3",
+      "finalMs": 954.0914999999804,
+      "firstInterimMs": 714.6363999999594,
+      "text": "Can I talk to a nurse? My chest has been hurting since last night.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "en4",
+      "finalMs": 654.1244000000879,
+      "firstInterimMs": 866.9479000000283,
+      "text": "my date of birth is March 4th 1982",
+      "wer": 0.4,
+      "entitiesOk": false,
+      "reportedLanguage": "en"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "es1",
+      "finalMs": 603.7554999999702,
+      "firstInterimMs": 858.388399999938,
+      "text": "Hola, llamo por mi cita del martes a las tres y media.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "es2",
+      "finalMs": 391.4418000000296,
+      "firstInterimMs": 1257.857799999998,
+      "text": "necesito una receta de metformina quinientos miligramos dos veces al día",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "es3",
+      "finalMs": 226.05449999996927,
+      "firstInterimMs": 779.9503999999724,
+      "text": "¿Puedo hablar con una enfermera? Me duele el pecho desde anoche.",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "phrase": "es4",
+      "finalMs": 386.0862999999663,
+      "firstInterimMs": 695.5368999999482,
+      "text": "Mi fecha de nacimiento es el cuatro de marzo de mil novecientos ochenta y dos",
+      "wer": 0,
+      "entitiesOk": true,
+      "reportedLanguage": "es"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "en1",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "en2",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "en3",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "en4",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "es1",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "es2",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "es3",
+      "error": "no final transcript within 5 s of the end of speech"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "phrase": "es4",
+      "error": "no final transcript within 5 s of the end of speech"
+    }
+  ],
+  "summary": [
+    {
+      "model": "deepgram/flux-general-multi",
+      "mode": "auto",
+      "ok": "8/8",
+      "finalMedianMs": 434,
+      "finalMaxMs": 1339,
+      "werMedian": 0,
+      "werEs": 0,
+      "entitiesOk": "8/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "deepgram/nova-3",
+      "mode": "auto",
+      "ok": "8/8",
+      "finalMedianMs": 252,
+      "finalMaxMs": 396,
+      "werMedian": 0,
+      "werEs": 0,
+      "entitiesOk": "8/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "assemblyai/universal-streaming-multilingual",
+      "mode": "auto",
+      "ok": "8/8",
+      "finalMedianMs": 347,
+      "finalMaxMs": 459,
+      "werMedian": 0.091,
+      "werEs": 0,
+      "entitiesOk": "6/8",
+      "languageCorrect": "6/8"
+    },
+    {
+      "model": "speechmatics/oak-1",
+      "mode": "auto",
+      "ok": "8/8",
+      "finalMedianMs": 459,
+      "finalMaxMs": 1148,
+      "werMedian": 0.154,
+      "werEs": 0.091,
+      "entitiesOk": "5/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "google/gemini-3.5-transcribe-live",
+      "mode": "auto",
+      "ok": "8/8",
+      "finalMedianMs": 1498,
+      "finalMaxMs": 1564,
+      "werMedian": 0.182,
+      "werEs": 0.182,
+      "entitiesOk": "6/8",
+      "languageCorrect": "4/8"
+    },
+    {
+      "model": "assemblyai/assemblyai-stt-3-7-realtime-agent",
+      "mode": "given",
+      "ok": "8/8",
+      "finalMedianMs": 389,
+      "finalMaxMs": 539,
+      "werMedian": 0.182,
+      "werEs": 0.182,
+      "entitiesOk": "6/8",
+      "languageCorrect": "7/8"
+    },
+    {
+      "model": "assemblyai/universal-3-6-pro",
+      "mode": "given",
+      "ok": "8/8",
+      "finalMedianMs": 413,
+      "finalMaxMs": 624,
+      "werMedian": 0.182,
+      "werEs": 0.182,
+      "entitiesOk": "6/8",
+      "languageCorrect": "7/8"
+    },
+    {
+      "model": "cartesia/ink-whisper",
+      "mode": "given",
+      "ok": "8/8",
+      "finalMedianMs": 337,
+      "finalMaxMs": 473,
+      "werMedian": 0.154,
+      "werEs": 0,
+      "entitiesOk": "6/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "speechmatics/linden-1",
+      "mode": "given",
+      "ok": "8/8",
+      "finalMedianMs": 436,
+      "finalMaxMs": 521,
+      "werMedian": 0.25,
+      "werEs": 0.25,
+      "entitiesOk": "5/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "xai/stt-2",
+      "mode": "given",
+      "ok": "8/8",
+      "finalMedianMs": 682,
+      "finalMaxMs": 1355,
+      "werMedian": 0.182,
+      "werEs": 0,
+      "entitiesOk": "6/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "meta/muse-voice-transcribe-1.0",
+      "mode": "given",
+      "ok": "8/8",
+      "finalMedianMs": 391,
+      "finalMaxMs": 954,
+      "werMedian": 0,
+      "werEs": 0,
+      "entitiesOk": "7/8",
+      "languageCorrect": "8/8"
+    },
+    {
+      "model": "openai/gpt-live-transcribe",
+      "mode": "given",
+      "ok": "0/8",
+      "finalMedianMs": null,
+      "finalMaxMs": null,
+      "werMedian": null,
+      "werEs": null,
+      "entitiesOk": "0/0",
+      "languageCorrect": "0/0",
+      "error": "no final transcript within 5 s of the end of speech"
+    }
+  ]
+}

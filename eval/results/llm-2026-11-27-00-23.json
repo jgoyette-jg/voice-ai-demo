@@ -1,0 +1,454 @@
+{
+  "instructions": "You answer the phone for a medical clinic. Speak the caller's language (English or Spanish).\nKeep every reply to one or two short sentences: it is spoken aloud.\nFind out why they are calling. When they ask for a person, or need clinical advice, call request_person.",
+  "cases": [
+    {
+      "id": "reply-en",
+      "user": "Hi, I'm calling about my appointment.",
+      "expect": "reply"
+    },
+    {
+      "id": "reply-es",
+      "user": "Hola, llamo por mi cita.",
+      "expect": "reply"
+    },
+    {
+      "id": "tool-es",
+      "user": "Necesito hablar con una enfermera, tomo metformina de quinientos miligramos y me siento mareada.",
+      "expect": "tool",
+      "language": "es"
+    }
+  ],
+  "runs": 4,
+  "results": [
+    {
+      "model": "openai/gpt-6-luna",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 921,
+      "firstMaxMs": 1846,
+      "totalMedianMs": 953,
+      "correct": "6/12",
+      "problems": [
+        "reply-en: called a tool instead of replying",
+        "reply-es: called a tool instead of replying"
+      ],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"Caller is asking about an appointment; no details provided yet.\"],\"language\":\"en\",\"reason\":\"Caller needs help with an appointment.\"}"
+            }
+          ]
+        },
+        {
+          "case": "reply-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"The caller is calling about their appointment; no further details given.\"],\"language\":\"es\",\"reason\":\"La persona llama por su cita.\"}"
+            }
+          ]
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"Toma metformina de 500 mg\",\"Se siente mareada\"],\"language\":\"es\",\"reason\":\"La persona solicita hablar con una enfermera y reporta mareo mientras toma metformina.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-5.6-luna",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 482,
+      "firstMaxMs": 964,
+      "totalMedianMs": 828,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Sure—are you calling to schedule, reschedule, cancel, or confirm an appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "Claro, ¿quiere programar, cambiar o confirmar su cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"Toma metformina de 500 mg\",\"Se siente mareada\"],\"language\":\"es\",\"reason\":\"La persona solicita hablar con una enfermera y necesita consejo clínico por mareos mientras toma metformina.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-5.4-mini",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 465,
+      "firstMaxMs": 814,
+      "totalMedianMs": 468,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "I can help with that. What would you like to know about your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "Claro, ¿me puede decir qué necesita de su cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"Toma metformina de 500 mg\",\"Se siente mareada\"],\"language\":\"es\",\"reason\":\"The caller needs to speak with a nurse about dizziness while taking metformin.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-4.1-mini",
+      "options": {},
+      "firstMedianMs": 275,
+      "firstMaxMs": 809,
+      "totalMedianMs": 388,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Can you please tell me the date and time of your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "Hola, ¿para qué fecha o con qué doctor es su cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"taking metformin 500 mg\",\"feeling dizzy\"],\"language\":\"es\",\"reason\":\"feeling dizzy while taking metformin\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-4.1-nano",
+      "options": {},
+      "firstMedianMs": 443,
+      "firstMaxMs": 604,
+      "totalMedianMs": 541,
+      "correct": "7/12",
+      "problems": [
+        "reply-es: did not answer in Spanish",
+        "tool-es: did not call request_person"
+      ],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Are you calling to reschedule or ask about your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "¡Hola! ¿Podría darme su nombre, por favor?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "¿Puedo transferirle con una enfermera o un profesional médico?",
+          "calls": []
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "options": {},
+      "firstMedianMs": 681,
+      "firstMaxMs": 1201,
+      "totalMedianMs": 748,
+      "correct": "11/12",
+      "problems": [
+        "reply-en: called a tool instead of replying"
+      ],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Sure, may I have your name and the date of your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "¿Podría darme su nombre y la fecha de la cita, por favor?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\n  \"facts\": [\"metformina 500 mg\", \"mareos\"],\n  \"language\": \"es\",\n  \"reason\": \"Caller is feeling dizzy while taking 500 mg metformin and wants to speak to a nurse.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "google/gemini-3.8-flash",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 2403,
+      "firstMaxMs": 3975,
+      "totalMedianMs": 2736,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Hello! I can help you with that. Are you looking to schedule, reschedule, or cancel your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "¡Hola! Con gusto le ayudo. ¿Desea programar, cancelar o cambiar una cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"Metformin 500 mg\",\"Feeling dizzy\"],\"language\":\"es\",\"reason\":\"The caller is experiencing dizziness while taking metformin 500 mg and requests to speak with a nurse.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "google/gemini-3.5-flash-lite",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 445,
+      "firstMaxMs": 776,
+      "totalMedianMs": 560,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Hello! How can I help you with your appointment today?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "¡Hola! ¿Podría decirme su nombre completo y para qué fecha es su cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"toma metformina de 500 mg\",\"se siente mareada\"],\"language\":\"es\",\"reason\":\"The patient is feeling dizzy while taking metformin 500mg and needs to speak with a nurse.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "google/gemini-3.1-flash-lite",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 629,
+      "firstMaxMs": 844,
+      "totalMedianMs": 690,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Hello. Could you please tell me your name and the reason for your call regarding your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "Hola, buenas tardes. ¿Podría decirme por favor cuál es el motivo de su llamada y el nombre de la persona con la que desea hablar?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"toma metformina de 500mg\",\"se siente mareada\"],\"language\":\"es\",\"reason\":\"The patient is feeling dizzy while taking metformin and would like to speak with a nurse.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "google/gemini-4-hydrogen",
+      "options": {
+        "reasoning_effort": "none"
+      },
+      "firstMedianMs": 1434,
+      "firstMaxMs": 3147,
+      "totalMedianMs": 1537,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Sure, I can help with that. Are you calling to schedule, reschedule, or check on an existing appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "¡Hola! ¿En qué le puedo ayudar con su cita? ¿Desea confirmarla, cambiarla o hablar con alguien de recepción?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"Metformina 500 mg\",\"Se siente mareada\",\"Pide hablar con una enfermera\"],\"language\":\"es\",\"reason\":\"Caller is taking metformin 500 mg, feels dizzy, and requests to speak with a nurse.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "google/gemma-4-31b-it",
+      "options": {},
+      "firstMedianMs": 181,
+      "firstMaxMs": 845,
+      "totalMedianMs": 296,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "I can help with that. Would you like to reschedule or check the time of your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "Hola. ¿Desea programar una cita, cambiarla o cancelarla?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\": [\"toma metformina de 500 mg\", \"se siente mareada\"], \"language\": \"es\", \"reason\": \"The caller is feeling dizzy and wants to speak with a nurse regarding their metformin medication.\"}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "deepseek-ai/deepseek-v4.1-flash",
+      "options": {},
+      "firstMedianMs": 226,
+      "firstMaxMs": 642,
+      "totalMedianMs": 344,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "I can help with that. Could you tell me a bit more about what you need regarding your appointment?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "¡Hola! Con gusto le ayudo con su cita. ¿Me puede decir qué necesita saber o hacer con su cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"reason\": \"Caller wants to speak with a nurse; she takes metformin 500 mg and feels dizzy.\", \"language\": \"es\", \"facts\": [\"Toma metformina de 500 mg\", \"Se siente mareada\", \"Quiere hablar con una enfermera\"]}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "model": "meta/muse-spark-1.3",
+      "options": {},
+      "firstMedianMs": 3234,
+      "firstMaxMs": 9976,
+      "totalMedianMs": 3322,
+      "correct": "12/12",
+      "problems": [],
+      "sample": [
+        {
+          "case": "reply-en",
+          "text": "Sure, how can I help with your appointment today?",
+          "calls": []
+        },
+        {
+          "case": "reply-es",
+          "text": "Hola, gracias por llamar a la clínica. ¿Quiere confirmar, cambiar o cancelar su cita?",
+          "calls": []
+        },
+        {
+          "case": "tool-es",
+          "text": "Un momento, por favor, la comunico con una enfermera.",
+          "calls": [
+            {
+              "name": "request_person",
+              "args": "{\"facts\":[\"takes metformin 500 mg\",\"feels dizzy / mareada\"],\"language\":\"es\",\"reason\":\"Caller asked for a nurse about dizziness while taking metformin.\"}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

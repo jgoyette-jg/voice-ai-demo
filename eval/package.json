@@ -1,0 +1,1 @@
+{"name":"@desk/eval","private":true,"type":"module","dependencies":{"@desk/domain":"workspace:*","@livekit/agents":"1.10.1","@livekit/rtc-node":"1.2.3","zod":"^4.6.7"}}

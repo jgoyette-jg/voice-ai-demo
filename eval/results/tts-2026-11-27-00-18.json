@@ -1,0 +1,184 @@
+{
+  "text": {
+    "en": "Thanks for calling. Can you tell me why you're calling today?",
+    "es": "Gracias por llamar. ¿Me puede decir el motivo de su llamada?"
+  },
+  "runs": 4,
+  "results": [
+    {
+      "model": "cartesia/sonic-3.6",
+      "lang": "en",
+      "coldMs": 478.2374,
+      "warmMedianMs": 437.4358000000011,
+      "warmMaxMs": 451.0706999999984,
+      "realtimeFactor": 0.22228898026315785
+    },
+    {
+      "model": "cartesia/sonic-3.6",
+      "lang": "es",
+      "coldMs": 483.40910000000076,
+      "warmMedianMs": 427.78929999999855,
+      "warmMaxMs": 444.9825000000001,
+      "realtimeFactor": 0.2034744476744182
+    },
+    {
+      "model": "cartesia/sonic-3",
+      "lang": "en",
+      "coldMs": 550.2633999999998,
+      "warmMedianMs": 526.097099999999,
+      "warmMaxMs": 549.2397000000001,
+      "realtimeFactor": 0.2719606388663491
+    },
+    {
+      "model": "cartesia/sonic-3",
+      "lang": "es",
+      "coldMs": 556.009399999999,
+      "warmMedianMs": 553.4014999999999,
+      "warmMaxMs": 591.8544000000002,
+      "realtimeFactor": 0.24296216543579602
+    },
+    {
+      "model": "inworld/inworld-tts-2-flash",
+      "lang": "en",
+      "coldMs": 164.57380000000012,
+      "warmMedianMs": 179.07459999999992,
+      "warmMaxMs": 191.14730000000054,
+      "realtimeFactor": 0.10058021621621584
+    },
+    {
+      "model": "inworld/inworld-tts-2-flash",
+      "lang": "es",
+      "coldMs": 163.80389999999898,
+      "warmMedianMs": 166.36729999999807,
+      "warmMaxMs": 171.95050000000265,
+      "realtimeFactor": 0.09600211970074789
+    },
+    {
+      "model": "inworld/inworld-tts-2",
+      "lang": "en",
+      "coldMs": 187.50480000000243,
+      "warmMedianMs": 215.89310000000114,
+      "warmMaxMs": 227.77209999999832,
+      "realtimeFactor": 0.20411679300291605
+    },
+    {
+      "model": "inworld/inworld-tts-2",
+      "lang": "es",
+      "coldMs": 198.36299999999756,
+      "warmMedianMs": 217.53780000000188,
+      "warmMaxMs": 251.08710000000065,
+      "realtimeFactor": 0.21558507772020732
+    },
+    {
+      "model": "deepgram/aura-2",
+      "lang": "en",
+      "coldMs": 209.48199999999997,
+      "warmMedianMs": 216.34149999999863,
+      "warmMaxMs": 218.2494000000006,
+      "realtimeFactor": 0.358323767780686
+    },
+    {
+      "model": "deepgram/flux-tts",
+      "lang": "en",
+      "warmMedianMs": null,
+      "warmMaxMs": null,
+      "error": "no audio"
+    },
+    {
+      "model": "rime/mistv3",
+      "lang": "en",
+      "coldMs": 175.8179999999993,
+      "warmMedianMs": 164.71280000000115,
+      "warmMaxMs": 179.28629999999976,
+      "realtimeFactor": 0.07537521739130498
+    },
+    {
+      "model": "rime/coda",
+      "lang": "en",
+      "coldMs": 189.48779999999897,
+      "warmMedianMs": 203.78310000000056,
+      "warmMaxMs": 209.10180000000037,
+      "realtimeFactor": 0.22685030395136824
+    },
+    {
+      "model": "gradium/default",
+      "lang": "en",
+      "coldMs": 329.3947999999982,
+      "warmMedianMs": 262.41029999999955,
+      "warmMaxMs": 296.0909000000029,
+      "realtimeFactor": 0.3824988202247195
+    },
+    {
+      "model": "gradium/default",
+      "lang": "es",
+      "coldMs": 251.96370000000024,
+      "warmMedianMs": 276.0541999999987,
+      "warmMaxMs": 290.6918000000005,
+      "realtimeFactor": 0.3724168279569899
+    },
+    {
+      "model": "fishaudio/s2.1-pro",
+      "lang": "en",
+      "coldMs": 627.3675000000003,
+      "warmMedianMs": 630.650999999998,
+      "warmMaxMs": 656.3155999999981,
+      "realtimeFactor": 0.3996709676017473
+    },
+    {
+      "model": "fishaudio/s2.1-pro",
+      "lang": "es",
+      "coldMs": 656.9536000000007,
+      "warmMedianMs": 607.2412000000004,
+      "warmMaxMs": 630.6273000000001,
+      "realtimeFactor": 0.3392564339021726
+    },
+    {
+      "model": "xai/tts-1",
+      "lang": "en",
+      "coldMs": 488.06280000000334,
+      "warmMedianMs": 324.2457000000031,
+      "warmMaxMs": 582.7991000000002,
+      "realtimeFactor": 0.2043441692789977
+    },
+    {
+      "model": "xai/tts-1",
+      "lang": "es",
+      "coldMs": 299.0627999999997,
+      "warmMedianMs": 548.2885000000024,
+      "warmMaxMs": 589.7684999999983,
+      "realtimeFactor": 0.13839205128205195
+    },
+    {
+      "model": "assemblyai/assemblyai-tts-1",
+      "lang": "en",
+      "coldMs": 196.45409999999902,
+      "warmMedianMs": 190.96570000000065,
+      "warmMaxMs": 192.8208999999988,
+      "realtimeFactor": 0.14194228125000108
+    },
+    {
+      "model": "assemblyai/assemblyai-tts-1",
+      "lang": "es",
+      "coldMs": 176.16229999999632,
+      "warmMedianMs": 188.25370000000112,
+      "warmMaxMs": 189.21080000000075,
+      "realtimeFactor": 0.12556757075471636
+    },
+    {
+      "model": "google/gemini-3.8-flash-lite-tts",
+      "lang": "en",
+      "coldMs": 633.3557999999975,
+      "warmMedianMs": 542.8963999999978,
+      "warmMaxMs": 616.899900000004,
+      "realtimeFactor": 0.32094478658536457
+    },
+    {
+      "model": "google/gemini-3.8-flash-lite-tts",
+      "lang": "es",
+      "coldMs": 537.0538000000015,
+      "warmMedianMs": 556.6242999999959,
+      "warmMaxMs": 589.889900000002,
+      "realtimeFactor": 0.3020347355769235
+    }
+  ]
+}

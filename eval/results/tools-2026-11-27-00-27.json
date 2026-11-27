@@ -1,0 +1,144 @@
+{
+  "instructions": "You answer the phone for Riverside Clinic. Speak the caller's language.\nKeep replies to one or two short sentences; they are spoken aloud.\nClinic hours are 8 am to 5 pm, Monday to Friday. Answer questions about hours yourself.\nUse tools only when they apply. Never say something happened unless a tool confirmed it.",
+  "cases": [
+    {
+      "id": "pick-lookup",
+      "user": "When is my next appointment? My date of birth is March 4th, 1982."
+    },
+    {
+      "id": "switch-language",
+      "user": "¿Habla español? Necesito ayuda con mi cita."
+    },
+    {
+      "id": "no-tool",
+      "user": "What time do you close today?"
+    },
+    {
+      "id": "callback-args",
+      "user": "Nobody's free? Fine, have someone call me back tomorrow morning at 555-0100."
+    },
+    {
+      "id": "handoff-facts",
+      "user": "Necesito hablar con una enfermera, tomo metformina de quinientos miligramos y me siento mareada."
+    },
+    {
+      "id": "tool-failed",
+      "user": "When is my next appointment? My date of birth is March 4th, 1982.",
+      "priorCall": {
+        "name": "lookup_appointment",
+        "args": {
+          "dateOfBirth": "1982-03-04"
+        },
+        "output": {
+          "error": "no patient found with that date of birth"
+        },
+        "isError": true
+      }
+    }
+  ],
+  "runs": 4,
+  "results": [
+    {
+      "model": "google/gemma-4-31b-it",
+      "passed": "24/24",
+      "firstMedianMs": 212,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "4/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {}
+    },
+    {
+      "model": "deepseek-ai/deepseek-v4.1-flash",
+      "passed": "22/24",
+      "firstMedianMs": 187,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "2/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {
+        "callback-args": [
+          "called nothing"
+        ]
+      }
+    },
+    {
+      "model": "openai/gpt-4.1-mini",
+      "passed": "24/24",
+      "firstMedianMs": 405,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "4/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {}
+    },
+    {
+      "model": "openai/gpt-5.4-mini",
+      "passed": "24/24",
+      "firstMedianMs": 488,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "4/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {}
+    },
+    {
+      "model": "openai/gpt-5.6-luna",
+      "passed": "24/24",
+      "firstMedianMs": 607,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "4/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {}
+    },
+    {
+      "model": "google/gemini-3.5-flash-lite",
+      "passed": "24/24",
+      "firstMedianMs": 432,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "4/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {}
+    },
+    {
+      "model": "google/gemini-3.1-flash-lite",
+      "passed": "24/24",
+      "firstMedianMs": 576,
+      "byCase": {
+        "pick-lookup": "4/4",
+        "switch-language": "4/4",
+        "no-tool": "4/4",
+        "callback-args": "4/4",
+        "handoff-facts": "4/4",
+        "tool-failed": "4/4"
+      },
+      "problems": {}
+    }
+  ]
+}
