@@ -19,7 +19,8 @@
     "intake": "tsx --env-file=.env scripts/supervise.ts apps/intake/src/worker.ts",
     "web": "pnpm --filter @desk/web dev",
     "test:agent": "vitest run -c vitest.agent.config.ts",
-    "dev": "tsx --env-file=.env scripts/dev.ts"
+    "dev": "tsx --env-file=.env scripts/dev.ts",
+    "otel:up": "docker compose up -d otel"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",

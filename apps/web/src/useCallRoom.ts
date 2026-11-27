@@ -13,6 +13,14 @@ import { useEffect, useRef, useState } from 'react';
 /** The caller's own voice plays under the interpretation, so tone and emotion still come through. */
 export const ORIGINAL_VOLUME = 0.3;
 
+/** A line on the operator's screen: one spoken sentence and, once ready, its translation. */
+export interface CaptionLine {
+  id: number;
+  speaker: 'caller' | 'operator';
+  source: string;
+  translation?: string;
+}
+
 export interface RoomStatus {
   connection: 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
   interpreterPresent: boolean;
@@ -29,6 +37,8 @@ export interface RoomStatus {
  */
 export function useCallRoom(join: { url: string; token: string } | null) {
   const room = useRef<Room | null>(null);
+  const [captions, setCaptions] = useState<CaptionLine[]>([]);
+  const [interim, setInterim] = useState<{ speaker: string; text: string } | null>(null);
   const [status, setStatus] = useState<RoomStatus>({
     connection: 'connecting',
     interpreterPresent: false,
@@ -83,7 +93,20 @@ export function useCallRoom(join: { url: string; token: string } | null) {
         regrant();
       })
       .on(RoomEvent.Disconnected, () => patch({ connection: 'disconnected', micOn: false }))
-      .on(RoomEvent.AudioPlaybackStatusChanged, () => patch({ needsClick: !r.canPlaybackAudio }));
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => patch({ needsClick: !r.canPlaybackAudio }))
+      .on(RoomEvent.DataReceived, (payload, _who, _kind, topic) => {
+        if (topic !== 'captions') return;
+        const c = JSON.parse(new TextDecoder().decode(payload)) as { id: number; speaker: 'caller' | 'operator'; kind: string; text: string };
+        if (c.kind === 'interim') return setInterim({ speaker: c.speaker, text: c.text });
+        setInterim(null);
+        setCaptions((prev) => {
+          const existing = prev.find((l) => l.id === c.id);
+          const next = existing
+            ? prev.map((l) => (l.id === c.id ? { ...l, ...(c.kind === 'translation' ? { translation: c.text } : { source: c.text }) } : l))
+            : [...prev, { id: c.id, speaker: c.speaker, source: c.kind === 'source' ? c.text : '', ...(c.kind === 'translation' ? { translation: c.text } : {}) }];
+          return next.slice(-12);
+        });
+      });
 
     let cancelled = false;
     void (async () => {
@@ -112,6 +135,8 @@ export function useCallRoom(join: { url: string; token: string } | null) {
 
   return {
     status,
+    captions,
+    interim,
     setMic: async (on: boolean) => {
       await room.current?.localParticipant.setMicrophoneEnabled(on);
       setStatus((s) => ({ ...s, micOn: on }));

@@ -15,6 +15,7 @@ const ToolCallBody = z.object({
   reason: z.string().max(300).optional(),
   durationMs: z.number().min(0),
 });
+const Stages = z.object({ direction: z.string().max(32) }).catchall(z.number().min(0).max(120_000));
 const Beat = z.object({ role: z.enum(['interpreter', 'intake']), attempt: z.number().int().min(0).default(0) });
 // Workers supply the event id (so retries deduplicate); the API supplies the time.
 const WorkerEvent = z.object({ eventId: z.string().min(1).max(200) }).passthrough();
@@ -89,6 +90,13 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     const { eventId, at: _at, ...body } = CallEvent.parse({ ...raw, at: new Date() });
     const result = await desk.apply(id, body, eventId);
     return { status: result.status, state: result.call.state, ...(result.status === 'rejected' ? { reason: result.reason } : {}) };
+  });
+
+  app.post('/internal/calls/:id/stages', async (req) => {
+    const { id } = Id.parse(req.params);
+    const { direction, ...stages } = Stages.parse(req.body);
+    await desk.recordStages(id, direction, stages as Record<string, number>);
+    return { ok: true };
   });
 
   app.post('/internal/calls/:id/tool-calls', async (req) => {

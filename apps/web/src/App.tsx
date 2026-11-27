@@ -123,7 +123,7 @@ function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; bus
 
 function ActiveCall(props: { call: Call; join: { url: string; token: string }; operatorId: string; onLeave: () => void }) {
   const { call, join, operatorId, onLeave } = props;
-  const { status, setMic, startAudio } = useCallRoom(join);
+  const { status, setMic, startAudio, captions, interim } = useCallRoom(join);
   return (
     <div className="active">
       <div className="row">
@@ -140,6 +140,20 @@ function ActiveCall(props: { call: Call; join: { url: string; token: string }; o
         <dt>Your mic</dt>
         <dd>{status.micOn ? 'on, heard only by the interpreter' : 'off'}</dd>
       </dl>
+      <div className="captions" aria-live="polite">
+        {captions.length === 0 && !interim && <p className="muted">Captions appear here as people speak.</p>}
+        {captions.map((l) => (
+          <p key={l.id} className={l.speaker}>
+            <span className="who">{l.speaker === 'caller' ? 'Caller' : 'You'}</span> {l.source}
+            {l.translation && <span className="translation">{l.translation}</span>}
+          </p>
+        ))}
+        {interim && (
+          <p className={`${interim.speaker} interim`}>
+            <span className="who">{interim.speaker === 'caller' ? 'Caller' : 'You'}</span> {interim.text}
+          </p>
+        )}
+      </div>
       {call.state === 'degraded' && (
         <p className="warn">The interpreter dropped. You can still hear the caller; a new interpreter is on its way.</p>
       )}

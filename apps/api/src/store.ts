@@ -98,6 +98,17 @@ export class Store {
     );
   }
 
+  /** One sentence's timings: one row per stage. */
+  async recordStages(callId: string, direction: string, engine: string, stages: Record<string, number>): Promise<void> {
+    const entries = Object.entries(stages).filter(([, ms]) => Number.isFinite(ms) && ms >= 0);
+    if (!entries.length) return;
+    await this.pool.query(
+      `INSERT INTO stage_metrics (call_id, direction, engine, stage, ms)
+       SELECT $1, $2, $3, s.stage, s.ms FROM unnest($4::text[], $5::float8[]) AS s(stage, ms)`,
+      [callId, direction, engine, entries.map(([k]) => k), entries.map(([, v]) => v)],
+    );
+  }
+
   /** Which of these rooms already have a call, open or not. */
   async knownRooms(rooms: string[]): Promise<Set<string>> {
     const { rows } = await this.pool.query<{ room: string }>('SELECT room FROM calls WHERE room = ANY($1)', [rooms]);

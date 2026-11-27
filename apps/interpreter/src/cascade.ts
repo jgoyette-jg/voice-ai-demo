@@ -1,0 +1,309 @@
+import { DEMO_GLOSSARY } from '@desk/domain';
+import { inference, llm, stt as sttTypes, telemetry } from '@livekit/agents';
+import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
+import { SAMPLE_RATE } from './bridge.ts';
+
+export type Lang = 'en' | 'es';
+const NAMES: Record<Lang, string> = { en: 'English', es: 'Spanish' };
+
+/** Who said what, recently, in both directions. Gives the translator the conversation's context. */
+export class Conversation {
+  private readonly lines: Array<{ who: string; text: string }> = [];
+  callerLanguage: Lang | undefined;
+  constructor(callerLanguage?: Lang) {
+    this.callerLanguage = callerLanguage;
+  }
+  add(who: string, text: string): void {
+    this.lines.push({ who, text });
+    if (this.lines.length > 8) this.lines.shift();
+  }
+  recent(): string {
+    return this.lines.map((l) => `${l.who}: ${l.text}`).join('\n');
+  }
+}
+
+export interface Caption {
+  speaker: 'caller' | 'operator';
+  kind: 'interim' | 'source' | 'translation';
+  language: string;
+  text: string;
+  id: number;
+}
+
+/** Milliseconds for one sentence, each measured from the end of the speaker's speech. */
+export interface StageTimes {
+  direction: string;
+  /** End of speech to the final transcript. */
+  stt: number;
+  /** Final transcript to the decision that the sentence is complete. */
+  commit: number;
+  /** Commit to the translation's first token. */
+  llm: number;
+  /** First token to the first translated audio. */
+  tts: number;
+  /** Translated audio ready to the moment it starts playing (waiting behind earlier sentences). */
+  queue: number;
+  /** End of speech to the listener's first translated audio: what the listener experiences. */
+  total: number;
+}
+
+export interface Direction {
+  speaker: 'caller' | 'operator';
+  /** The speaker's language; for the caller it may be unknown and is detected. */
+  from: () => Lang | undefined;
+  to: () => Lang | undefined;
+}
+
+export interface CascadeDeps {
+  stt: () => inference.STT<any>;
+  llm: llm.LLM;
+  tts: (language: Lang) => inference.TTS<any>;
+  conversation: Conversation;
+  onCaption: (c: Caption) => void;
+  onStages: (t: StageTimes) => void;
+  /** How long to wait after a final transcript without end punctuation before treating it as a sentence. */
+  commitAfterMs?: number;
+}
+
+const glossary = Object.entries(DEMO_GLOSSARY)
+  .map(([canonical, forms]) => `${canonical}: ${forms.join(', ')}`)
+  .join('; ');
+
+function instructions(from: Lang, to: Lang, speaker: string): string {
+  return `You interpret a phone call between a clinic staff member and a patient.
+Translate what the ${speaker} just said from ${NAMES[from]} into ${NAMES[to]}.
+Output only the translation, in the first person, as the speaker would say it. Never answer, add, explain or summarize.
+Keep every number, dose, unit, date, time and medication name exactly. Medication names: ${glossary}.
+If the text is already in ${NAMES[to]}, repeat it unchanged.`;
+}
+
+interface Job {
+  id: number;
+  audio: AsyncIterable<AudioFrame>;
+  stamps: { speechEnd: number; final: number; commit: number; firstToken?: number; firstAudio?: number };
+}
+
+let nextId = 1;
+
+interface Channel<T> extends AsyncIterable<T> {
+  push(v: T): void;
+  close(): void;
+}
+
+/** An unbounded queue that is also an async iterable: written by a producer that runs ahead of the reader. */
+function channel<T>(): Channel<T> {
+  const items: T[] = [];
+  let closed = false;
+  let wake: (() => void) | undefined;
+  return {
+    push(v) {
+      items.push(v);
+      wake?.();
+    },
+    close() {
+      closed = true;
+      wake?.();
+    },
+    async *[Symbol.asyncIterator]() {
+      for (;;) {
+        const v = items.shift();
+        if (v !== undefined) {
+          yield v;
+          continue;
+        }
+        if (closed) return;
+        await new Promise<void>((r) => (wake = r));
+        wake = undefined;
+      }
+    },
+  };
+}
+
+/**
+ * One direction of interpretation: speech in one language, speech out in the other. Sentences are
+ * committed from final transcripts, translated with the recent conversation as context, and spoken in
+ * order. A sentence that arrives while another is playing waits; nothing is dropped.
+ */
+export function cascade(deps: CascadeDeps, dir: Direction) {
+  return async function* (frames: AsyncIterable<AudioFrame>, signal: AbortSignal): AsyncIterable<AudioFrame> {
+    const stt = deps.stt();
+    const stream = stt.stream();
+    // Wall-clock time of each pushed frame, to turn the transcript's speech end time into a moment.
+    const clock: Array<{ endSec: number; wall: number }> = [];
+    let pushedSec = 0;
+    const wallAt = (sec: number) => clock.find((c) => c.endSec >= sec)?.wall ?? performance.now();
+
+    void (async () => {
+      for await (const f of frames) {
+        if (signal.aborted) break;
+        stream.pushFrame(f);
+        pushedSec += f.samplesPerChannel / f.sampleRate;
+        clock.push({ endSec: pushedSec, wall: performance.now() });
+        if (clock.length > 3000) clock.splice(0, 1000);
+      }
+      stream.endInput();
+    })().catch(() => {});
+
+    const jobs: Job[] = [];
+    let wake: (() => void) | undefined;
+    const enqueue = (j: Job) => {
+      jobs.push(j);
+      wake?.();
+    };
+
+    // Transcripts -> sentences -> translation jobs.
+    let pending = '';
+    let pendingEnd = 0;
+    let pendingFinalAt = 0;
+    let timer: NodeJS.Timeout | undefined;
+    const commit = () => {
+      clearTimeout(timer);
+      const text = pending.trim();
+      if (!text) return;
+      pending = '';
+      const id = nextId++;
+      const stamps: Job['stamps'] = { speechEnd: pendingEnd, final: pendingFinalAt, commit: performance.now() };
+      deps.onCaption({ speaker: dir.speaker, kind: 'source', language: dir.from() ?? 'und', text, id });
+      enqueue({ id, stamps, audio: translate(text, id, stamps) });
+    };
+
+    void (async () => {
+      for await (const ev of stream) {
+        const alt = ev.alternatives?.[0];
+        if (!alt?.text.trim()) continue;
+        if (ev.type === sttTypes.SpeechEventType.INTERIM_TRANSCRIPT) {
+          deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: 0 });
+        } else if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT) {
+          if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && (alt.language === 'es' || alt.language === 'en')) {
+            deps.conversation.callerLanguage = alt.language as Lang; // detected from the caller's own speech
+          }
+          pending = `${pending} ${alt.text.trim()}`;
+          pendingEnd = wallAt(alt.endTime);
+          pendingFinalAt = performance.now();
+          if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
+          else {
+            clearTimeout(timer);
+            timer = setTimeout(commit, deps.commitAfterMs ?? 700);
+          }
+        }
+      }
+    })().catch(() => {});
+
+    const resamplers = new Map<number, AudioResampler>();
+    /** The sink publishes at 48 kHz; text-to-speech voices produce other rates. */
+    function resample(f: AudioFrame): AudioFrame[] {
+      if (f.sampleRate === SAMPLE_RATE) return [f];
+      let r = resamplers.get(f.sampleRate);
+      if (!r) resamplers.set(f.sampleRate, (r = new AudioResampler(f.sampleRate, SAMPLE_RATE, 1)));
+      return r.push(f);
+    }
+
+    /** Starts translating now; the audio is buffered until it is this sentence's turn to play. */
+    function translate(text: string, id: number, stamps: Job['stamps']): AsyncIterable<AudioFrame> {
+      const ch = channel<AudioFrame>();
+      void produce(text, id, stamps, ch).catch(() => {}).finally(() => ch.close());
+      return ch;
+    }
+
+    async function produce(text: string, id: number, stamps: Job['stamps'], ch: Channel<AudioFrame>): Promise<void> {
+      const from = dir.from() ?? 'en';
+      const to = dir.to() ?? 'en';
+      if (from === to) {
+        // Same language both sides (for example an English caller detected late): re-speak, never drop.
+        deps.conversation.add(dir.speaker, text);
+        const tts = deps.tts(to);
+        const out = tts.stream();
+        out.pushText(text);
+        out.flush();
+        out.endInput();
+        stamps.firstToken = performance.now();
+        deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text, id });
+        try {
+          for await (const ev of out) {
+            if (typeof ev === 'symbol') continue;
+            stamps.firstAudio ??= performance.now();
+            for (const r of resample(ev.frame)) ch.push(r);
+          }
+        } finally {
+          await tts.close().catch(() => {});
+        }
+        return;
+      }
+      const ctx = new llm.ChatContext();
+      ctx.addMessage({ role: 'system', content: instructions(from, to, dir.speaker === 'caller' ? 'patient' : 'staff member') });
+      const recent = deps.conversation.recent();
+      if (recent) ctx.addMessage({ role: 'system', content: `Recent conversation, for context only:\n${recent}` });
+      ctx.addMessage({ role: 'user', content: text });
+      deps.conversation.add(dir.speaker, text);
+
+      const tts = deps.tts(to);
+      const out = tts.stream();
+      let translation = '';
+      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
+      void (async () => {
+        try {
+          for await (const chunk of deps.llm.chat({ chatCtx: ctx })) {
+            const d = chunk.delta?.content;
+            if (!d) continue;
+            stamps.firstToken ??= performance.now();
+            translation += d;
+            out.pushText(d);
+          }
+        } finally {
+          out.flush();
+          out.endInput();
+          deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
+          deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
+        }
+      })().catch(() => {});
+
+      try {
+        for await (const ev of out) {
+          if (typeof ev === 'symbol') continue;
+          stamps.firstAudio ??= performance.now();
+          for (const r of resample(ev.frame)) ch.push(r);
+        }
+      } finally {
+        span.end();
+        await tts.close().catch(() => {});
+      }
+    }
+
+    // Play jobs in order. Translation of later sentences runs while earlier ones play.
+    try {
+      while (!signal.aborted) {
+        const job = jobs.shift();
+        if (!job) {
+          await new Promise<void>((r) => {
+            wake = r;
+            signal.addEventListener('abort', () => r(), { once: true });
+          });
+          wake = undefined;
+          continue;
+        }
+        // Start translating every queued sentence now; play them one after another.
+        let first = true;
+        for await (const frame of job.audio) {
+          if (first) {
+            first = false;
+            const s = job.stamps;
+            const playing = performance.now();
+            deps.onStages({
+              direction: `${dir.speaker}`,
+              stt: s.final - s.speechEnd,
+              commit: s.commit - s.final,
+              llm: (s.firstToken ?? playing) - s.commit,
+              tts: (s.firstAudio ?? playing) - (s.firstToken ?? s.commit),
+              queue: playing - (s.firstAudio ?? playing),
+              total: playing - s.speechEnd,
+            });
+          }
+          yield frame;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      await stt.close().catch(() => {});
+    }
+  };
+}

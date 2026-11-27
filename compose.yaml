@@ -10,6 +10,11 @@ services:
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports: ["127.0.0.1:6380:6379"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30 }
+  # OpenTelemetry Collector, Tempo (traces), Prometheus (metrics), Loki and Grafana in one container.
+  # Grafana on http://127.0.0.1:3000 (admin/admin); OTLP on 4317 (gRPC) and 4318 (HTTP).
+  otel:
+    image: grafana/otel-lgtm:latest
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
   # Local SFU for the bridge spike. Phone calls use LiveKit Cloud.
   livekit:
     image: livekit/livekit-server:latest

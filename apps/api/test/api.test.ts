@@ -79,7 +79,7 @@ it('two operators claim at once: one gets a token, the other a 409, and one inte
   const winner = a.statusCode === 200 ? a.json() : b.json();
   expect(winner.token).toMatch(/^token:call-test-/);
   expect(winner.call.state).toBe('bridging');
-  expect(dispatched).toEqual([{ room: expect.any(String), callId: id, attempt: 1 }]);
+  expect(dispatched).toEqual([{ room: expect.any(String), callId: id, attempt: 1, language: 'es' }]);
 });
 
 it('the same operator claiming again gets a new token and no second interpreter', async () => {
@@ -194,4 +194,19 @@ it('the intake learns the call state and language from its heartbeat; tool calls
   expect(r.statusCode).toBe(200);
   const { rows } = await store.pool.query('SELECT tool, arg_names, ok, reason FROM tool_calls WHERE call_id = $1', [id]);
   expect(rows).toEqual([{ tool: 'request_person', arg_names: ['reason', 'facts'], ok: false, reason: 'already offered' }]);
+});
+
+it('an interpreter gets the caller language with its dispatch, and its stage timings are stored', async () => {
+  const id = await offeredCall();
+  await claim(id, 'ana');
+  expect(dispatched.at(-1)).toMatchObject({ callId: id, attempt: 1, language: 'es' });
+  const r = await internal(`/internal/calls/${id}/stages`, { direction: 'caller', stt: 250, llm: 210, tts: 180, total: 900 });
+  expect(r.statusCode).toBe(200);
+  const { rows } = await store.pool.query('SELECT stage, ms FROM stage_metrics WHERE call_id = $1 ORDER BY stage', [id]);
+  expect(rows).toEqual([
+    { stage: 'llm', ms: 210 },
+    { stage: 'stt', ms: 250 },
+    { stage: 'total', ms: 900 },
+    { stage: 'tts', ms: 180 },
+  ]);
 });

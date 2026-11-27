@@ -186,3 +186,30 @@ Measured with `eval/sim/conversation.ts` (synthetic Spanish caller, LiveKit Clou
 second-turn latency, end of caller speech to first agent audio, 478 to 623 ms; first-turn figures overlap the
 caller's own pause and are not a latency. Interpreter live about 0.2 s after a claim; the intake leaves 3.8 to
 4.5 s after it, once the bridging line has played. Agent tests (`pnpm test:agent`, real model): 8 of 8.
+
+## 7. Interpretation: a cascade per direction, committed by sentence
+
+`apps/interpreter/src/cascade.ts`, one instance per direction, replacing the passthrough.
+- **Speech-to-text** (Nova-3; the caller's leg in the brief's language, or `multi` to detect it when nobody knows
+  it yet), **commit** a sentence on end punctuation, or 700 ms after a final transcript without it,
+  **translate** with the LLM (glossary and the last eight lines of the conversation as context; told never to
+  answer, add or explain), **speak** with the listener's voice, streaming tokens into text-to-speech.
+- **Consecutive, never dropping:** a sentence that finishes while another is playing is translated at once and
+  plays after it. Its wait shows as `queue`.
+- **An English caller** gets plain passthrough. A sentence already in the listener's language is re-spoken, not
+  dropped, so a language detected late never leaves anyone in silence.
+- **Captions** go to the operator only (data packets addressed to `operator`): live interim text, each sentence,
+  and its translation.
+- **Timings per sentence** (`stt`, `commit`, `llm`, `tts`, `queue`, `total`, each from the end of speech) go to
+  `stage_metrics` and to an OpenTelemetry histogram; each sentence is a trace with the SDK's LLM and TTS spans
+  inside. `allowPii: false`: 16 exported traces scanned, no conversation text in any.
+
+Measured with `eval/sim/interpret.ts` (synthetic Spanish caller and English operator, LiveKit Cloud, one run, all
+checks pass, doses and frequencies intact both ways). Per sentence, end of speech to the listener's first
+translated audio: **394 and 441 ms** for sentences that ended with punctuation (stt about 150, llm 145 to 220,
+tts about 90). Where it is slower, and why:
+- `commit`: 709 to 711 ms twice, waiting for punctuation that never came. Shortening it splits sentences
+  further and translates fragments ("I take metformin" / "five hundred mg twice a day"), which risks meaning,
+  for example a negation in one fragment. A trade-off to settle with the Day 5 accuracy eval, not by guessing.
+- `queue`: up to 2.8 s behind earlier sentences. That is consecutive interpreting working as intended.
+- **Unexplained:** one `stt` of 1552 ms on the operator's long sentence.

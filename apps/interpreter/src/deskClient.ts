@@ -4,6 +4,8 @@ export interface DeskClient {
   /** The outcome as the API's state machine saw it; undefined if the API could not be reached. */
   event(callId: string, eventId: string, body: Record<string, unknown>): Promise<EventResult | undefined>;
   toolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void>;
+  /** One sentence's stage timings, in milliseconds. */
+  stages(callId: string, t: { direction: string }): Promise<void>;
   /**
    * Checks in every `everyMs` until stopped. Calls `onLeave` once if the API says this worker is no
    * longer wanted (replaced, or the call moved on). An unreachable API means stay.
@@ -74,6 +76,9 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
         console.error(`could not report ${String(body.type)}`, err);
         return undefined;
       }
+    },
+    async stages(callId, t) {
+      await post(`/internal/calls/${callId}/stages`, t).catch((err: unknown) => console.error('could not record stage timings', err));
     },
     async toolCall(callId, t) {
       await post(`/internal/calls/${callId}/tool-calls`, t).catch((err: unknown) => console.error('could not audit a tool call', err));

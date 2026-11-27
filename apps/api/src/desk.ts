@@ -122,6 +122,10 @@ export class Desk {
     return { stay: current };
   }
 
+  recordStages(id: string, direction: string, stages: Record<string, number>): Promise<void> {
+    return this.store.recordStages(id, direction, 'cascade', stages);
+  }
+
   recordToolCall(id: string, t: Parameters<Store['recordToolCall']>[1]): Promise<void> {
     return this.store.recordToolCall(id, t);
   }
@@ -206,7 +210,8 @@ export class Desk {
   private async dispatch(call: CallRecord, attempt: number): Promise<void> {
     await this.liveness.requested(call.id, attempt, this.now());
     try {
-      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt });
+      const language = call.brief?.language === 'en' || call.brief?.language === 'es' ? call.brief.language : undefined;
+      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt, ...(language ? { language } : {}) });
     } catch (err) {
       // The reconciler sees no heartbeat within its join limit and asks again.
       console.error(`call ${call.id}: dispatching interpreter ${attempt} failed`, err);

@@ -9,7 +9,7 @@ export const INTERPRETER = 'interpreter';
 export interface LiveKit {
   url: string;
   /** Sends a new interpreter into the call room. Never restarted by LiveKit: the reconciler decides. */
-  dispatchInterpreter(room: string, meta: { callId: string; attempt: number }): Promise<void>;
+  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string }): Promise<void>;
   operatorToken(room: string, operatorId: string): Promise<string>;
   /** `undefined` when LiveKit could not be asked. */
   observe(room: string): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean } | undefined>;
