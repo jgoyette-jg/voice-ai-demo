@@ -130,7 +130,7 @@ async function play(speaker: Room, path: string) {
 // --- Scoring against the script.
 const to = (l: Lang): Lang => (l === 'es' ? 'en' : 'es');
 const intact = (script: string, from: Lang, other: string, otherLang: Lang) => compare(extract(script, from), extract(other, otherLang)).blocking.length === 0;
-const model = new inference.LLM({ model: 'google/gemma-4-31b-it' });
+const model = new inference.LLM({ model: 'google/gemma-4-31b-it', inferenceClass: 'low' });
 const translate = async (text: string, c: Case, correction?: string) => {
   const out = await translateOnce(model as unknown as llm.LLM, { text, from: c.lang, to: to(c.lang), speaker: c.lang === 'es' ? 'patient' : 'staff member', ...(correction ? { correction } : {}) });
   // The SDK ends the stream empty on a rate limit; that is not a translation, and must not count as a guard refusal.

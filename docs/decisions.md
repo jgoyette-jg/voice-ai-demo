@@ -265,6 +265,8 @@ What the first run found, and what changed:
   are covered. If every model fails, the guard reports "no translation came back" and the operator sees it,
   rather than the sentence silently vanishing (tests added).
 - Evals that call one model directly must treat an empty result as an error; both now do.
+- Accuracy evals run as `inferenceClass: 'low'`: Inference paces them past 75% of the limit and keeps the
+  rest for live calls. The model latency benchmarks stay standard, since pacing would distort what they measure.
 - The tighter limit for capacity is **5 concurrent STT and 5 TTS connections** on the Build plan. An
   interpreted call holds 2 STT streams, so the free plan fits about **2 simultaneous interpreted calls**. That
   is the Day 6 capacity number until a paid plan's limits are checked.

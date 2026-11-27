@@ -21,7 +21,7 @@ const VARIANTS: Record<string, string | undefined> = {
   digits: 'Write every number as digits (for example 500, 38, 2:30), and units as words in the language you translate into.',
 };
 const REPEATS = 2;
-const model = new inference.LLM({ model: 'google/gemma-4-31b-it' }) as unknown as llm.LLM;
+const model = new inference.LLM({ model: 'google/gemma-4-31b-it', inferenceClass: 'low' }) as unknown as llm.LLM;
 // Only transcripts that were heard right: a misheard dose is a speech-to-text failure, not a prompt one.
 const seen = new Set<string>();
 const inputs = rows.filter((r) => r.transcriptIntact && !seen.has(r.case + r.transcript) && seen.add(r.case + r.transcript));
