@@ -4,6 +4,8 @@ import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
 import { startTelemetry } from './otel.ts';
+import { s2s } from './s2s.ts';
+import type { AudioFrame } from '@livekit/rtc-node';
 import { Audience } from './audience.ts';
 import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
 import { deskClient } from './deskClient.ts';
@@ -20,7 +22,11 @@ interface Assignment {
   language?: string;
   /** A planned handover: join silent, and start interpreting only when the API says this attempt is active. */
   standby?: boolean;
+  /** Which interpreting engine: the cascade (default) or OpenAI's speech-to-speech translation. */
+  engine?: 'cascade' | 's2s';
 }
+
+type LegProcess = (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
 
 const VOICES: Record<Lang, string> = { en: 'Ashley', es: 'Diego' };
 const KEYTERMS = [...new Set(Object.values(DEMO_GLOSSARY).flat())];
@@ -146,9 +152,22 @@ export default defineAgent({
     const otel = startTelemetry('desk-interpreter', { 'call.id': callId ?? 'none', 'room.name': room.name ?? '' });
     ctx.addShutdownCallback(() => otel.shutdown());
 
-    let toOperator: ReturnType<typeof cascade> | undefined;
-    let toCustomer: ReturnType<typeof cascade> | toneSwapType | undefined = testing ? toneSwap : undefined;
-    if (translating) {
+    let toOperator: LegProcess | undefined;
+    let toCustomer: LegProcess | toneSwapType | undefined = testing ? toneSwap : undefined;
+    const engine = job?.engine ?? (process.env.INTERPRETER_ENGINE === 's2s' ? 's2s' : 'cascade');
+    if (translating && engine === 's2s') {
+      const key = process.env.OPENAI_API_KEY;
+      if (!key) throw new Error('engine s2s needs OPENAI_API_KEY');
+      const sendCaption = (c: Caption) =>
+        void room.localParticipant!
+          .publishData(new TextEncoder().encode(JSON.stringify(c)), { reliable: true, destination_identities: [OPERATOR], topic: 'captions' })
+          .catch(() => {});
+      // The caller's language is detected by the service; the reply needs a target, so a call whose
+      // language nobody knows yet is assumed Spanish (the only other language this desk serves).
+      const callerLanguage: Lang = known ?? 'es';
+      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000 });
+      toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000 });
+    } else if (translating) {
       const m = models();
       conversation = new Conversation(known);
       const talk = conversation;
@@ -186,7 +205,7 @@ export default defineAgent({
       { identity: caller.identity, tracks: ['to-customer'] },
       { identity: OPERATOR, tracks: ['to-operator'] },
     ]);
-    console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}: ${testing ? 'tone test' : translating ? `translating (caller language ${known ?? 'to detect'})` : 'passthrough'}`);
+    console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}: ${testing ? 'tone test' : translating ? `translating with ${engine} (caller language ${known ?? 'to detect'})` : 'passthrough'}`);
     console.log(`interpreter ${attempt} start-up: process up ${uptime.toFixed(1)} s before the job; connect ${Math.round(connected - entered)} ms; ready to interpret ${Math.round(performance.now() - entered)} ms after the job began`);
     if (callId && !joinedLive) await desk?.event(callId, `bridge-ready-${attempt}`, { type: 'bridge_ready', attempt });
     if (process.env.INTERPRETER_TEST === 'tone') void forceResume(room).catch(console.error);

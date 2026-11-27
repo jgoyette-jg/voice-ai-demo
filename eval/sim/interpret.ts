@@ -131,7 +131,7 @@ try {
   operator.room.on(RoomEvent.DataReceived, (payload, _p, _k, topic) => {
     if (topic === 'captions') captions.push(JSON.parse(new TextDecoder().decode(payload)));
   });
-  await new AgentDispatchClient(http, key, secret).createDispatch(roomName, process.env.INTERPRETER_AGENT_NAME ?? 'interpreter', { metadata: JSON.stringify({ language: 'es' }) });
+  await new AgentDispatchClient(http, key, secret).createDispatch(roomName, process.env.INTERPRETER_AGENT_NAME ?? 'interpreter', { metadata: JSON.stringify({ language: 'es', ...(process.env.SIM_ENGINE ? { engine: process.env.SIM_ENGINE } : {}) }) });
   await until('the interpreter', () =>
     [...operator.room.remoteParticipants.values()].some((p) => p.attributes.role === 'interpreter' && p.trackPublications.size >= 2) ? true : undefined,
   );
