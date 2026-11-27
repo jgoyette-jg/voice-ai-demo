@@ -77,3 +77,31 @@ it('ended is final from every point on the path', () => {
     for (const body of PATH) expect(transition(ended, ev(body)).ok).toBe(false);
   }
 });
+
+describe('callbacks', () => {
+  const offered = () => run(newCall(), { type: 'ai_joined' }, { type: 'person_requested', brief });
+  it('a callback request is recorded without changing the call', () => {
+    const before = offered();
+    expect(run(before, { type: 'callback_requested', phone: '5550100', when: 'tomorrow morning' })).toEqual(before);
+  });
+  it('is refused once a person has the call', () => {
+    const r = transition(live(), ev({ type: 'callback_requested', phone: '5550100', when: 'later' }));
+    expect(r.ok).toBe(false);
+  });
+  it('a nobody-came offer returns the call to the AI', () => {
+    expect(run(offered(), { type: 'offer_expired' }).state).toBe('ai_active');
+  });
+});
+
+describe('details added while waiting', () => {
+  const offered = () => run(newCall(), { type: 'ai_joined' }, { type: 'person_requested', brief: { ...brief, facts: ['wants a nurse'] } });
+  it('are appended to the brief, without repeats', () => {
+    const c = run(offered(), { type: 'details_added', facts: ['takes metformin 500 mg', 'wants a nurse'] });
+    expect(c.brief?.facts).toEqual(['wants a nurse', 'takes metformin 500 mg']);
+    expect(c.state).toBe('offered');
+  });
+  it('are refused before a person is asked for, and once the call is live', () => {
+    expect(transition(run(newCall(), { type: 'ai_joined' }), ev({ type: 'details_added', facts: ['x'] })).ok).toBe(false);
+    expect(transition(live(), ev({ type: 'details_added', facts: ['x'] })).ok).toBe(false);
+  });
+});

@@ -45,6 +45,8 @@ export class Desk {
   /** Per instance on purpose: silence only counts from when this instance began watching. */
   private readonly watching = new Map<string, number>();
   private readonly intakeTries = new Map<string, { count: number; at: number }>();
+  /** When an intake was last sent to a known call. Per instance: only the reconciler sends one. */
+  private readonly intakeSent = new Map<string, number>();
   private passes = 0;
 
   constructor(
@@ -102,7 +104,7 @@ export class Desk {
    * A worker checks in. The reply is how a replaced or unwanted worker learns to leave: an
    * interpreter is current only for the attempt the call is on; the intake stays until the call is live.
    */
-  async heartbeat(id: string, role: 'interpreter' | 'intake', attempt = 0): Promise<{ stay: boolean }> {
+  async heartbeat(id: string, role: 'interpreter' | 'intake', attempt = 0): Promise<{ stay: boolean; state?: CallState; language?: string }> {
     let call: CallRecord;
     try {
       call = await this.store.get(id);
@@ -110,10 +112,18 @@ export class Desk {
       if (err instanceof CallNotFound) return { stay: false };
       throw err;
     }
-    if (role === 'intake') return { stay: call.state !== 'live' && call.state !== 'ended' };
+    if (role === 'intake') {
+      const stay = call.state !== 'live' && call.state !== 'ended';
+      if (stay) await this.liveness.beat(id, 0, this.now(), 'intake');
+      return { stay, state: call.state, ...(call.brief ? { language: call.brief.language } : {}) };
+    }
     const current = attempt === call.bridgeAttempt && ['bridging', 'live', 'degraded'].includes(call.state);
     if (current) await this.liveness.beat(id, attempt, this.now());
     return { stay: current };
+  }
+
+  recordToolCall(id: string, t: Parameters<Store['recordToolCall']>[1]): Promise<void> {
+    return this.store.recordToolCall(id, t);
   }
 
   /** One pass over every open call. Safe to run concurrently with itself and with requests. */
@@ -123,7 +133,11 @@ export class Desk {
       const now = this.now();
       if (!this.watching.has(record.id)) this.watching.set(record.id, now);
       const seen = await this.lk.observe(record.room);
-      const [beat, asked] = await Promise.all([this.liveness.lastBeat(record.id), this.liveness.lastRequested(record.id)]);
+      const [beat, asked, intake] = await Promise.all([
+        this.liveness.lastBeat(record.id),
+        this.liveness.lastRequested(record.id),
+        this.liveness.lastBeat(record.id, 'intake'),
+      ]);
       const actions = plan(
         {
           id: record.id,
@@ -139,6 +153,8 @@ export class Desk {
           operatorPresent: seen?.operatorPresent,
           interpreterBeatAt: beat?.attempt === record.bridgeAttempt ? beat.at : undefined,
           requestedAt: asked?.attempt === record.bridgeAttempt ? asked.at : undefined,
+          intakeBeatAt: intake?.at,
+          intakeRequestedAt: this.intakeSent.get(record.id),
           watchingSince: this.watching.get(record.id),
         },
         now,
@@ -169,6 +185,10 @@ export class Desk {
         if (result.status !== 'applied') return; // someone else acted first; the rest no longer follows
         call = result.call;
         if (action.body.type === 'bridge_lost') console.warn(`call ${call.id}: interpreter ${action.body.attempt} lost`);
+      } else if (action.kind === 'dispatch_intake') {
+        this.intakeSent.set(call.id, this.now());
+        console.warn(`call ${call.id}: ${call.state} with no intake; sending one`);
+        await this.lk.dispatchIntake(call.room, { callId: call.id }).catch((err: unknown) => console.error('intake dispatch failed', err));
       } else {
         await this.dispatch(call, action.attempt);
       }
@@ -196,6 +216,7 @@ export class Desk {
   private async forget(call: CallRecord): Promise<void> {
     await this.liveness.forget(call.id);
     this.watching.delete(call.id);
+    this.intakeSent.delete(call.id);
     await this.lk.deleteRoom(call.room); // only the API deletes rooms
   }
 }

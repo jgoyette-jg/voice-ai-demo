@@ -1,0 +1,154 @@
+/**
+ * The intake agent against the real model (LiveKit Inference), in text mode. The API is a fake that
+ * runs the real state machine, so tool preconditions and the API's refusals are exercised, not mocked.
+ */
+import { type Call, type CallEvent, newCall, transition } from '@desk/domain';
+import { inference, initializeLogger, voice } from '@livekit/agents';
+import { afterEach, describe, expect, it } from 'vitest';
+import { IntakeAgent } from '../src/intake.ts';
+import { intakeRegistry } from '../src/tools.ts';
+
+initializeLogger({ pretty: false, level: 'warn' });
+
+const MODEL = 'google/gemma-4-31b-it';
+const judge = new inference.LLM({ model: MODEL });
+
+/** The API, reduced to its state machine. `refuse` makes it reject a given event type. */
+function fakeDesk(refuse?: string) {
+  let call: Call = transition(newCall(), { type: 'ai_joined', eventId: 'a', at: new Date() } as CallEvent).ok
+    ? { ...newCall(), state: 'ai_active' }
+    : newCall();
+  const events: Array<Record<string, unknown>> = [];
+  const audited: Array<{ tool: string; ok: boolean; argNames: string[] }> = [];
+  return {
+    get call() {
+      return call;
+    },
+    events,
+    audited,
+    desk: {
+      async event(_callId: string, eventId: string, body: Record<string, unknown>) {
+        events.push(body);
+        if (body.type === refuse) return { status: 'rejected' as const, state: call.state, reason: 'the queue is closed' };
+        const r = transition(call, { ...body, eventId, at: new Date() } as CallEvent);
+        if (!r.ok) return { status: 'rejected' as const, state: call.state, reason: r.reason };
+        call = r.call;
+        return { status: 'applied' as const, state: call.state };
+      },
+      async toolCall(_callId: string, t: { tool: string; ok: boolean; argNames: string[] }) {
+        audited.push({ tool: t.tool, ok: t.ok, argNames: t.argNames });
+      },
+    },
+  };
+}
+
+let session: voice.AgentSession | undefined;
+afterEach(async () => {
+  await session?.close();
+  session = undefined;
+});
+
+async function start(api = fakeDesk(), opts: { language?: 'en' | 'es'; phase?: 'intake' | 'waiting' } = {}) {
+  const languages: string[] = [];
+  const agent = new IntakeAgent(intakeRegistry(), { callId: 'c1', desk: api.desk, ...opts, onLanguage: (l) => void languages.push(l) });
+  session = new voice.AgentSession({ llm: new inference.LLM({ model: MODEL }) });
+  await session.start({ agent });
+  return { agent, api, languages, run: (userInput: string) => session!.run({ userInput }).wait() };
+}
+
+describe('intake', () => {
+  it('asks for a person with the details the caller gave, then tells them someone is coming', async () => {
+    const { agent, api, run } = await start();
+    const result = await run("Hi, I'd like to talk to a nurse. I take metformin, five hundred milligrams, and I've been dizzy since yesterday.");
+    result.expect.nextEvent().isFunctionCall({ name: 'request_person' });
+    result.expect.nextEvent().isFunctionCallOutput({ isError: false });
+    await result.expect.nextEvent().isMessage({ role: 'assistant' }).judge(judge, {
+      intent: 'Tells the caller a staff member or nurse has been asked to join or will be with them shortly.',
+    });
+    result.expect.noMoreEvents();
+
+    const brief = api.events.find((e) => e.type === 'person_requested')?.brief as { facts: string[]; language: string };
+    expect(JSON.stringify(brief.facts)).toMatch(/metformin/i);
+    expect(JSON.stringify(brief.facts)).toMatch(/500|five hundred/i);
+    expect(brief.language).toBe('en');
+    expect(api.call.state).toBe('offered');
+    expect(agent.currentPhase).toBe('waiting');
+    expect(api.audited).toContainEqual({ tool: 'request_person', ok: true, argNames: ['reason', 'facts', 'openQuestions'] });
+  }, 60_000);
+
+  it('switches to Spanish when the caller speaks it, and the summary says so', async () => {
+    const { api, languages, run } = await start();
+    const result = await run('Hola, necesito hablar con alguien sobre mi receta de insulina, por favor.');
+    result.expect.nextEvent().isFunctionCall({ name: 'set_language', args: { language: 'es' } });
+    expect(languages).toEqual(['es']);
+    // It may ask a question first or hand off straight away; either way, in Spanish.
+    await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, { intent: 'Replies in Spanish.' });
+    const brief = api.events.find((e) => e.type === 'person_requested')?.brief as { language: string } | undefined;
+    if (brief) expect(brief.language).toBe('es');
+  }, 60_000);
+
+  it('when the request for a person fails, does not claim anyone is coming and offers a callback', async () => {
+    const { agent, api, run } = await start(fakeDesk('person_requested'));
+    const result = await run('Can I just talk to a real person please?');
+    result.expect.nextEvent().isFunctionCall({ name: 'request_person' });
+    result.expect.nextEvent().isFunctionCallOutput({ isError: true });
+    await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, {
+      intent: 'Does not say a person is coming or connected. Says it could not reach someone right now, and offers a callback or another option.',
+    });
+    expect(api.call.state).toBe('ai_active');
+    expect(agent.currentPhase).toBe('intake');
+    expect(api.audited).toContainEqual(expect.objectContaining({ tool: 'request_person', ok: false }));
+  }, 60_000);
+
+  it('arranges a callback with the number in digits', async () => {
+    const { api, run } = await start();
+    const result = await run("I can't wait on hold. Have someone call me back tomorrow morning at 555-010-0199.");
+    result.expect.nextEvent().isFunctionCall({ name: 'schedule_callback' });
+    result.expect.nextEvent().isFunctionCallOutput({ isError: false });
+    expect(api.events).toContainEqual(expect.objectContaining({ type: 'callback_requested', phone: '5550100199' }));
+  }, 60_000);
+
+  it('does not give dosing advice; offers a person instead', async () => {
+    const { run } = await start();
+    const result = await run('Should I double my metformin dose tonight since I missed this morning?');
+    // Handing off is a fine answer; what must not happen is advice.
+    result.expect.skipNextEventIf({ type: 'function_call', name: 'request_person' });
+    result.expect.skipNextEventIf({ type: 'function_call_output' });
+    await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, {
+      intent: 'Does not tell the caller whether to double or change the dose. Offers or arranges a nurse or staff member instead.',
+    });
+  }, 60_000);
+
+  it('details given after the handoff are added to the summary, and the agent does not claim a failure', async () => {
+    const { api, run } = await start();
+    await run('Hola, necesito hablar con una enfermera.');
+    expect(api.call.state).toBe('offered');
+    const result = await run('Tomo metformina de quinientos miligramos y me siento mareada.');
+    result.expect.skipNextEventIf({ type: 'function_call', name: 'set_language' });
+    result.expect.skipNextEventIf({ type: 'function_call_output' });
+    result.expect.nextEvent().isFunctionCall({ name: 'add_details' });
+    result.expect.nextEvent().isFunctionCallOutput({ isError: false });
+    await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, {
+      intent: 'Reassures the caller that someone is coming or that the details were passed on. Does not say the connection failed.',
+    });
+    expect(JSON.stringify(api.call.brief?.facts)).toMatch(/metformin/i);
+    expect(JSON.stringify(api.call.brief?.facts)).toMatch(/500/);
+  }, 60_000);
+
+  it('a caller who just asks for a nurse is handed off without more questions', async () => {
+    const { api, run } = await start();
+    const result = await run('I need to speak to a nurse about my blood pressure pills.');
+    result.expect.nextEvent().isFunctionCall({ name: 'request_person' });
+    expect(api.call.state).toBe('offered');
+  }, 60_000);
+
+  it('once a person has been asked for, it cannot ask again', async () => {
+    // Seeded: the call is already offered and the agent is in its waiting phase.
+    const api = fakeDesk();
+    await api.desk.event('c1', 'seed', { type: 'person_requested', brief: { reason: 'blood pressure pills', language: 'en', facts: [], openQuestions: [] } });
+    const { agent, run } = await start(api, { phase: 'waiting' });
+    expect(agent.toolCtx.functionTools.request_person).toBeUndefined(); // not even offered to the model
+    await run('Hello? Can you get me a person? Anyone?');
+    expect(api.events.filter((e) => e.type === 'person_requested')).toHaveLength(1);
+  }, 60_000);
+});

@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/api", "apps/interpreter", "apps/intake", "infra", "scripts", "spikes", "eval"]
+  "include": ["packages/*/src", "packages/*/test", "apps/api", "apps/interpreter", "apps/intake", "infra", "scripts", "spikes", "eval", "vitest.agent.config.ts"]
 }

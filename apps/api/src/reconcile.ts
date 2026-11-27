@@ -19,13 +19,18 @@ export interface Observed {
   interpreterBeatAt?: number;
   /** When we asked for this attempt's interpreter; unknown after an API restart. */
   requestedAt?: number;
+  /** Last heartbeat from an intake on this call, and when one was last sent to it. */
+  intakeBeatAt?: number;
+  intakeRequestedAt?: number;
   /** When this process started watching the call. Heartbeats are in memory, so silence before it means nothing. */
   watchingSince?: number;
 }
 
 export type Action =
   | { kind: 'apply'; body: CallEventBody; eventId: string }
-  | { kind: 'dispatch'; attempt: number };
+  | { kind: 'dispatch'; attempt: number }
+  /** The caller is with nobody: send the intake to keep them company and resume. */
+  | { kind: 'dispatch_intake' };
 
 export const LIMITS = {
   /** A room that never appears is a call that never connected. */
@@ -69,6 +74,14 @@ export function plan(call: CallView, seen: Observed, now: number, limits = LIMIT
   // A heartbeat is evidence. Without one, silence only counts from when this process began watching.
   const silentFor = now - (seen.interpreterBeatAt ?? seen.watchingSince ?? -Infinity);
   const askedFor = now - (seen.requestedAt ?? call.updatedAt);
+
+  // A caller with the AI or waiting for a person must hear someone. Covers an intake that crashed,
+  // and a call returned to the queue after the intake handed it off.
+  if (call.state === 'ai_active' || call.state === 'offered') {
+    const intakeSilentFor = now - (seen.intakeBeatAt ?? seen.watchingSince ?? now);
+    const askedRecently = seen.intakeRequestedAt !== undefined && now - seen.intakeRequestedAt < limits.joinMs;
+    return intakeSilentFor > limits.beatMs && !askedRecently && sinceChange > limits.beatMs ? [{ kind: 'dispatch_intake' }] : [];
+  }
 
   switch (call.state) {
     case 'claimed': // the claim normally asks for an interpreter itself; this covers a crash in between

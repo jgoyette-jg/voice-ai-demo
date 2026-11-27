@@ -58,6 +58,17 @@ export function transition(call: Call, event: CallEvent): Outcome {
     case 'claimed':
       return call.state === 'offered' ? to({ state: 'claimed', operatorId: event.operatorId }) : no();
 
+    case 'details_added': {
+      // The caller kept talking after a person was asked for: the operator sees it before answering.
+      if (!call.brief || !['offered', 'claimed', 'bridging'].includes(call.state)) return no();
+      const facts = [...call.brief.facts, ...event.facts.filter((f) => !call.brief!.facts.includes(f))];
+      if (facts.length > 20) return { ok: false, reason: 'the brief already holds 20 facts' };
+      return to({ brief: { ...call.brief, facts } });
+    }
+
+    case 'callback_requested': // recorded for staff; the call itself is unchanged
+      return call.state === 'ai_active' || call.state === 'offered' ? to({}) : no();
+
     case 'offer_expired': // nobody came; the AI resumes and offers a callback
       return call.state === 'offered' ? to({ state: 'ai_active' }) : no();
 

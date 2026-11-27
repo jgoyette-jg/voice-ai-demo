@@ -12,7 +12,7 @@ const call = (patch: Partial<CallView> = {}): CallView => ({
   ...patch,
 });
 const alive = { roomExists: true, callerPresent: true, operatorPresent: true };
-const types = (actions: ReturnType<typeof plan>) => actions.map((a) => (a.kind === 'apply' ? a.body.type : `dispatch#${a.attempt}`));
+const types = (actions: ReturnType<typeof plan>) => actions.map((a) => (a.kind === 'apply' ? a.body.type : a.kind === 'dispatch' ? `dispatch#${a.attempt}` : a.kind));
 
 it('a healthy live call is left alone', () => {
   expect(plan(call(), { ...alive, interpreterBeatAt: T - 1000 }, T)).toEqual([]);
@@ -103,5 +103,20 @@ describe('unanswered calls', () => {
     expect(unanswered([room()], new Set(), new Map([['call-x', { count: 1, at: T - 5000 }]]), T)).toEqual([]);
     expect(unanswered([room()], new Set(), new Map([['call-x', { count: 1, at: T - UNANSWERED.retryMs - 1 }]]), T)).toEqual(['call-x']);
     expect(unanswered([room()], new Set(), new Map([['call-x', { count: UNANSWERED.maxTries, at: 0 }]]), T)).toEqual([]);
+  });
+});
+
+describe('a caller with nobody', () => {
+  const waiting = call({ state: 'offered', operatorId: null, bridgeAttempt: 1, updatedAt: T - 20_000 });
+  it('a call back in the queue with no intake gets one', () => {
+    expect(types(plan(waiting, { ...alive, watchingSince: T - 10_000 }, T))).toEqual(['dispatch_intake']);
+  });
+  it('not while the intake is beating, nor right after asking for one', () => {
+    expect(plan(waiting, { ...alive, intakeBeatAt: T - 1000 }, T)).toEqual([]);
+    expect(plan(waiting, { ...alive, watchingSince: T - 10_000, intakeRequestedAt: T - 5000 }, T)).toEqual([]);
+  });
+  it('not the moment a call changes state, and not before this process has watched long enough', () => {
+    expect(plan({ ...waiting, updatedAt: T - 1000 }, { ...alive, watchingSince: T - 10_000 }, T)).toEqual([]);
+    expect(plan(waiting, { ...alive, watchingSince: T - 1000 }, T)).toEqual([]);
   });
 });

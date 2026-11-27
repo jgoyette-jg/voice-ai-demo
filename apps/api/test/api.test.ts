@@ -26,7 +26,7 @@ const fakeLiveKit: LiveKit = {
   observe: async () => world,
   deleteRoom: async (room) => void deleted.push(room),
   callRooms: async () => callRooms,
-  dispatchIntake: async (room) => void intakeSent.push(room),
+  dispatchIntake: async (room, meta) => void intakeSent.push(meta ? `${room}#${meta.callId}` : room),
 };
 
 beforeAll(async () => ({ store, drop } = await testStore()));
@@ -127,10 +127,10 @@ it('a dead interpreter is replaced, and the old one is fenced off if it comes ba
 
 it('the intake is told to leave once the call is live', async () => {
   const id = await offeredCall();
-  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'intake' })).json()).toEqual({ stay: true });
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'intake' })).json()).toMatchObject({ stay: true });
   await claim(id, 'ana');
   await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
-  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'intake' })).json()).toEqual({ stay: false });
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'intake' })).json()).toMatchObject({ stay: false });
 });
 
 it('the caller leaving ends the call and the API deletes the room', async () => {
@@ -167,4 +167,31 @@ it('a call room nobody answered gets the intake again; a registered one does not
   await desk.answerUnanswered();
   await desk.answerUnanswered(); // too soon to retry
   expect(intakeSent).toEqual(['call-orphan']);
+});
+
+it('a call returned to the queue after the intake left gets an intake that resumes it', async () => {
+  const id = await offeredCall();
+  const { room } = await store.get(id);
+  await claim(id, 'ana');
+  await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'intake' })).json()).toMatchObject({ stay: false }); // intake leaves
+  await internal(`/api/calls/${id}/release`, { operatorId: 'ana' }); // operator hands it back
+  expect((await store.get(id)).state).toBe('offered');
+  await desk.reconcile(); // starts watching
+  clock += LIMITS.beatMs + 1;
+  await desk.reconcile();
+  // Other tests leave calls in the queue too; only this one matters here.
+  const mine = () => intakeSent.filter((s) => s.startsWith(room));
+  expect(mine()).toEqual([`${room}#${id}`]);
+  await desk.reconcile(); // asked recently: not again
+  expect(mine()).toHaveLength(1);
+});
+
+it('the intake learns the call state and language from its heartbeat; tool calls are audited', async () => {
+  const id = await offeredCall();
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'intake' })).json()).toEqual({ stay: true, state: 'offered', language: 'es' });
+  const r = await internal(`/internal/calls/${id}/tool-calls`, { tool: 'request_person', argNames: ['reason', 'facts'], ok: false, reason: 'already offered', durationMs: 3.2 });
+  expect(r.statusCode).toBe(200);
+  const { rows } = await store.pool.query('SELECT tool, arg_names, ok, reason FROM tool_calls WHERE call_id = $1', [id]);
+  expect(rows).toEqual([{ tool: 'request_person', arg_names: ['reason', 'facts'], ok: false, reason: 'already offered' }]);
 });

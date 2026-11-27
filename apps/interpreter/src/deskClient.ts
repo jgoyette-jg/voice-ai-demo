@@ -1,12 +1,42 @@
 /** How workers report to the API. Failures are logged, never fatal: a call must not drop because the API blinked. */
 export interface DeskClient {
   register(room: string): Promise<{ id: string } | undefined>;
-  event(callId: string, eventId: string, body: Record<string, unknown>): Promise<void>;
+  /** The outcome as the API's state machine saw it; undefined if the API could not be reached. */
+  event(callId: string, eventId: string, body: Record<string, unknown>): Promise<EventResult | undefined>;
+  toolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void>;
   /**
    * Checks in every `everyMs` until stopped. Calls `onLeave` once if the API says this worker is no
    * longer wanted (replaced, or the call moved on). An unreachable API means stay.
    */
-  heartbeat(callId: string, role: 'interpreter' | 'intake', attempt: number, onLeave: () => void, everyMs?: number): () => void;
+  heartbeat(
+    callId: string,
+    role: 'interpreter' | 'intake',
+    attempt: number,
+    onLeave: () => void,
+    everyMs?: number,
+    onBeat?: (reply: BeatReply) => void,
+  ): () => void;
+}
+
+export interface EventResult {
+  status: 'applied' | 'duplicate' | 'rejected';
+  state: string;
+  reason?: string;
+}
+export interface BeatReply {
+  stay: boolean;
+  state?: string;
+  language?: string;
+}
+
+/** The API answered and said no, as opposed to not answering. */
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 export function deskClient(base = process.env.API_URL, token = process.env.INTERNAL_TOKEN): DeskClient | undefined {
@@ -18,7 +48,7 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(2000),
     });
-    if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+    if (!res.ok) throw new HttpError(res.status, `${path}: ${res.status} ${await res.text()}`);
     return res.json();
   };
   return {
@@ -32,17 +62,29 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
     },
     async event(callId, eventId, body) {
       try {
-        const result = await post(`/internal/calls/${callId}/events`, { eventId, ...body });
-        if (result.status === 'rejected') console.warn(`${body.type} refused: ${result.reason}`);
+        const result = (await post(`/internal/calls/${callId}/events`, { eventId, ...body })) as EventResult;
+        if (result.status === 'rejected') console.warn(`${String(body.type)} refused: ${result.reason}`);
+        return result;
       } catch (err) {
+        // A 4xx is the API refusing the request (for example an event it does not accept): say so, not "unreachable".
+        if (err instanceof HttpError && err.status >= 400 && err.status < 500) {
+          console.warn(`${String(body.type)} refused by the API: ${err.message}`);
+          return { status: 'rejected', state: 'unknown', reason: `the call system refused it (${err.status})` };
+        }
         console.error(`could not report ${String(body.type)}`, err);
+        return undefined;
       }
     },
-    heartbeat(callId, role, attempt, onLeave, everyMs = 1000) {
+    async toolCall(callId, t) {
+      await post(`/internal/calls/${callId}/tool-calls`, t).catch((err: unknown) => console.error('could not audit a tool call', err));
+    },
+    heartbeat(callId, role, attempt, onLeave, everyMs = 1000, onBeat) {
       let left = false;
       const beat = async () => {
         try {
-          const { stay } = await post(`/internal/calls/${callId}/heartbeat`, { role, attempt });
+          const reply = (await post(`/internal/calls/${callId}/heartbeat`, { role, attempt })) as BeatReply;
+          onBeat?.(reply);
+          const { stay } = reply;
           if (!stay && !left) {
             left = true;
             clearInterval(timer);

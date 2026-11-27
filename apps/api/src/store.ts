@@ -91,6 +91,13 @@ export class Store {
     return toRecord(rows[0]);
   }
 
+  async recordToolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO tool_calls (call_id, tool, arg_names, ok, reason, duration_ms) VALUES ($1, $2, $3, $4, $5, $6)',
+      [callId, t.tool, t.argNames, t.ok, t.reason ?? null, t.durationMs],
+    );
+  }
+
   /** Which of these rooms already have a call, open or not. */
   async knownRooms(rooms: string[]): Promise<Set<string>> {
     const { rows } = await this.pool.query<{ room: string }>('SELECT room FROM calls WHERE room = ANY($1)', [rooms]);

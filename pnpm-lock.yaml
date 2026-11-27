@@ -68,12 +68,18 @@ importers:
       '@desk/interpreter':
         specifier: workspace:*
         version: link:../interpreter
+      '@desk/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
       '@livekit/agents':
         specifier: 1.10.1
         version: 1.10.1(@livekit/rtc-node@1.2.3)(@types/node@24.19.2)(typescript@7.0.2)(zod@4.6.7)
       '@livekit/rtc-node':
         specifier: 1.2.3
         version: 1.2.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   apps/interpreter:
     dependencies:
@@ -129,12 +135,24 @@ importers:
       '@livekit/rtc-node':
         specifier: 1.2.3
         version: 1.2.3
+      livekit-server-sdk:
+        specifier: ^2.20.1
+        version: 2.20.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
 
   packages/domain:
     dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/tools:
+    dependencies:
+      '@livekit/agents':
+        specifier: 1.10.1
+        version: 1.10.1(@livekit/rtc-node@1.2.3)(@types/node@24.19.2)(typescript@7.0.2)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7

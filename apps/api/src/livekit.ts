@@ -16,7 +16,8 @@ export interface LiveKit {
   deleteRoom(room: string): Promise<void>;
   /** Call rooms that exist now; `undefined` when LiveKit could not be asked. */
   callRooms(): Promise<RoomSeen[] | undefined>;
-  dispatchIntake(room: string): Promise<void>;
+  /** With a call id, the intake resumes that call instead of registering a new one. */
+  dispatchIntake(room: string, meta?: { callId: string }): Promise<void>;
 }
 
 export function liveKit(url: string, key: string, secret: string): LiveKit {
@@ -72,8 +73,8 @@ export function liveKit(url: string, key: string, secret: string): LiveKit {
         return undefined;
       }
     },
-    async dispatchIntake(room) {
-      await dispatch.createDispatch(room, 'intake', { restartPolicy: JobRestartPolicy.JRP_NEVER });
+    async dispatchIntake(room, meta) {
+      await dispatch.createDispatch(room, 'intake', { restartPolicy: JobRestartPolicy.JRP_NEVER, ...(meta ? { metadata: JSON.stringify(meta) } : {}) });
     },
   };
 }

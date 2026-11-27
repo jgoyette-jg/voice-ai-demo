@@ -21,6 +21,13 @@ export const CallEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('bridge_lost'), attempt: z.number().int().min(1) }),
   z.object({ ...base, type: z.literal('released'), operatorId: z.string().min(1) }),
   z.object({ ...base, type: z.literal('offer_expired') }),
+  z.object({ ...base, type: z.literal('details_added'), facts: z.array(z.string().min(1).max(300)).min(1).max(10) }),
+  z.object({
+    ...base,
+    type: z.literal('callback_requested'),
+    phone: z.string().regex(/^\+?\d{7,15}$/),
+    when: z.string().min(1).max(200),
+  }),
   z.object({ ...base, type: z.literal('hangup'), reason: z.string().max(200).default('unknown') }),
 ]);
 export type CallEvent = z.infer<typeof CallEvent>;

@@ -8,6 +8,13 @@ import { CallNotFound } from './store.ts';
 const OperatorBody = z.object({ operatorId: z.string().regex(/^[\w.-]{1,64}$/) });
 const Id = z.object({ id: z.uuid() });
 const Register = z.object({ room: z.string().min(1).max(200), direction: z.enum(['inbound', 'outbound']).default('inbound') });
+const ToolCallBody = z.object({
+  tool: z.string().max(64),
+  argNames: z.array(z.string().max(64)).max(20),
+  ok: z.boolean(),
+  reason: z.string().max(300).optional(),
+  durationMs: z.number().min(0),
+});
 const Beat = z.object({ role: z.enum(['interpreter', 'intake']), attempt: z.number().int().min(0).default(0) });
 // Workers supply the event id (so retries deduplicate); the API supplies the time.
 const WorkerEvent = z.object({ eventId: z.string().min(1).max(200) }).passthrough();
@@ -82,6 +89,12 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     const { eventId, at: _at, ...body } = CallEvent.parse({ ...raw, at: new Date() });
     const result = await desk.apply(id, body, eventId);
     return { status: result.status, state: result.call.state, ...(result.status === 'rejected' ? { reason: result.reason } : {}) };
+  });
+
+  app.post('/internal/calls/:id/tool-calls', async (req) => {
+    const { id } = Id.parse(req.params);
+    await desk.recordToolCall(id, ToolCallBody.parse(req.body));
+    return { ok: true };
   });
 
   app.post('/internal/calls/:id/heartbeat', async (req) => {

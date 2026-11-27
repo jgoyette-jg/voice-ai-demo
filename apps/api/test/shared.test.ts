@@ -17,7 +17,7 @@ it('a heartbeat is readable from another connection, as from another API instanc
   await other.connect();
   await redisLiveness(redis, prefix).beat('c1', 2, 1234);
   expect(await redisLiveness(other, prefix).lastBeat('c1')).toEqual({ attempt: 2, at: 1234 });
-  expect(await redis.ttl(`${prefix}:beat:c1`)).toBeGreaterThan(0); // it cleans itself up
+  expect(await redis.ttl(`${prefix}:beat:interpreter:c1`)).toBeGreaterThan(0); // it cleans itself up
   await other.close();
 });
 

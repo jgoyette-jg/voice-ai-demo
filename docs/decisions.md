@@ -157,3 +157,32 @@ Reproduced by freezing the worker for 25 s: all 4 exited, and the next call was 
 - **Backstop:** the API also finds call rooms with a caller, no agent and no call record, and sends the
   intake again (`unanswered` in `reconcile.ts`). Measured with the dispatch deliberately skipped:
   offered at 8.3 s.
+
+## 6. Intake: tools through a registry, phases, and a brief that keeps growing
+
+Built on `packages/tools` (design in `docs/tools.md`). Models per `docs/models.md`, each with a fallback;
+turn detection by LiveKit's audio turn detector; session recording off.
+
+- **Phases:** `intake` offers set_language, request_person, schedule_callback, end_call. Once a person is
+  asked for, `waiting` drops request_person and adds add_details.
+- **Code owns the facts the model only proposes:** the brief's language is the one code settled on;
+  every event goes through the API's state machine; a refusal or an outage is a tool failure the model
+  is told about. The test that matters most: when the request fails, the agent does not say anyone is
+  coming.
+- **Found in a simulated voice call, missed by every text test:** a caller says "I need a nurse.", pauses,
+  then gives the dose. The agent rightly handed off at the pause; in `waiting`, request_person was gone, the
+  model called it anyway to pass the details on, the SDK answered "Unknown function", and the model told the
+  caller the connection had failed, which was false. Fix: `add_details` (event `details_added`), so the
+  operator's brief grows while the caller waits. Lesson: scoping tools by phase must leave a tool for
+  everything the caller can still reasonably do in that phase.
+- Also found that way: an English voice cannot say "Para español" (heard as "Para Esponyol"); the greeting is
+  now pre-rendered with a Spanish voice for that phrase. And a 400 from the API was reported as "could not
+  be reached"; refusals and outages are now told apart.
+- **A call back in the queue with nobody on it** (intake gone, operator released) gets a resumed intake
+  from the reconciler, which apologizes for the wait.
+- Every tool call is audited in `tool_calls` (tool, argument names, outcome, duration), never argument values.
+
+Measured with `eval/sim/conversation.ts` (synthetic Spanish caller, LiveKit Cloud, 3 runs, all checks pass):
+second-turn latency, end of caller speech to first agent audio, 478 to 623 ms; first-turn figures overlap the
+caller's own pause and are not a latency. Interpreter live about 0.2 s after a claim; the intake leaves 3.8 to
+4.5 s after it, once the bridging line has played. Agent tests (`pnpm test:agent`, real model): 8 of 8.
