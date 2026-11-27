@@ -146,6 +146,8 @@ function ActiveCall(props: { call: Call; join: { url: string; token: string }; o
           <p key={l.id} className={l.speaker}>
             <span className="who">{l.speaker === 'caller' ? 'Caller' : 'You'}</span> {l.source}
             {l.translation && <span className="translation">{l.translation}</span>}
+            {l.blocked && <span className="blocked">{l.blocked}</span>}
+            {l.flag && <span className="flag">Check: {l.flag}</span>}
           </p>
         ))}
         {interim && (

@@ -19,6 +19,10 @@ export interface CaptionLine {
   speaker: 'caller' | 'operator';
   source: string;
   translation?: string;
+  /** Not spoken: the guard found a number, dose or medication changed in translation. */
+  blocked?: string;
+  /** Spoken, but worth checking (for example a negation). */
+  flag?: string;
 }
 
 export interface RoomStatus {
@@ -102,8 +106,8 @@ export function useCallRoom(join: { url: string; token: string } | null) {
         setCaptions((prev) => {
           const existing = prev.find((l) => l.id === c.id);
           const next = existing
-            ? prev.map((l) => (l.id === c.id ? { ...l, ...(c.kind === 'translation' ? { translation: c.text } : { source: c.text }) } : l))
-            : [...prev, { id: c.id, speaker: c.speaker, source: c.kind === 'source' ? c.text : '', ...(c.kind === 'translation' ? { translation: c.text } : {}) }];
+            ? prev.map((l) => (l.id === c.id ? { ...l, ...(c.kind === 'source' ? { source: c.text } : { [c.kind]: c.text }) } : l))
+            : [...prev, { id: c.id, speaker: c.speaker, source: c.kind === 'source' ? c.text : '', ...(c.kind !== 'source' ? { [c.kind]: c.text } : {}) }];
           return next.slice(-12);
         });
       });

@@ -20,7 +20,10 @@
     "web": "pnpm --filter @desk/web dev",
     "test:agent": "vitest run -c vitest.agent.config.ts",
     "dev": "tsx --env-file=.env scripts/dev.ts",
-    "otel:up": "docker compose up -d otel"
+    "otel:up": "docker compose up -d otel",
+    "eval:interp": "tsx --env-file=.env eval/interp/run.ts",
+    "eval:interp:prompts": "tsx --env-file=.env eval/interp/prompts.ts",
+    "eval:call": "tsx --env-file=.env eval/sim/interpret.ts"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",

@@ -7,6 +7,8 @@ import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk
 import { BatchSpanProcessor, NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import type { StageTimes } from './cascade.ts';
 
+type GuardOutcome = { direction: string; voiced: boolean; retried: boolean };
+
 /**
  * Traces and metrics to an OpenTelemetry Collector (docs/decisions.md, decision 4). Off unless
  * OTEL_EXPORTER_OTLP_ENDPOINT is set. Content is stripped from spans (`allowPii: false`): by default
@@ -14,7 +16,7 @@ import type { StageTimes } from './cascade.ts';
  */
 export function startTelemetry(service: string, attributes: Record<string, string>) {
   const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
-  if (!endpoint) return { recordStages: (_t: StageTimes) => {}, shutdown: async () => {} };
+  if (!endpoint) return { recordStages: (_t: StageTimes) => {}, recordGuard: (_g: GuardOutcome) => {}, shutdown: async () => {} };
 
   const resource = resourceFromAttributes({ 'service.name': service, ...attributes });
   const fanout = new telemetry.FanoutSpanProcessor();
@@ -36,7 +38,14 @@ export function startTelemetry(service: string, attributes: Record<string, strin
     advice: { explicitBucketBoundaries: [50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000] },
   });
 
+  const guard = meters.getMeter('desk.interpreter').createCounter('interpreter.guard.decisions', {
+    description: 'Sentences with critical details: voiced, voiced after a retry, or not voiced',
+  });
+
   return {
+    recordGuard(g: GuardOutcome) {
+      guard.add(1, { direction: g.direction, outcome: g.voiced ? (g.retried ? 'voiced_after_retry' : 'voiced') : 'blocked' });
+    },
     recordStages(t: StageTimes) {
       for (const [name, ms] of Object.entries(t)) {
         if (name !== 'direction' && typeof ms === 'number' && Number.isFinite(ms)) stage.record(ms, { stage: name, direction: t.direction });

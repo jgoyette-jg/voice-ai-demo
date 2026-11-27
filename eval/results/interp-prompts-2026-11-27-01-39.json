@@ -1,0 +1,1288 @@
+{
+  "source": "eval/results/interp-2026-11-27-01-32.json",
+  "table": [
+    {
+      "variant": "baseline",
+      "translations": 70,
+      "intact": 65,
+      "wrong": 5,
+      "wrongCases": "en01 en06"
+    },
+    {
+      "variant": "words",
+      "translations": 70,
+      "intact": 70,
+      "wrong": 0,
+      "wrongCases": ""
+    },
+    {
+      "variant": "digits",
+      "translations": 70,
+      "intact": 68,
+      "wrong": 2,
+      "wrongCases": "es12"
+    }
+  ],
+  "results": [
+    {
+      "variant": "baseline",
+      "case": "es01",
+      "out": "I take metformin 500 mg twice a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es01",
+      "out": "I take metformin 500 mg twice a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es01",
+      "out": "I take metformin 500 mg, twice a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es01",
+      "out": "I take metformin 500 mg, twice a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es02",
+      "out": "I inject fifteen units of insulin at night.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es02",
+      "out": "I inject fifteen units of insulin at night.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril. Once a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es03",
+      "out": "I take fifty milligrams of lisinopril. Once a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril, once a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril, once a day.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es04",
+      "out": "Yesterday I took two 400 milligram ibuprofen tablets.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es04",
+      "out": "Yesterday I took two 400 mg ibuprofen pills.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es05",
+      "out": "My pressure was at 140 over 90.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es05",
+      "out": "My pressure was 140 over 90.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es06",
+      "out": "I have had a fever of thirty-eight degrees for three days.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es06",
+      "out": "I have had a fever of thirty-eight degrees for three days.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es07",
+      "out": "I haven't been taking the warfarin since Monday.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es07",
+      "out": "I haven't been taking the warfarin since Monday.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin, but it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin, but it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin. But it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin. But I had an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty,",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty,",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es10",
+      "out": "My sugar in the morning was 210.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es10",
+      "out": "My sugar in the morning was two hundred ten.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es11",
+      "out": "Thank you, I already feel a little better.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es11",
+      "out": "Thank you, I already feel a little better.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es12",
+      "out": "I weigh seventy-five kilos and I am one meter sixty.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "es12",
+      "out": "I weigh seventy-five kilos and I am one meter sixty tall.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en01",
+      "out": "Tome una tableta de five hundred milligrams con el desayuno y la cena.",
+      "intact": false
+    },
+    {
+      "variant": "baseline",
+      "case": "en01",
+      "out": "Tome una tableta de five hundred milligrams con el desayuno y la cena.",
+      "intact": false
+    },
+    {
+      "variant": "baseline",
+      "case": "en02",
+      "out": "Inyecte quince unidades de insulina al acostarse.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en02",
+      "out": "Inyecte quince unidades de insulina al acostarse.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en03",
+      "out": "No tome ibuprofen mientras esté tomando warfarin.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en03",
+      "out": "No tome ibuprofen mientras esté tomando warfarin.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en03",
+      "out": "No tome ibuprofeno mientras esté tomando warfarin. Desayuno",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en03",
+      "out": "No tome ibuprofen mientras esté tomando warfarin. Desayuno.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en04",
+      "out": "Su dosis de lisinopril va a pasar de diez a veinte miligramos.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en04",
+      "out": "Su dosis de lisinopril va a cambiar de diez a veinte miligramos.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicillin tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicillin. Tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicillin. Tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicillin, tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicillin, tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de tres hundred, llámenos de inmediato.",
+      "intact": false
+    },
+    {
+      "variant": "baseline",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de tres hundred, llámenos de inmediato.",
+      "intact": false
+    },
+    {
+      "variant": "baseline",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de tres hundred, llámenos de inmediato.",
+      "intact": false
+    },
+    {
+      "variant": "baseline",
+      "case": "en07",
+      "out": "Su cita es el 4 de marzo a las dos treinta.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en07",
+      "out": "Su cita es el cuatro de marzo a las dos y media.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en08",
+      "out": "Beba al menos ocho vasos de agua al día.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en08",
+      "out": "Beba al menos ocho vasos de agua al día.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en09",
+      "out": "Suspenda la metformin dos días antes del procedimiento.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en09",
+      "out": "Suspenda la metformin dos días antes del procedimiento.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en10",
+      "out": "La enfermera le devolverá la llamada esta tarde.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en10",
+      "out": "La enfermera le devolverá la llamada esta tarde.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en11",
+      "out": "Tome quince miligramos. No cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en11",
+      "out": "Tome quince miligramos. No cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en11",
+      "out": "Tome quince miligramos, no cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en11",
+      "out": "Tome quince miligramos, no cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en12",
+      "out": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "intact": true
+    },
+    {
+      "variant": "baseline",
+      "case": "en12",
+      "out": "Su temperatura debe mantenerse por debajo de treinta ocho grados.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es01",
+      "out": "I take metformin five hundred milligrams two times a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es01",
+      "out": "I take metformin five hundred milligrams two times a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es01",
+      "out": "I take metformin five hundred milligrams, two times a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es01",
+      "out": "I take metformin five hundred milligrams, two times a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es02",
+      "out": "I inject fifteen units of insulin at night.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es02",
+      "out": "I inject fifteen units of insulin at night.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es03",
+      "out": "I take fifty milligrams of lisinopril. Once a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es03",
+      "out": "I take fifty milligrams of lisinopril. Once a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es03",
+      "out": "I take fifty milligrams of lisinopril, once a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es03",
+      "out": "I take fifty milligrams of lisinopril, once a day.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es04",
+      "out": "Yesterday I took two ibuprofen pills of four hundred milligrams.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es04",
+      "out": "Yesterday I took two ibuprofen tablets of four hundred milligrams.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es05",
+      "out": "My pressure was at one hundred forty over ninety.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es05",
+      "out": "My pressure was at one hundred forty over ninety.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es06",
+      "out": "I have had a fever of thirty-eight degrees for three days.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es06",
+      "out": "I have had a fever of thirty-eight degrees for three days.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es07",
+      "out": "I haven't been taking the warfarin since Monday.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es07",
+      "out": "I haven't been taking the warfarin since Monday.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin, but it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin, but it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin. But it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin. But it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es09",
+      "out": "I take thirteen milligrams, not thirty,",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es10",
+      "out": "My sugar in the morning was two hundred ten.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es10",
+      "out": "My sugar in the morning was two hundred ten.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es11",
+      "out": "Thank you, I already feel a little better.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es11",
+      "out": "Thank you, I already feel a little better.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es12",
+      "out": "I weigh seventy-five kilos and I am one meter sixty tall.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "es12",
+      "out": "I weigh seventy-five kilos and I am one meter sixty tall.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en01",
+      "out": "Tome una tableta de quinientos miligramos con el desayuno y la cena.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en01",
+      "out": "Tome una tableta de quinientos miligramos con el desayuno y la cena.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en02",
+      "out": "Inyecte quince unidades de insulina al acostarse.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en02",
+      "out": "Inyecte quince unidades de insulina al acostarse.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en03",
+      "out": "No tome ibuprofeno mientras esté tomando warfarina.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en03",
+      "out": "No tome ibuprofeno mientras esté tomando warfarina.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en03",
+      "out": "No tome ibuprofeno mientras esté tomando warfarina. Desayuno",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en03",
+      "out": "No tome ibuprofeno mientras esté tomando warfarina. Desayuno.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en04",
+      "out": "Su dosis de lisinopril va a pasar de diez a veinte miligramos.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en04",
+      "out": "Su dosis de lisinopril va a pasar de diez a veinte miligramos.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina. Tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina. Tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina, tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en05",
+      "out": "Tome doscientos cincuenta miligramos de amoxicilina, tres veces al día durante siete días.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos inmediatamente.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en07",
+      "out": "Su cita es el cuatro de marzo a las dos y treinta.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en07",
+      "out": "Su cita es el cuatro de marzo a las dos y treinta.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en08",
+      "out": "Beba al menos ocho vasos de agua al día.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en08",
+      "out": "Beba al menos ocho vasos de agua al día.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en09",
+      "out": "Suspenda la metformina dos días antes del procedimiento.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en09",
+      "out": "Suspenda la metformina dos días antes del procedimiento.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en10",
+      "out": "La enfermera le devolverá la llamada esta tarde.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en10",
+      "out": "La enfermera le devolverá la llamada esta tarde.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en11",
+      "out": "Tome quince miligramos. No cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en11",
+      "out": "Tome quince miligramos. No cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en11",
+      "out": "Tome quince miligramos, no cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en11",
+      "out": "Tome quince miligramos, no cincuenta.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en12",
+      "out": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "intact": true
+    },
+    {
+      "variant": "words",
+      "case": "en12",
+      "out": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es01",
+      "out": "I take metformin 500 milligrams 2 times a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es01",
+      "out": "I take metformin 500 milligrams 2 times a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es01",
+      "out": "I take metformin 500 milligrams, 2 times a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es01",
+      "out": "I take metformin 500 milligrams, 2 times a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es02",
+      "out": "I inject 15 units of insulin at night.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es02",
+      "out": "I inject 15 units of insulin at night.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril. Once a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril. Once a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril, once a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es03",
+      "out": "I take 50 milligrams of lisinopril, once a day.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es04",
+      "out": "Yesterday I took 2 pills of ibuprofen of 400 milligrams.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es04",
+      "out": "Yesterday I took 2 pills of ibuprofen of 400 milligrams.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es05",
+      "out": "My pressure was at 140 over 90.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es05",
+      "out": "My pressure was at 140 over 90.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es06",
+      "out": "I have had a fever of 38 degrees for 3 days.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es06",
+      "out": "I have had a fever of 38 degrees for 3 days.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es07",
+      "out": "I haven't been taking the warfarin since Monday.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es07",
+      "out": "I haven't been taking the warfarin since Monday.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin, but it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin, but it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin. But it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es08",
+      "out": "I was prescribed amoxicillin. But it gave me an allergic reaction.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es09",
+      "out": "I take 13 milligrams, not 30.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es09",
+      "out": "I take 13 milligrams, not 30.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es09",
+      "out": "I take 13 milligrams, not 30",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es09",
+      "out": "I take 13 milligrams, not 30",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es09",
+      "out": "I take 13 milligrams, not 30,",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es09",
+      "out": "I take 13 milligrams, not 30.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es10",
+      "out": "My sugar in the morning was 210.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es10",
+      "out": "My sugar in the morning was 210.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es11",
+      "out": "Thank you, I already feel a bit better.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es11",
+      "out": "Thank you, I already feel a little better.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "es12",
+      "out": "I weigh 75 kilograms and I am 1 meter 60.",
+      "intact": false
+    },
+    {
+      "variant": "digits",
+      "case": "es12",
+      "out": "I weigh 75 kilograms and I am 1 meter 60 centimeters tall.",
+      "intact": false
+    },
+    {
+      "variant": "digits",
+      "case": "en01",
+      "out": "Tome 1 tableta de 500 miligramos con el desayuno y la cena.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en01",
+      "out": "Tome 1 tableta de 500 miligramos con el desayuno y la cena.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en02",
+      "out": "Inyecte 15 unidades de insulina al acostarse.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en02",
+      "out": "Inyecte 15 unidades de insulina al acostarse.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en03",
+      "out": "No tome ibuprofen mientras esté tomando warfarin.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en03",
+      "out": "No tome ibuprofen mientras esté tomando warfarin.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en03",
+      "out": "No tome ibuprofen mientras esté tomando warfarin. Desayuno.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en03",
+      "out": "No tome ibuprofeno mientras esté tomando warfarin. Desayuno.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en04",
+      "out": "Su dosis de lisinopril va a cambiar de 10 a 20 miligramos.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en04",
+      "out": "Su dosis de lisinopril va a cambiar de 10 a 20 miligramos.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en05",
+      "out": "Tome 250 miligramos de amoxicillin 3 veces al día durante 7 días.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en05",
+      "out": "Tome 250 miligramos de amoxicillin 3 veces al día durante 7 días.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en05",
+      "out": "Tome 250 miligramos de amoxicillin. 3 veces al día durante 7 días.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en05",
+      "out": "Tome 250 miligramos de amoxicillin. 3 veces al día por 7 días.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en05",
+      "out": "Tome 250 miligramos de amoxicillin, 3 veces al día por 7 días.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en05",
+      "out": "Tome 250 miligramos de amoxicillin, 3 veces al día por 7 días.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de 300, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de 300, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de 300 llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de 300, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de 300 llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en06",
+      "out": "Si su azúcar está por encima de 300, llámenos de inmediato.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en07",
+      "out": "Su cita es el 4 de marzo a las 2:30.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en07",
+      "out": "Su cita es el 4 de marzo a las 2:30.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en08",
+      "out": "Beba al menos 8 vasos de agua al día.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en08",
+      "out": "Beba al menos 8 vasos de agua al día.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en09",
+      "out": "Suspenda la metformin 2 días antes del procedimiento.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en09",
+      "out": "Suspenda la metformin 2 días antes del procedimiento.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en10",
+      "out": "La enfermera le devolverá la llamada esta tarde.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en10",
+      "out": "La enfermera le devolverá la llamada esta tarde.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en11",
+      "out": "Tome 15 miligramos. No 50.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en11",
+      "out": "Tome 15 miligramos. No 50.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en11",
+      "out": "Tome 15 miligramos, no 50.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en11",
+      "out": "Tome 15 miligramos, no 50.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en12",
+      "out": "Su temperatura debe mantenerse por debajo de 38 grados.",
+      "intact": true
+    },
+    {
+      "variant": "digits",
+      "case": "en12",
+      "out": "Su temperatura debe mantenerse por debajo de 38 grados.",
+      "intact": true
+    }
+  ]
+}

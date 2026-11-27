@@ -213,3 +213,61 @@ tts about 90). Where it is slower, and why:
   for example a negation in one fragment. A trade-off to settle with the Day 5 accuracy eval, not by guessing.
 - `queue`: up to 2.8 s behind earlier sentences. That is consecutive interpreting working as intended.
 - **Unexplained:** one `stt` of 1552 ms on the operator's long sentence.
+
+## 8. Accuracy: a guard on doses, Krisp on the phone leg, numbers said in words
+
+**The guard** (`apps/interpreter/src/translate.ts`). A sentence with a number, unit or medication name is
+translated whole, its numbers, units and drugs extracted from both sides and compared, and only then spoken.
+A mismatch gets one retry with the difference named; a second mismatch is **not spoken**, and the operator's
+screen says what differed and asks for a repeat or a read-back. Negation is advisory only (languages negate
+differently). Sentences without critical details stream as before, then are checked for invented numbers.
+- Seeded errors (changed, dropped and invented doses, swapped drug, changed unit and count): none voiced
+  (`apps/interpreter/test/guard.test.ts`).
+- Cost: about **+300 ms** on guarded sentences only (693 ms end of speech to audio, against 366 to 407 ms
+  streamed, in the same simulated call).
+- **Limit:** it compares the transcript with the translation, so it cannot see a speech-to-text error. That
+  is what Krisp and keyterms are for, below.
+
+**The eval** (`pnpm eval:interp`, 24 clinic sentences, two voices per language, through the 8 kHz mu-law
+phone codec, clean and with pink noise plus a second voice, played into a real room, transcribed with and
+without Krisp, each transcript translated guarded and unguarded). Scored against the script, not the
+transcript, so a misheard dose still counts.
+
+| Run | Condition | Heard right | Spoken right | Refused | Spoken wrong | Unguarded wrong |
+|---|---|---|---|---|---|---|
+| first (`interp-…01-32`) | clean, no Krisp | 24/24 | 23 | 1 | 0 | 2 |
+| | noisy, no Krisp | 23/24 | 22 | 1 | **1** | 3 |
+| | noisy, Krisp | 24/24 | 22 | 2 | 0 | 3 |
+| after fixes (`interp-…01-46`) | clean, either | 24/24 | 24 | 0 | 0 | 0 |
+| | noisy, no Krisp | 23/24 | 23 | 0 | **1** | 1 |
+| | **noisy, Krisp** | **24/24** | **24** | 0 | 0 | 0 |
+
+What the first run found, and what changed:
+- **The model leaves numbers in English** inside Spanish: "una tableta de *five hundred milligrams*", "por
+  encima de *tres hundred*" (300 became 3). The guard caught every one. A prompt rule measured on the stored
+  transcripts (`pnpm eval:interp:prompts`, 70 translations each): current prompt 65/70 intact, **"say every
+  number in the target language's words" 70/70**, "write numbers as digits" 68/70 (dropped a height's units).
+  Adopted the words rule.
+- **False refusals came from the extractor**, not the model: "March fourth" and "dos y media" (2:30) were not
+  parsed. Ordinals now count next to a month only, Spanish clock time only when no unit follows ("dos tabletas
+  y media" stays 2), with tests for the ambiguous cases ("first, take…", "wait a second").
+- **The one error no check can catch, in both runs:** without Krisp, the background voice's "five" reached the
+  transcript, and the translation faithfully carried it. With Krisp voice isolation (telephony model) it did
+  not. **Krisp is now on the caller's leg** (`krisp.voiceIsolationTelephony()` as the `AudioStream` filter).
+  Medication names are also prompted to speech-to-text as keyterms.
+- Translating a sentence in two halves (what a shorter commit wait would do) kept details intact 4/4, same as
+  whole. Too few to justify shortening the 700 ms wait; it needs negation-split cases first.
+
+**LiveKit Inference limits, found by tripping one.** A parallel prompt experiment exceeded the Build plan's
+**100 LLM requests per minute** (sliding 60 s; also 600k tokens/min). The SDK retries three times, emits an
+`error` event and then **ends the stream empty, without throwing**. Consequences:
+- The `FallbackAdapter` does switch models on it (822 ms to an answer while Gemma was refused), so live calls
+  are covered. If every model fails, the guard reports "no translation came back" and the operator sees it,
+  rather than the sentence silently vanishing (tests added).
+- Evals that call one model directly must treat an empty result as an error; both now do.
+- The tighter limit for capacity is **5 concurrent STT and 5 TTS connections** on the Build plan. An
+  interpreted call holds 2 STT streams, so the free plan fits about **2 simultaneous interpreted calls**. That
+  is the Day 6 capacity number until a paid plan's limits are checked.
+
+Open: the operator's first short phrase ("Please,") gets its final transcript about 1.55 s after it ends,
+reproduced in two runs (1552 and 1560 ms); cause not established.

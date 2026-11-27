@@ -57,6 +57,20 @@ const NUMBER_WORDS: Record<Lang, Map<string, number>> = {
     novecientas:900`),
 };
 
+/** Ordinals are numbers only in a date: "March fourth", "the fourth of March". "First, take..." is not. */
+const ORDINAL_EN = table(`
+  first:1 second:2 third:3 fourth:4 fifth:5 sixth:6 seventh:7 eighth:8 ninth:9 tenth:10 eleventh:11
+  twelfth:12 thirteenth:13 fourteenth:14 fifteenth:15 sixteenth:16 seventeenth:17 eighteenth:18
+  nineteenth:19 twentieth:20 thirtieth:30`);
+const MONTHS = new Set(
+  `january february march april may june july august september october november december
+   enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre`.split(/\s+/).filter(Boolean),
+);
+const inDate = (toks: string[], i: number) =>
+  MONTHS.has(toks[i - 1] ?? '') || (toks[i + 1] === 'of' && MONTHS.has(toks[i + 2] ?? '')) || (toks[i + 1] === 'de' && MONTHS.has(toks[i + 2] ?? ''));
+/** Spanish clock time: "dos y media" is 2:30, "tres y cuarto" 3:15. Not before a unit ("dos y media tabletas"). */
+const CLOCK_ES: Record<string, number> = { media: 30, cuarto: 15 };
+
 /** Articles and pronouns that count as numbers only when a unit follows. */
 const AMBIGUOUS = new Set(['one', 'un', 'uno', 'una']);
 
@@ -110,7 +124,7 @@ function readSpoken(toks: string[], i: number, lang: Lang): { value: number; nex
     } else if ((w === 'and' || w === 'y') && last >= 20 && continues(dict.get(toks[j + 1] ?? ''), last)) {
       // connector inside a number: "one hundred and twenty", "treinta y cinco"
     } else {
-      const n = dict.get(w);
+      const n = dict.get(w) ?? (lang === 'en' ? ORDINAL_EN.get(w) : undefined);
       if (!continues(n, last)) break;
       group += n;
       last = n;
@@ -151,6 +165,17 @@ export function extract(text: string, lang: Lang, glossary: Glossary = DEMO_GLOS
       const bareArticle = AMBIGUOUS.has(tok) && next === i + 1 && !unitOf(toks[next]);
       if (!bareArticle) numbers.push(canonical(value));
       i = next;
+      const clock = lang === 'es' && toks[i] === 'y' ? CLOCK_ES[toks[i + 1] ?? ''] : undefined;
+      if (clock !== undefined && !unitOf(toks[i + 2])) {
+        numbers.push(canonical(clock));
+        i += 2;
+      }
+    } else if (lang === 'en' && ORDINAL_EN.has(tok) && inDate(toks, i)) {
+      numbers.push(canonical(ORDINAL_EN.get(tok)!));
+      i++;
+    } else if (lang === 'es' && tok === 'primero' && inDate(toks, i)) {
+      numbers.push('1');
+      i++;
     } else {
       i++;
     }

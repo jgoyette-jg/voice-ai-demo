@@ -1,3 +1,5 @@
+import { DEMO_GLOSSARY } from '@desk/domain';
+import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
 import { type Caption, cascade, Conversation, type Lang } from './cascade.ts';
 import { startTelemetry } from './otel.ts';
@@ -18,11 +20,19 @@ interface Assignment {
 }
 
 const VOICES: Record<Lang, string> = { en: 'Ashley', es: 'Diego' };
+const KEYTERMS = [...new Set(Object.values(DEMO_GLOSSARY).flat())];
 
 /** Models chosen by measurement: docs/models.md. */
 function models() {
   return {
-    stt: (language: string) => new inference.STT({ model: 'deepgram/nova-3', language: language as never, fallback: 'deepgram/flux-general-multi' }),
+    // Medication names prompted to the recognizer: the guard cannot catch a name misheard before translation.
+    stt: (language: string) =>
+      new inference.STT({
+        model: 'deepgram/nova-3',
+        language: language as never,
+        modelOptions: { keyterm: KEYTERMS },
+        fallback: 'deepgram/flux-general-multi',
+      }),
     llm: new llm.FallbackAdapter({
       llms: [
         new inference.LLM({ model: 'google/gemma-4-31b-it' }),
@@ -99,7 +109,11 @@ export default defineAgent({
         if (callId) void desk?.stages(callId, t);
         console.log(`sentence ${t.direction}: total ${Math.round(t.total)} ms (stt ${Math.round(t.stt)}, commit ${Math.round(t.commit)}, llm ${Math.round(t.llm)}, tts ${Math.round(t.tts)}, queue ${Math.round(t.queue)})`);
       };
-      const deps = { llm: m.llm, tts: m.tts, conversation, onCaption: sendCaption, onStages };
+      const onGuard = (g: { direction: string; voiced: boolean; retried: boolean; reasons: string[] }) => {
+        otel.recordGuard(g);
+        console.log(`guard ${g.direction}: ${g.voiced ? (g.retried ? 'voiced after a retry' : 'voiced') : `NOT voiced (${g.reasons.join('; ')})`}`);
+      };
+      const deps = { llm: m.llm, tts: m.tts, conversation, onCaption: sendCaption, onStages, onGuard };
       toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi') }, {
         speaker: 'caller',
         from: () => conversation.callerLanguage,
@@ -109,7 +123,9 @@ export default defineAgent({
     }
     const stops = [
       await runLeg({ from: room, speaker: OPERATOR, to: room, trackName: 'to-customer', process: toCustomer }),
-      await runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator', process: toOperator }),
+      // Krisp voice isolation on the phone leg: without it, a background voice's "five" reached the
+      // transcript and was translated (eval/interp, decisions.md 8). No translation check can see that.
+      await runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator', process: toOperator, filter: () => krisp.voiceIsolationTelephony() }),
     ];
     ctx.addShutdownCallback(async () => stops.forEach((stop) => stop()));
     console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}: ${testing ? 'tone test' : translating ? `translating (caller language ${known ?? 'to detect'})` : 'passthrough'}`);

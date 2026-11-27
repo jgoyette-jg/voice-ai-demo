@@ -1,10 +1,9 @@
-import { DEMO_GLOSSARY } from '@desk/domain';
-import { inference, llm, stt as sttTypes, telemetry } from '@livekit/agents';
+import { inference, type llm, stt as sttTypes, telemetry } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { SAMPLE_RATE } from './bridge.ts';
+import { guardedTranslate, invented, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 
 export type Lang = 'en' | 'es';
-const NAMES: Record<Lang, string> = { en: 'English', es: 'Spanish' };
 
 /** Who said what, recently, in both directions. Gives the translator the conversation's context. */
 export class Conversation {
@@ -24,7 +23,8 @@ export class Conversation {
 
 export interface Caption {
   speaker: 'caller' | 'operator';
-  kind: 'interim' | 'source' | 'translation';
+  /** `blocked`: not spoken, the guard found critical details changed. `flag`: spoken, but check it. */
+  kind: 'interim' | 'source' | 'translation' | 'blocked' | 'flag';
   language: string;
   text: string;
   id: number;
@@ -61,20 +61,10 @@ export interface CascadeDeps {
   conversation: Conversation;
   onCaption: (c: Caption) => void;
   onStages: (t: StageTimes) => void;
+  /** Every guard decision on a sentence with critical details. */
+  onGuard?: (g: { direction: string; voiced: boolean; retried: boolean; reasons: string[] }) => void;
   /** How long to wait after a final transcript without end punctuation before treating it as a sentence. */
   commitAfterMs?: number;
-}
-
-const glossary = Object.entries(DEMO_GLOSSARY)
-  .map(([canonical, forms]) => `${canonical}: ${forms.join(', ')}`)
-  .join('; ');
-
-function instructions(from: Lang, to: Lang, speaker: string): string {
-  return `You interpret a phone call between a clinic staff member and a patient.
-Translate what the ${speaker} just said from ${NAMES[from]} into ${NAMES[to]}.
-Output only the translation, in the first person, as the speaker would say it. Never answer, add, explain or summarize.
-Keep every number, dose, unit, date, time and medication name exactly. Medication names: ${glossary}.
-If the text is already in ${NAMES[to]}, repeat it unchanged.`;
 }
 
 interface Job {
@@ -229,17 +219,53 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         }
         return;
       }
-      const ctx = new llm.ChatContext();
-      ctx.addMessage({ role: 'system', content: instructions(from, to, dir.speaker === 'caller' ? 'patient' : 'staff member') });
-      const recent = deps.conversation.recent();
-      if (recent) ctx.addMessage({ role: 'system', content: `Recent conversation, for context only:\n${recent}` });
-      ctx.addMessage({ role: 'user', content: text });
+      const request: TranslationRequest = {
+        text,
+        from,
+        to,
+        speaker: dir.speaker === 'caller' ? 'patient' : 'staff member',
+        recent: deps.conversation.recent(),
+      };
       deps.conversation.add(dir.speaker, text);
+      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
 
+      if (needsGuard(text, from)) {
+        // Numbers, doses or medications: the whole translation is checked before a word of it is spoken.
+        span.setAttribute('interp.guarded', true);
+        const verdict = await guardedTranslate((r) => translateOnce(deps.llm, r), request).finally(() => (stamps.firstToken ??= performance.now()));
+        deps.onGuard?.({ direction: dir.speaker, voiced: verdict.voice, retried: verdict.voice && verdict.retried, reasons: verdict.voice ? [] : verdict.reasons });
+        if (!verdict.voice) {
+          span.setAttribute('interp.blocked', true);
+          span.end();
+          deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: `Not spoken: ${verdict.reasons.join('; ')}. Ask them to repeat it, or read it back.`, id });
+          return;
+        }
+        deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: verdict.text, id });
+        if (verdict.advisory.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: verdict.advisory.join('; '), id });
+        deps.conversation.add(`${dir.speaker} (translated)`, verdict.text);
+        const tts = deps.tts(to);
+        const out = tts.stream();
+        out.pushText(verdict.text);
+        out.flush();
+        out.endInput();
+        try {
+          for await (const ev of out) {
+            if (typeof ev === 'symbol') continue;
+            stamps.firstAudio ??= performance.now();
+            for (const r of resample(ev.frame)) ch.push(r);
+          }
+        } finally {
+          span.end();
+          await tts.close().catch(() => {});
+        }
+        return;
+      }
+
+      // No critical details: stream for speed, then check nothing was invented.
+      const ctx = translationContext(request);
       const tts = deps.tts(to);
       const out = tts.stream();
       let translation = '';
-      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
       void (async () => {
         try {
           for await (const chunk of deps.llm.chat({ chatCtx: ctx })) {
@@ -252,7 +278,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         } finally {
           out.flush();
           out.endInput();
-          deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
+          if (!translation.trim()) deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
+          else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
+          const added = invented(text, from, translation, to);
+          if (added.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
           deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
         }
       })().catch(() => {});

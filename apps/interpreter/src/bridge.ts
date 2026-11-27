@@ -9,6 +9,7 @@ import {
   TrackPublishOptions,
   TrackSource,
   type AudioFrame,
+  type FrameProcessor,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
@@ -43,6 +44,7 @@ export function listen(
   room: Room,
   identity: string,
   onFrames: (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => Promise<void>,
+  filter?: () => FrameProcessor<AudioFrame>,
 ): () => void {
   const active = new Map<string, AbortController>();
 
@@ -51,7 +53,7 @@ export function listen(
     if (who.identity !== identity || track.kind !== TrackKind.KIND_AUDIO || !sid || active.has(sid)) return;
     const abort = new AbortController();
     active.set(sid, abort);
-    void pump(track, abort.signal, onFrames)
+    void pump(track, abort.signal, onFrames, filter?.())
       .catch((err: unknown) => {
         if (!abort.signal.aborted) console.error(`listen(${identity}) failed`, err);
       })
@@ -119,8 +121,9 @@ async function pump(
   track: RemoteTrack,
   signal: AbortSignal,
   onFrames: (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => Promise<void>,
+  filter?: FrameProcessor<AudioFrame>,
 ): Promise<void> {
-  const reader = new AudioStream(track, { sampleRate: SAMPLE_RATE, numChannels: 1 }).getReader();
+  const reader = new AudioStream(track, { sampleRate: SAMPLE_RATE, numChannels: 1, ...(filter ? { noiseCancellation: filter } : {}) }).getReader();
   const cancel = () => void reader.cancel().catch(() => {});
   signal.addEventListener('abort', cancel, { once: true });
   try {
@@ -147,14 +150,21 @@ export interface Leg {
   trackName: string;
   /** Turns heard frames into spoken frames. Defaults to passthrough. */
   process?: (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
+  /** A fresh filter per track, applied before anything hears the audio (for example Krisp on the phone leg). */
+  filter?: () => FrameProcessor<AudioFrame>;
 }
 
 /** One direction of interpretation: hears one speaker, publishes one track. */
-export async function runLeg({ from, speaker, to, trackName, process = (f) => f }: Leg): Promise<() => void> {
+export async function runLeg({ from, speaker, to, trackName, process = (f) => f, filter }: Leg): Promise<() => void> {
   const sink = await Sink.publish(to, trackName);
-  return listen(from, speaker, async (frames, signal) => {
-    for await (const frame of process(frames, signal)) await sink.write(frame);
-  });
+  return listen(
+    from,
+    speaker,
+    async (frames, signal) => {
+      for await (const frame of process(frames, signal)) await sink.write(frame);
+    },
+    filter,
+  );
 }
 
 /** Waits for the phone leg to be in the room; `null` if it never comes. */

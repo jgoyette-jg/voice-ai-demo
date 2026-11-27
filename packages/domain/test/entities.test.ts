@@ -19,7 +19,19 @@ describe('equivalent across languages', () => {
     ['I will check on that for you.', 'Voy a revisar una cosa por usted.'],
     ['Take it once every day.', 'Tómelo una vez cada día.'],
     ['Take eleven units.', 'Tome once unidades.'],
+    // Dates and times, from the interpretation eval (en07 was blocked when its translation was right).
+    ['Your appointment is on March fourth at two thirty.', 'Su cita es el cuatro de marzo a las dos y media.'],
+    ['Your appointment is on March fourth at two thirty.', 'Su cita es el 4 de marzo a las dos treinta.'],
+    ['Come on the twenty fourth of May.', 'Venga el veinticuatro de mayo.'],
+    ['It is on April first.', 'Es el primero de abril.'],
+    ['Come at three fifteen.', 'Venga a las tres y cuarto.'],
+    ['First, take two tablets.', 'Primero, tome dos tabletas.'],
   ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [] }));
+});
+
+it('a half tablet is not a clock time', () => {
+  expect(extract('Tome dos tabletas y media.', 'es').numbers).toEqual(['2']);
+  expect(extract('Wait a second, then take the first tablet.', 'en').numbers).toEqual([]);
 });
 
 describe('unsafe differences block', () => {
