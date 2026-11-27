@@ -78,6 +78,17 @@ export default defineAgent({
       record: false, // session recording stays off unless opted in
     });
     ctx.addShutdownCallback(async () => session.close());
+    if (process.env.DEBUG_TRANSCRIPTS === '1') {
+      session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
+        const item = ev.item as { role?: string; content?: unknown[] };
+        if (item.role === 'user' || item.role === 'assistant') {
+          console.log(`transcript ${item.role === 'user' ? 'caller' : 'agent '}: ${(item.content ?? []).filter((c) => typeof c === 'string').join(' ')}`);
+        }
+      });
+      session.on(voice.AgentSessionEventTypes.FunctionToolsExecuted, (ev) => {
+        for (const c of ev.functionCalls) console.log(`transcript tool  : ${c.name}`);
+      });
+    }
 
     // end_call: hang up once the goodbye has been spoken.
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev) => {

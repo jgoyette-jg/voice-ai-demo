@@ -111,8 +111,10 @@ function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; bus
           {call.brief.facts.length > 0 && <ul>{call.brief.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
         </div>
       )}
-      {(call.state === 'offered' || rejoin) && !busy && (
-        <button onClick={onClaim}>{rejoin ? 'Rejoin' : 'Claim'}</button>
+      {(call.state === 'offered' || call.state === 'ai_active' || rejoin) && !busy && (
+        <button onClick={onClaim} className={call.state === 'ai_active' ? 'secondary' : undefined}>
+          {rejoin ? 'Rejoin' : call.state === 'ai_active' ? 'Take over' : 'Claim'}
+        </button>
       )}
       {call.operatorId && !mine && <p className="muted">With {call.operatorId}</p>}
     </article>

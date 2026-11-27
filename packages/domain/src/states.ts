@@ -55,8 +55,8 @@ export function transition(call: Call, event: CallEvent): Outcome {
     case 'person_requested':
       return call.state === 'ai_active' ? to({ state: 'offered', brief: event.brief }) : no();
 
-    case 'claimed':
-      return call.state === 'offered' ? to({ state: 'claimed', operatorId: event.operatorId }) : no();
+    case 'claimed': // from the queue, or taken over from the AI before it asked for a person
+      return call.state === 'offered' || call.state === 'ai_active' ? to({ state: 'claimed', operatorId: event.operatorId }) : no();
 
     case 'details_added': {
       // The caller kept talking after a person was asked for: the operator sees it before answering.

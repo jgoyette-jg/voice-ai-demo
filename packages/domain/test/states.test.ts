@@ -105,3 +105,9 @@ describe('details added while waiting', () => {
     expect(transition(live(), ev({ type: 'details_added', facts: ['x'] })).ok).toBe(false);
   });
 });
+
+it('an operator can take a call over from the AI before it asks for a person', () => {
+  const c = run(newCall(), { type: 'ai_joined' }, { type: 'claimed', operatorId: 'op' });
+  expect(c).toMatchObject({ state: 'claimed', operatorId: 'op', brief: null });
+  expect(transition(run(newCall(), { type: 'dialing' }), ev({ type: 'claimed', operatorId: 'op' })).ok).toBe(false);
+});
