@@ -120,3 +120,17 @@ describe('a caller with nobody', () => {
     expect(plan(waiting, { ...alive, watchingSince: T - 1000 }, T)).toEqual([]);
   });
 });
+
+describe('an outbound call being dialed', () => {
+  const ringing = (ageMs: number) => call({ state: 'dialing', operatorId: null, bridgeAttempt: 0, createdAt: T - ageMs, updatedAt: T - ageMs });
+  it('has no caller while it rings, and that is not a hangup', () => {
+    expect(plan(ringing(40_000), { roomExists: true, callerPresent: false }, T)).toEqual([]);
+  });
+  it('is given up once it has rung past any ring timeout: the intake died mid-dial', () => {
+    expect(types(plan(ringing(LIMITS.dialMs + 1), { roomExists: true, callerPresent: false }, T))).toEqual(['hangup']);
+  });
+  it('once answered, gets longer: a voicemail greeting can run long', () => {
+    expect(plan(ringing(LIMITS.dialMs + 1), { roomExists: true, callerPresent: true }, T)).toEqual([]);
+    expect(types(plan(ringing(LIMITS.dialAnsweredMs + 1), { roomExists: true, callerPresent: true }, T))).toEqual(['hangup']);
+  });
+});

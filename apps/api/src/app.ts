@@ -3,6 +3,7 @@ import { CallEvent } from '@desk/domain';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { CallSummary, Desk } from './desk.ts';
+import { DIAL_OUTCOMES } from './outbound.ts';
 import { CallNotFound } from './store.ts';
 
 const OperatorBody = z.object({ operatorId: z.string().regex(/^[\w.-]{1,64}$/) });
@@ -103,6 +104,31 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     const { id } = Id.parse(req.params);
     await desk.recordToolCall(id, ToolCallBody.parse(req.body));
     return { ok: true };
+  });
+
+  const QueueBody = z.object({
+    label: z.string().min(1).max(80),
+    phone: z.string().regex(/^\+?[\d\s().-]{10,20}$/),
+    language: z.enum(['en', 'es']),
+    usState: z.string().length(2).nullable().default(null),
+    consent: z.boolean(),
+    doNotCall: z.boolean().default(false),
+    reason: z.enum(['appointment_reminder', 'lab_results_ready']),
+  });
+  app.post('/api/outbound', async (req) => desk.queueOutbound(QueueBody.parse(req.body)));
+  app.get('/api/outbound', async () => desk.outboundJobs());
+
+  app.post('/internal/calls/:id/dial', async (req, reply) => {
+    const { id } = Id.parse(req.params);
+    const target = await desk.claimDial(id);
+    // Someone else already dialed this attempt, or the job moved on: never ring twice.
+    return target ?? reply.code(409).send({ error: 'already dialed, or nothing to dial' });
+  });
+
+  app.post('/internal/calls/:id/outcome', async (req) => {
+    const { id } = Id.parse(req.params);
+    const { outcome } = z.object({ outcome: z.enum(DIAL_OUTCOMES) }).parse(req.body);
+    return { job: await desk.dialOutcome(id, outcome) };
   });
 
   app.post('/internal/calls/:id/heartbeat', async (req) => {

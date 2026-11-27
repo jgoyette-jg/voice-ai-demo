@@ -39,6 +39,7 @@ export class IntakeAgent extends voice.Agent {
   private round = 0;
   private ending = false;
   private handingOver = false;
+  private readonly preamble: string;
 
   constructor(
     private readonly registry: ToolRegistry<IntakeContext>,
@@ -50,6 +51,8 @@ export class IntakeAgent extends voice.Agent {
       /** Called when the language changes, to switch the voice. */
       onLanguage?: (language: Lang) => void;
       onEnd?: () => void;
+      /** Extra instructions for this call, such as an outbound call's purpose. */
+      preamble?: string;
     },
   ) {
     const language = deps.language ?? 'en';
@@ -72,8 +75,10 @@ export class IntakeAgent extends voice.Agent {
       },
       leaving: () => self.agent!.handingOver,
     };
-    super({ instructions: INSTRUCTIONS + (phase === 'waiting' ? WAITING : ''), tools: registry.forPhase(phase, context) });
+    const preamble = deps.preamble ?? '';
+    super({ instructions: INSTRUCTIONS + preamble + (phase === 'waiting' ? WAITING : ''), tools: registry.forPhase(phase, context) });
     self.agent = this;
+    this.preamble = preamble;
     this.context = context;
     this.language = language;
     this.phaseNow = phase;
@@ -93,7 +98,7 @@ export class IntakeAgent extends voice.Agent {
   async enter(phase: Phase): Promise<void> {
     this.phaseNow = phase;
     await this.updateTools(this.registry.forPhase(phase, this.context));
-    await this.updateInstructions(INSTRUCTIONS + (phase === 'waiting' ? WAITING : ''));
+    await this.updateInstructions(INSTRUCTIONS + this.preamble + (phase === 'waiting' ? WAITING : ''));
   }
 
   /** Nobody took the call in time: back to intake, with a new offer round. */

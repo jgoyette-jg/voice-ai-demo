@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { CallEventBody, CallState } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
 import { type Action, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness } from './shared.ts';
+import type { DialTarget, Outbound } from './outbound.ts';
 import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
@@ -55,7 +57,55 @@ export class Desk {
     private readonly now: () => number = Date.now,
     private readonly liveness: Liveness = memoryLiveness(),
     private readonly bus: Bus<CallSummary> = memoryBus(),
+    private readonly outbound?: { queue: Outbound; allowlist: ReadonlySet<string> },
   ) {}
+
+  /**
+   * One dialer pass, run by the leader only. Each due job that passes the gate gets a call record and an
+   * intake; the intake dials. A job that cannot be dispatched goes straight back to the queue.
+   */
+  async dialDue(): Promise<{ started: number; refused: number }> {
+    if (!this.outbound) return { started: 0, refused: 0 };
+    const now = new Date(this.now());
+    const { toCall, refused } = await this.outbound.queue.takeDue(now, this.outbound.allowlist);
+    for (const r of refused) console.log(`outbound ${r.id.slice(0, 8)} ${r.deferred ? 'deferred' : 'blocked'}: ${r.reason}`);
+    for (const job of toCall) {
+      // No phone number in the room name: room names reach logs and traces.
+      const room = `call-out-${randomUUID().slice(0, 12)}`;
+      try {
+        const call = await this.register(room, 'outbound');
+        await this.outbound.queue.attachCall(job.id, call.id);
+        await this.apply(call.id, { type: 'dialing' }, 'dialing');
+        await this.lk.dispatchIntake(room, { callId: call.id, outbound: true, language: job.contact.language });
+        console.log(`outbound ${job.id.slice(0, 8)}: attempt ${job.attempts}, call ${call.id.slice(0, 8)}`);
+      } catch (err) {
+        console.error(`outbound ${job.id.slice(0, 8)} could not start`, err);
+        await this.outbound.queue.putBack(job.id, 'dispatch_failed', now);
+      }
+    }
+    return { started: toCall.length, refused: refused.length };
+  }
+
+  /** Queues a call to a (synthetic) patient. The gate decides later whether and when it is placed. */
+  async queueOutbound(c: { label: string; phone: string; language: 'en' | 'es'; usState?: string | null; consent: boolean; doNotCall?: boolean; reason: string }) {
+    if (!this.outbound) throw new Error('outbound calling is not configured');
+    const contact = await this.outbound.queue.addContact(c);
+    return { jobId: await this.outbound.queue.enqueue(contact, c.reason, new Date(this.now())) };
+  }
+
+  async outboundJobs() {
+    return (await this.outbound?.queue.jobs()) ?? [];
+  }
+
+  /** The intake asks for the number to dial. Exactly one intake per attempt gets it. */
+  async claimDial(callId: string): Promise<DialTarget | null> {
+    return (await this.outbound?.queue.claimDial(callId, new Date(this.now()))) ?? null;
+  }
+
+  /** How the dial attempt ended, from the intake. Decides retry or done. */
+  async dialOutcome(callId: string, outcome: string): Promise<string> {
+    return (await this.outbound?.queue.settle(callId, outcome, new Date(this.now()))) ?? 'unchanged';
+  }
 
   /** Starts receiving call changes from every instance. Returns the unsubscribe. */
   start(): Promise<() => Promise<void>> {
@@ -77,7 +127,12 @@ export class Desk {
     const result = await this.store.apply(id, body, eventId, new Date(this.now()));
     if (result.status === 'applied') {
       await this.bus.publish(summarize(result.call));
-      if (result.call.state === 'ended') await this.forget(result.call);
+      if (result.call.state === 'ended') {
+        await this.forget(result.call);
+        // An outbound attempt that ended without the intake reporting how (it crashed, the reconciler
+        // timed the ring out) still settles, so the job is retried rather than stuck.
+        if (result.call.direction === 'outbound') await this.outbound?.queue.settle(result.call.id, 'failed', new Date(this.now()));
+      }
     }
     return result;
   }

@@ -17,7 +17,7 @@ export interface LiveKit {
   /** Call rooms that exist now; `undefined` when LiveKit could not be asked. */
   callRooms(): Promise<RoomSeen[] | undefined>;
   /** With a call id, the intake resumes that call instead of registering a new one. */
-  dispatchIntake(room: string, meta?: { callId: string }): Promise<void>;
+  dispatchIntake(room: string, meta?: { callId: string; outbound?: boolean; language?: string }): Promise<void>;
 }
 
 export function liveKit(url: string, key: string, secret: string): LiveKit {

@@ -1,6 +1,8 @@
 import pg from 'pg';
 import { buildApp } from './app.ts';
+import { normalize } from '@desk/domain';
 import { Desk } from './desk.ts';
+import { Outbound } from './outbound.ts';
 import { liveKit } from './livekit.ts';
 import { connectRedis, redisBus, redisLease, redisLiveness } from './shared.ts';
 import { Store } from './store.ts';
@@ -20,7 +22,20 @@ const desk = new Desk(
   Date.now,
   redisLiveness(redis),
   redisBus(redis, 'desk:calls'),
+  { queue: new Outbound(store.pool), allowlist: dialAllowlist() },
 );
+
+/**
+ * Numbers this deployment may ever ring: DIAL_ALLOWLIST (yours, filled in by you) and our own number
+ * (calling ourselves is the loopback test). Everything else is refused by the gate.
+ */
+function dialAllowlist(): Set<string> {
+  const listed = (process.env.DIAL_ALLOWLIST ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const own = process.env.PHONE_NUMBER ? [process.env.PHONE_NUMBER] : [];
+  // Development only: fictional 212-555-01xx numbers, answered by eval/sim/outbound.ts, never a phone.
+  const simulated = process.env.SIM_DIAL === '1' ? Array.from({ length: 100 }, (_, i) => `+121255501${String(i).padStart(2, '0')}`) : [];
+  return new Set([...listed, ...own, ...simulated].map(normalize));
+}
 const stopListening = await desk.start();
 const lease = redisLease(redis, 'desk:reconciler', 5_000);
 const app = buildApp(desk, env('INTERNAL_TOKEN'));
@@ -32,7 +47,7 @@ const reconciler = setInterval(() => {
   running = true;
   lease
     .hold()
-    .then((leader) => (leader ? desk.reconcile() : undefined))
+    .then((leader) => (leader ? Promise.all([desk.reconcile(), desk.dialDue()]) : undefined))
     .catch((err: unknown) => console.error('reconcile failed', err))
     .finally(() => (running = false));
 }, RECONCILE_MS);

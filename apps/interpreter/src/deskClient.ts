@@ -1,5 +1,11 @@
 /** How workers report to the API. Failures are logged, never fatal: a call must not drop because the API blinked. */
 export interface DeskClient {
+  /**
+   * Outbound: asks for the number to dial. 'taken' means another intake already dialed this attempt;
+   * undefined means the API could not be reached. Either way: do not dial.
+   */
+  claimDial(callId: string): Promise<{ jobId: string; phone: string; language: 'en' | 'es'; label: string; reason: string } | 'taken' | undefined>;
+  dialOutcome(callId: string, outcome: string): Promise<void>;
   register(room: string): Promise<{ id: string } | undefined>;
   /** The outcome as the API's state machine saw it; undefined if the API could not be reached. */
   event(callId: string, eventId: string, body: Record<string, unknown>): Promise<EventResult | undefined>;
@@ -54,6 +60,18 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
     return res.json();
   };
   return {
+    async claimDial(callId) {
+      try {
+        return await post(`/internal/calls/${callId}/dial`, {});
+      } catch (err) {
+        if (err instanceof HttpError && err.status === 409) return 'taken';
+        console.error('could not claim the dial', err);
+        return undefined;
+      }
+    },
+    async dialOutcome(callId, outcome) {
+      await post(`/internal/calls/${callId}/outcome`, { outcome }).catch((err: unknown) => console.error('could not report the dial outcome', err));
+    },
     async register(room) {
       try {
         return await post('/internal/calls', { room, direction: 'inbound' });

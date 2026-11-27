@@ -4,6 +4,7 @@ import { phoneLeg } from '@desk/interpreter/bridge.ts';
 import { deskClient } from '@desk/interpreter/deskClient.ts';
 import { onHangup } from '@desk/interpreter/hangup.ts';
 import { greetingAudio, GREETING_TEXT } from './greeting.ts';
+import { CALLEE, dialAndDetect, type DialTarget, OPENING, preamble, VOICEMAIL } from './outbound.ts';
 import { BRIDGING, IntakeAgent } from './intake.ts';
 import { intakeRegistry, type Lang } from './tools.ts';
 
@@ -33,7 +34,8 @@ function models() {
 export default defineAgent({
   entry: async (ctx: JobContext) => {
     const room = ctx.room;
-    const resume: { callId: string } | undefined = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : undefined;
+    const meta: { callId?: string; outbound?: boolean } = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : {};
+    const resume = meta.callId && !meta.outbound ? { callId: meta.callId } : undefined;
     const desk = deskClient();
     if (!desk) throw new Error('API_URL and INTERNAL_TOKEN must be set');
     await ctx.connect();
@@ -41,16 +43,33 @@ export default defineAgent({
     await room.localParticipant!.setAttributes({ role: 'intake' });
     ctx.addShutdownCallback(async () => audience.close());
 
-    const caller = await phoneLeg(room);
-    if (!caller) return ctx.shutdown('no caller');
-    const callId = resume?.callId ?? (await desk.register(room.name!))?.id;
-    if (!callId) return ctx.shutdown('API unreachable'); // the API's backstop will send an intake again
-    onHangup(room, caller.identity, () => {
-      void desk.event(callId, 'hangup', { type: 'hangup', reason: 'caller' });
-      ctx.shutdown('customer hung up');
-    });
+    // Outbound: the API made the call record; this intake dials. Inbound: the caller is already here.
+    let callId: string | undefined;
+    let callerIdentity: string;
+    let target: DialTarget | undefined;
+    if (meta.outbound) {
+      callId = meta.callId!;
+      // Claim the dial before anything else: a duplicate intake for this attempt leaves without a word.
+      const claim = await desk.claimDial(callId);
+      if (claim === 'taken') return ctx.shutdown('another intake already dialed this call');
+      if (!claim) return ctx.shutdown('API unreachable; not dialing');
+      target = claim;
+      callerIdentity = CALLEE;
+    } else {
+      const caller = await phoneLeg(room);
+      if (!caller) return ctx.shutdown('no caller');
+      callerIdentity = caller.identity;
+      callId = resume?.callId ?? (await desk.register(room.name!))?.id;
+      if (!callId) return ctx.shutdown('API unreachable'); // the API's backstop will send an intake again
+    }
+    const watchHangup = () =>
+      onHangup(room, callerIdentity, () => {
+        void desk.event(callId!, 'hangup', { type: 'hangup', reason: 'caller' });
+        ctx.shutdown('customer hung up');
+      });
+    if (!target) watchHangup();
     // Only the caller hears the intake; the interpreter and operator never do.
-    audience.allow([caller.identity]);
+    audience.allow([callerIdentity]);
 
     const { stt, llm: model, tts } = models();
     const session = new voice.AgentSession({
@@ -66,6 +85,7 @@ export default defineAgent({
       callId,
       desk,
       phase: resume ? 'waiting' : 'intake',
+      ...(target ? { language: target.language, preamble: preamble(target) } : {}),
       onLanguage: (l) => tts.updateOptions({ voice: VOICES[l], language: l as never }),
       onEnd: () => (ending = true),
     });
@@ -74,7 +94,7 @@ export default defineAgent({
       agent,
       room,
       // Listen to the caller only. Never delete the room: after a handoff that would hang up on them.
-      inputOptions: { participantIdentity: caller.identity, closeOnDisconnect: true, deleteRoomOnClose: false },
+      inputOptions: { participantIdentity: callerIdentity, closeOnDisconnect: true, deleteRoomOnClose: false },
       record: false, // session recording stays off unless opted in
     });
     ctx.addShutdownCallback(async () => session.close());
@@ -102,6 +122,26 @@ export default defineAgent({
       void desk.event(callId, 'hangup', { type: 'hangup', reason: 'agent_ended' }); // the API deletes the room
     };
 
+
+    if (target) {
+      // Outbound: dial, find out who answered, and only talk to a person.
+      tts.updateOptions({ voice: VOICES[target.language], language: target.language as never });
+      const { outcome, detail } = await dialAndDetect(room, session, target);
+      console.log(`intake: outbound ${target.jobId.slice(0, 8)} ${outcome} (${detail})`);
+      // Report how the attempt went before any hangup: the API settles an ended call as failed otherwise.
+      await desk.dialOutcome(callId, outcome);
+      const present = room.remoteParticipants.has(CALLEE);
+      if (outcome === 'voicemail' && present) {
+        await session.say(VOICEMAIL[target.language], { allowInterruptions: false }).waitForPlayout();
+        await desk.event(callId, 'hangup', { type: 'hangup', reason: 'voicemail_left' });
+        return ctx.shutdown('voicemail left');
+      }
+      if ((outcome !== 'human' && outcome !== 'uncertain') || !present) {
+        await desk.event(callId, 'hangup', { type: 'hangup', reason: present ? outcome : outcome === 'human' ? 'caller' : outcome });
+        return ctx.shutdown(`outbound: ${outcome}`);
+      }
+      watchHangup();
+    }
 
     // Follow the call: say the bridging line when a person is connecting, leave when they are live,
     // and offer a callback if nobody comes in time.
@@ -144,6 +184,9 @@ export default defineAgent({
     if (resume) {
       await Promise.race([firstBeat, new Promise((r) => setTimeout(r, 2000))]);
       await session.generateReply({ instructions: 'Apologize for the wait and say you are still finding someone. Ask whether they want to keep holding or prefer a callback.' }).waitForPlayout();
+    } else if (target) {
+      await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
+      session.say(OPENING[target.language](target.label));
     } else {
       await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
       const audio = await greetingAudio();
@@ -161,7 +204,7 @@ export default defineAgent({
 
     async function handOver() {
       // The interpreter is live. Let the bridging line finish, then leave without ending the call.
-      console.log('intake: interpreter is live; leaving');
+      console.log('intake: no longer needed here (the interpreter is live, or the call is over); leaving');
       agent.beginHandover();
       session.input.setAudioEnabled(false);
       if (!bridgingSaid) {

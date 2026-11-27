@@ -35,6 +35,10 @@ export type Action =
 export const LIMITS = {
   /** A room that never appears is a call that never connected. */
   roomGraceMs: 15_000,
+  /** Ringing with nobody answering. */
+  dialMs: 75_000,
+  /** Answered, but still being classified or leaving a voicemail. */
+  dialAnsweredMs: 150_000,
   /** The interpreter must be heard from within this long of being asked for. */
   joinMs: 20_000,
   /** A live interpreter missing this many heartbeats is presumed dead. */
@@ -60,6 +64,12 @@ export function plan(call: CallView, seen: Observed, now: number, limits = LIMIT
       : [apply({ type: 'bridge_requested', attempt: attempt + 1 }, `bridge-requested-${attempt + 1}`), { kind: 'dispatch', attempt: attempt + 1 }];
 
   if (seen.roomExists === undefined) return []; // could not look: never act on a failed observation
+  if (call.state === 'queued' || call.state === 'dialing') {
+    // Ringing, then answering-machine detection: the callee is not there yet, or not talked to yet.
+    // Long enough for a ring timeout and a long voicemail greeting; past it, the intake died mid-dial.
+    const limit = seen.callerPresent ? limits.dialAnsweredMs : limits.dialMs;
+    return age > limit ? [apply({ type: 'hangup', reason: 'dial_timeout' }, 'hangup')] : [];
+  }
   if (seen.roomExists === false && age > limits.roomGraceMs) return [apply({ type: 'hangup', reason: 'room_gone' }, 'hangup')];
   if (seen.roomExists && seen.callerPresent === false && age > limits.roomGraceMs) {
     return [apply({ type: 'hangup', reason: 'caller' }, 'hangup')];
