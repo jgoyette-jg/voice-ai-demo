@@ -102,16 +102,11 @@ export default defineAgent({
       void desk.event(callId, 'hangup', { type: 'hangup', reason: 'agent_ended' }); // the API deletes the room
     };
 
-    if (resume) {
-      await session.generateReply({ instructions: 'Apologize for the wait and say you are still finding someone. Ask whether they want to keep holding or prefer a callback.' }).waitForPlayout();
-    } else {
-      await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
-      const audio = await greetingAudio();
-      session.say(GREETING_TEXT, { audio });
-    }
 
     // Follow the call: say the bridging line when a person is connecting, leave when they are live,
     // and offer a callback if nobody comes in time.
+    let gotBeat!: () => void;
+    const firstBeat = new Promise<void>((r) => (gotBeat = r));
     let waitingSince: number | undefined;
     let bridgingSaid = false;
     const stopBeating = desk.heartbeat(
@@ -122,6 +117,7 @@ export default defineAgent({
       1000,
       (beat) => {
         if (beat.language === 'es' && agent.currentLanguage !== 'es') agent.context.setLanguage('es');
+        gotBeat();
         if (beat.state === 'bridging' && !bridgingSaid) {
           bridgingSaid = true;
           agent.beginHandover();
@@ -144,6 +140,15 @@ export default defineAgent({
       },
     );
     ctx.addShutdownCallback(async () => stopBeating());
+
+    if (resume) {
+      await Promise.race([firstBeat, new Promise((r) => setTimeout(r, 2000))]);
+      await session.generateReply({ instructions: 'Apologize for the wait and say you are still finding someone. Ask whether they want to keep holding or prefer a callback.' }).waitForPlayout();
+    } else {
+      await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
+      const audio = await greetingAudio();
+      session.say(GREETING_TEXT, { audio });
+    }
 
     async function offerExpired() {
       const r = await desk!.event(callId!, `offer-expired-${agent.context.offerRound()}`, { type: 'offer_expired' });
