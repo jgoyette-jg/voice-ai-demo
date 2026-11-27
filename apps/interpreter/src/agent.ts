@@ -2,7 +2,7 @@ import { DEMO_GLOSSARY } from '@desk/domain';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { Activity, type Caption, cascade, Conversation, type Lang } from './cascade.ts';
+import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
 import { startTelemetry } from './otel.ts';
 import { Audience } from './audience.ts';
 import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
@@ -29,11 +29,13 @@ const KEYTERMS = [...new Set(Object.values(DEMO_GLOSSARY).flat())];
 function models() {
   return {
     // Medication names prompted to the recognizer: the guard cannot catch a name misheard before translation.
-    stt: (language: string) =>
+    // Diarization on the caller's leg: a family member on speakerphone shows as another voice
+    // (a hint only; decisions.md, 11). It costs about 0.05 s on final transcripts.
+    stt: (language: string, diarize = false) =>
       new inference.STT({
         model: 'deepgram/nova-3',
         language: language as never,
-        modelOptions: { keyterm: KEYTERMS },
+        modelOptions: { keyterm: KEYTERMS, ...(diarize ? { diarize: true } : {}) },
         fallback: 'deepgram/flux-general-multi',
       }),
     llm: new llm.FallbackAdapter({
@@ -164,7 +166,7 @@ export default defineAgent({
         console.log(`guard ${g.direction}: ${g.voiced ? (g.retried ? 'voiced after a retry' : 'voiced') : `NOT voiced (${g.reasons.join('; ')})`}`);
       };
       const deps = { llm: m.llm, tts: m.tts, conversation: talk, onCaption: sendCaption, onStages, onGuard, activity };
-      toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi') }, {
+      toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
         speaker: 'caller',
         from: () => talk.callerLanguage,
         to: () => 'en',

@@ -23,6 +23,8 @@ export interface CaptionLine {
   blocked?: string;
   /** Spoken, but worth checking (for example a negation). */
   flag?: string;
+  /** Which voice on the caller's line, by first appearance. A hint, not an identity. */
+  voice?: number;
 }
 
 export interface RoomStatus {
@@ -42,6 +44,8 @@ export interface RoomStatus {
 export function useCallRoom(join: { url: string; token: string } | null) {
   const room = useRef<Room | null>(null);
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
+  /** The most voices heard on the caller's line so far. */
+  const [voices, setVoices] = useState(1);
   const [interim, setInterim] = useState<{ speaker: string; text: string } | null>(null);
   const [status, setStatus] = useState<RoomStatus>({
     connection: 'connecting',
@@ -100,14 +104,18 @@ export function useCallRoom(join: { url: string; token: string } | null) {
       .on(RoomEvent.AudioPlaybackStatusChanged, () => patch({ needsClick: !r.canPlaybackAudio }))
       .on(RoomEvent.DataReceived, (payload, _who, _kind, topic) => {
         if (topic !== 'captions') return;
-        const c = JSON.parse(new TextDecoder().decode(payload)) as { id: number; speaker: 'caller' | 'operator'; kind: string; text: string };
+        const c = JSON.parse(new TextDecoder().decode(payload)) as { id: number; speaker: 'caller' | 'operator'; kind: string; text: string; voice?: number };
         if (c.kind === 'interim') return setInterim({ speaker: c.speaker, text: c.text });
         setInterim(null);
         setCaptions((prev) => {
           const existing = prev.find((l) => l.id === c.id);
           const next = existing
-            ? prev.map((l) => (l.id === c.id ? { ...l, ...(c.kind === 'source' ? { source: c.text } : { [c.kind]: c.text }) } : l))
-            : [...prev, { id: c.id, speaker: c.speaker, source: c.kind === 'source' ? c.text : '', ...(c.kind !== 'source' ? { [c.kind]: c.text } : {}) }];
+            ? prev.map((l) => (l.id === c.id ? { ...l, ...(c.kind === 'source' ? { source: c.text, ...(c.voice ? { voice: c.voice } : {}) } : { [c.kind]: c.text }) } : l))
+            : [
+                ...prev,
+                { id: c.id, speaker: c.speaker, source: c.kind === 'source' ? c.text : '', ...(c.voice ? { voice: c.voice } : {}), ...(c.kind !== 'source' ? { [c.kind]: c.text } : {}) },
+              ];
+          if (c.voice && c.voice > 1) setVoices((v) => Math.max(v, c.voice!));
           return next.slice(-12);
         });
       });
@@ -140,6 +148,7 @@ export function useCallRoom(join: { url: string; token: string } | null) {
   return {
     status,
     captions,
+    voices,
     interim,
     setMic: async (on: boolean) => {
       await room.current?.localParticipant.setMicrophoneEnabled(on);

@@ -123,7 +123,8 @@ function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; bus
 
 function ActiveCall(props: { call: Call; join: { url: string; token: string }; operatorId: string; onLeave: () => void }) {
   const { call, join, operatorId, onLeave } = props;
-  const { status, setMic, startAudio, captions, interim } = useCallRoom(join);
+  const { status, setMic, startAudio, captions, interim, voices } = useCallRoom(join);
+  const callerLabel = (voice?: number) => (voices > 1 && voice ? `Caller · voice ${voice}` : 'Caller');
   return (
     <div className="active">
       <div className="row">
@@ -140,11 +141,14 @@ function ActiveCall(props: { call: Call; join: { url: string; token: string }; o
         <dt>Your mic</dt>
         <dd>{status.micOn ? 'on, heard only by the interpreter' : 'off'}</dd>
       </dl>
+      {voices > 1 && (
+        <p className="warn">Another voice is on the caller's line. Confirm who is speaking, and read doses back before acting on them.</p>
+      )}
       <div className="captions" aria-live="polite">
         {captions.length === 0 && !interim && <p className="muted">Captions appear here as people speak.</p>}
         {captions.map((l) => (
           <p key={l.id} className={l.speaker}>
-            <span className="who">{l.speaker === 'caller' ? 'Caller' : 'You'}</span> {l.source}
+            <span className="who">{l.speaker === 'caller' ? callerLabel(l.voice) : 'You'}</span> {l.source}
             {l.translation && <span className="translation">{l.translation}</span>}
             {l.blocked && <span className="blocked">{l.blocked}</span>}
             {l.flag && <span className="flag">Check: {l.flag}</span>}

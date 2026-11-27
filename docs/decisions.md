@@ -388,18 +388,25 @@ the daughter correcting the dose ("son ochocientos cincuenta, no quinientos"), t
 |---|---|---|
 | same volume, Krisp off or on | 31/31 | yes: every word labeled correctly |
 | across the room (-8 dB), Krisp off or on | 31/31 | **no: everything labeled as one speaker** |
+| across the room, through the interpreter (`eval/sim/speakerphone.ts`) | all lines | yes, in that run |
 
 - **Krisp keeps a second person who takes turns.** It removed the Day 5 background voice because that
   one talked over the patient; isolation suppresses overlapping speech, not a second speaker in turn.
   Not tested: a family member talking over the patient, which Krisp would likely remove.
-- **Diarization fails in exactly the speakerphone case**, and fails silently: the correction would be
-  shown as the patient's own words. Two different TTS engines are easier to tell apart than two people in
-  one family, so real calls are likely harder. One run, synthetic voices.
+- **Diarization at a distance is inconsistent:** the same far recording was merged into one speaker in
+  one run and separated in the other (through the interpreter, with Krisp and keyterms in the path). One
+  run each, synthetic voices from two different TTS engines, which are easier to tell apart than two
+  people in one family. When it merges, it does so silently: the correction would read as the patient's.
+  Labels whose failures cannot be predicted are a hint, never evidence.
 - It costs little: 0.03 to 0.1 s on final transcripts.
 
 **Decision.** Interpret everything said on the line, whoever says it (professional interpreting
 practice). Use speaker labels only as a hint: when they change, captions mark "another voice", and the
 operator confirms who is speaking. Never infer "patient" or "family" from a label, and never use one for a
 clinical decision: doses are confirmed by read-back with the patient. The operator also hears the
-caller's original audio, ducked, and can tell voices apart better than the model. Not built yet; it is a
-caption and a banner on top of `diarize: true`.
+caller's original audio, ducked, and can tell voices apart better than the model.
+
+Built: `diarize: true` on the caller's leg only; voices numbered by first appearance (`Voices`, tested);
+captions read "Caller · voice 2" once a second voice appears, with one banner: confirm who is speaking,
+read doses back. Once there are two voices the translation prompt stops calling the speaker "the
+patient"; with that, "Y también toma lisinopril" became "And **she** also takes lisinopril".

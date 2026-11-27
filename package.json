@@ -27,7 +27,8 @@
     "eval:outbound": "tsx --env-file=.env eval/sim/outbound.ts",
     "eval:handover": "tsx --env-file=.env eval/sim/handover.ts",
     "eval:diarize": "tsx --env-file=.env eval/interp/diarize.ts",
-    "drain": "tsx --env-file=.env scripts/drain.ts"
+    "drain": "tsx --env-file=.env scripts/drain.ts",
+    "eval:speakerphone": "tsx --env-file=.env eval/sim/speakerphone.ts"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",

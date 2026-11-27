@@ -55,8 +55,36 @@ export class Activity {
   }
 }
 
+/**
+ * Voices on one phone line, numbered by first appearance from the speech-to-text's speaker labels.
+ * A hint for the operator, never an identity: voice 1 is whoever spoke first, not "the patient", and
+ * the labels merge two people at different distances without saying so (decisions.md, 11).
+ */
+export class Voices {
+  private readonly ids: string[] = [];
+  /** The voice number for a label; undefined when the recognizer gave none. */
+  see(label: string | null | undefined): number | undefined {
+    if (label === null || label === undefined || label === '') return undefined;
+    if (!this.ids.includes(label)) this.ids.push(label);
+    return this.ids.indexOf(label) + 1;
+  }
+  get count(): number {
+    return this.ids.length;
+  }
+}
+
+/** The label a final transcript carries: its own, else the one most of its words carry. */
+export function labelOf(alt: { speakerId?: string | null; words?: Array<{ speakerId?: string | null }> }): string | undefined {
+  if (alt.speakerId) return alt.speakerId;
+  const counts = new Map<string, number>();
+  for (const w of alt.words ?? []) if (w.speakerId) counts.set(w.speakerId, (counts.get(w.speakerId) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
 export interface Caption {
   speaker: 'caller' | 'operator';
+  /** Which voice on the caller's line said it, by first appearance, when the line has diarization. */
+  voice?: number;
   /** `blocked`: not spoken, the guard found critical details changed. `flag`: spoken, but check it. */
   kind: 'interim' | 'source' | 'translation' | 'blocked' | 'flag';
   language: string;
@@ -91,6 +119,8 @@ export interface Direction {
 export interface CascadeDeps {
   /** In-flight work, so a handover can wait for a pause. */
   activity?: Activity;
+  /** The caller's line only: speaker labels, numbered. */
+  voices?: Voices;
   stt: () => inference.STT<any>;
   llm: llm.LLM;
   tts: (language: Lang) => inference.TTS<any>;
@@ -181,6 +211,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
 
     // Transcripts -> sentences -> translation jobs.
     let pending = '';
+    let pendingVoice: number | undefined;
     let pendingEnd = 0;
     let pendingFinalAt = 0;
     let timer: NodeJS.Timeout | undefined;
@@ -191,8 +222,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       if (!text) return;
       pending = '';
       const id = nextId++;
+      const voice = pendingVoice;
+      pendingVoice = undefined;
       const stamps: Job['stamps'] = { speechEnd: pendingEnd, final: pendingFinalAt, commit: performance.now() };
-      deps.onCaption({ speaker: dir.speaker, kind: 'source', language: dir.from() ?? 'und', text, id });
+      deps.onCaption({ speaker: dir.speaker, kind: 'source', language: dir.from() ?? 'und', text, id, ...(voice ? { voice } : {}) });
       enqueue({ id, stamps, audio: translate(text, id, stamps) });
     };
 
@@ -208,6 +241,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
             deps.conversation.callerLanguage = alt.language as Lang; // detected from the caller's own speech
           }
           pending = `${pending} ${alt.text.trim()}`;
+          pendingVoice = deps.voices?.see(labelOf(alt)) ?? pendingVoice;
           act?.set(`${dir.speaker}:heard`, true);
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
@@ -264,7 +298,8 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         text,
         from,
         to,
-        speaker: dir.speaker === 'caller' ? 'patient' : 'staff member',
+        // With more than one voice on the line, the model must not assume it is the patient talking.
+        speaker: dir.speaker === 'caller' ? ((deps.voices?.count ?? 0) > 1 ? "person on the patient's phone line" : 'patient') : 'staff member',
         recent: deps.conversation.recent(),
       };
       deps.conversation.add(dir.speaker, text);
