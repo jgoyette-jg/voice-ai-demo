@@ -8,15 +8,15 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "test": "vitest run",
-    "db:up": "docker compose up -d --wait postgres",
+    "db:up": "docker compose up -d --wait postgres redis",
     "sfu:up": "docker compose up -d livekit",
     "spike:rooms": "tsx --env-file-if-exists=.env spikes/twoRoomTone.ts",
     "sip:setup": "tsx --env-file=.env infra/sip/setup.ts",
-    "interpreter": "tsx --env-file=.env apps/interpreter/src/worker.ts start",
+    "interpreter": "tsx --env-file=.env scripts/supervise.ts apps/interpreter/src/worker.ts",
     "spike:call": "tsx --env-file=.env spikes/phoneCall.ts",
     "spike:one-room": "tsx --env-file=.env spikes/oneRoom.ts",
     "api": "tsx --env-file=.env apps/api/src/main.ts",
-    "intake": "tsx --env-file=.env apps/intake/src/worker.ts start",
+    "intake": "tsx --env-file=.env scripts/supervise.ts apps/intake/src/worker.ts",
     "web": "pnpm --filter @desk/web dev"
   },
   "devDependencies": {

@@ -142,11 +142,18 @@ arrives; two simultaneous claims give 200 and 409 with one interpreter dispatche
 killed, then marked lost at 4.7 s, replacement live at 6.5 s, caller hears it at 6.7 s, no operator
 audio leaked; operator disconnected, call back in the queue after the 15 s grace, interpreter left.
 
-**Found on the first real call through the desk:** the phone rang out unanswered. A network drop on
-this laptop (DNS failures, host stalls) had killed the intake worker's pre-started job process. The
-worker reconnected, but agents-js 1.10.1 keeps a dead pre-started process in its queue and handed the
-call to it (`ERR_IPC_CHANNEL_CLOSED`), twice. Two fixes:
-- Workers run with `numIdleProcesses: 0`, a fresh process per job. Measured: call offered 2.9 to 3.7 s
-  after it arrives, against 1.1 s with a warm process.
-- The API also finds call rooms with a caller, no agent and no call record, and sends the intake again
-  (`unanswered` in `reconcile.ts`). Measured with the dispatch deliberately skipped: offered at 8.3 s.
+**Found on the first real call through the desk:** the phone rang out unanswered. A sleep on this
+laptop stalled the intake worker for over 15 s. Its pre-started job processes (4 by default) then exit
+as "orphaned", but stay in the worker's queue; each new call is handed to a dead one and fails with
+`ERR_IPC_CHANNEL_CLOSED`, while the worker stays registered and reports itself healthy.
+Reproduced by freezing the worker for 25 s: all 4 exited, and the next call was answered only after
+39.5 s, once retries had used up the dead processes.
+- **Corrected:** the first fix, `numIdleProcesses: 0`, never took effect: the SDK reads the option with
+  `||`, so 0 means the default. The 2.9 to 3.7 s answer time reported for it was ordinary variation.
+  A later guess that the shared inference process was the cause was also wrong: killing only that
+  process changed nothing.
+- **Fix:** workers run under `scripts/supervise.ts`, which restarts a worker when it logs
+  `ERR_IPC_CHANNEL_CLOSED` or exits. Same 25 s freeze with the supervisor: answered at 11.7 s, against 39.5 s.
+- **Backstop:** the API also finds call rooms with a caller, no agent and no call record, and sends the
+  intake again (`unanswered` in `reconcile.ts`). Measured with the dispatch deliberately skipped:
+  offered at 8.3 s.

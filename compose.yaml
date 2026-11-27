@@ -4,6 +4,12 @@ services:
     environment: { POSTGRES_USER: voice, POSTGRES_PASSWORD: voice, POSTGRES_DB: voice }
     ports: ["127.0.0.1:5433:5432"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U voice"], interval: 2s, retries: 30 }
+  # Heartbeats, call-change fanout and the reconciler lease. Nothing here needs to survive a restart.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6380:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30 }
   # Local SFU for the bridge spike. Phone calls use LiveKit Cloud.
   livekit:
     image: livekit/livekit-server:latest

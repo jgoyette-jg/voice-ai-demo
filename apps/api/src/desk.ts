@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { CallEventBody, CallState } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
 import { type Action, plan, unanswered } from './reconcile.ts';
+import { type Bus, type Liveness, memoryBus, memoryLiveness } from './shared.ts';
 import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
@@ -39,10 +40,9 @@ const WITH_OPERATOR: readonly CallState[] = ['claimed', 'bridging', 'live', 'deg
  * state machine; this decides what to ask for and what follows from what was accepted.
  */
 export class Desk {
+  /** Every call change from any API instance, for this instance's browsers. Fed by the bus. */
   readonly changes = new EventEmitter<{ call: [CallSummary] }>();
-  /** Heartbeats are in memory: one API process. After a restart the reconciler waits before judging. */
-  private readonly beats = new Map<string, { attempt: number; at: number }>();
-  private readonly requested = new Map<string, { attempt: number; at: number }>();
+  /** Per instance on purpose: silence only counts from when this instance began watching. */
   private readonly watching = new Map<string, number>();
   private readonly intakeTries = new Map<string, { count: number; at: number }>();
   private passes = 0;
@@ -51,7 +51,14 @@ export class Desk {
     private readonly store: Store,
     private readonly lk: LiveKit,
     private readonly now: () => number = Date.now,
+    private readonly liveness: Liveness = memoryLiveness(),
+    private readonly bus: Bus<CallSummary> = memoryBus(),
   ) {}
+
+  /** Starts receiving call changes from every instance. Returns the unsubscribe. */
+  start(): Promise<() => Promise<void>> {
+    return this.bus.subscribe((call) => this.changes.emit('call', call));
+  }
 
   async open(): Promise<CallSummary[]> {
     return (await this.store.open()).map(summarize);
@@ -60,14 +67,14 @@ export class Desk {
   /** Called by the intake agent when it answers. Idempotent per room. */
   async register(room: string, direction: 'inbound' | 'outbound'): Promise<CallSummary> {
     const call = summarize(await this.store.createForRoom(direction, room, new Date(this.now())));
-    this.changes.emit('call', call);
+    await this.bus.publish(call);
     return call;
   }
 
   async apply(id: string, body: CallEventBody, eventId: string): Promise<ApplyResult> {
     const result = await this.store.apply(id, body, eventId, new Date(this.now()));
     if (result.status === 'applied') {
-      this.changes.emit('call', summarize(result.call));
+      await this.bus.publish(summarize(result.call));
       if (result.call.state === 'ended') await this.forget(result.call);
     }
     return result;
@@ -105,7 +112,7 @@ export class Desk {
     }
     if (role === 'intake') return { stay: call.state !== 'live' && call.state !== 'ended' };
     const current = attempt === call.bridgeAttempt && ['bridging', 'live', 'degraded'].includes(call.state);
-    if (current) this.beats.set(id, { attempt, at: this.now() });
+    if (current) await this.liveness.beat(id, attempt, this.now());
     return { stay: current };
   }
 
@@ -116,8 +123,7 @@ export class Desk {
       const now = this.now();
       if (!this.watching.has(record.id)) this.watching.set(record.id, now);
       const seen = await this.lk.observe(record.room);
-      const beat = this.beats.get(record.id);
-      const asked = this.requested.get(record.id);
+      const [beat, asked] = await Promise.all([this.liveness.lastBeat(record.id), this.liveness.lastRequested(record.id)]);
       const actions = plan(
         {
           id: record.id,
@@ -178,7 +184,7 @@ export class Desk {
   }
 
   private async dispatch(call: CallRecord, attempt: number): Promise<void> {
-    this.requested.set(call.id, { attempt, at: this.now() });
+    await this.liveness.requested(call.id, attempt, this.now());
     try {
       await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt });
     } catch (err) {
@@ -188,8 +194,7 @@ export class Desk {
   }
 
   private async forget(call: CallRecord): Promise<void> {
-    this.beats.delete(call.id);
-    this.requested.delete(call.id);
+    await this.liveness.forget(call.id);
     this.watching.delete(call.id);
     await this.lk.deleteRoom(call.room); // only the API deletes rooms
   }

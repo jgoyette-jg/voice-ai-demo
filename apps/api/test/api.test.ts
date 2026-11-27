@@ -40,6 +40,7 @@ beforeEach(() => {
   world = { exists: true, callerPresent: true, operatorPresent: true };
   desk = new Desk(store, fakeLiveKit, () => clock);
   app = buildApp(desk, TOKEN);
+  void desk.start();
 });
 
 const internal = (url: string, payload: object) =>
