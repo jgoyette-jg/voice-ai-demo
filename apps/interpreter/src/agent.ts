@@ -1,7 +1,8 @@
 import { DEMO_GLOSSARY } from '@desk/domain';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
-import { type Caption, cascade, Conversation, type Lang } from './cascade.ts';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { Activity, type Caption, cascade, Conversation, type Lang } from './cascade.ts';
 import { startTelemetry } from './otel.ts';
 import { Audience } from './audience.ts';
 import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
@@ -17,6 +18,8 @@ interface Assignment {
   attempt?: number;
   /** The caller's language from the intake's brief; absent when nobody knows it yet. */
   language?: string;
+  /** A planned handover: join silent, and start interpreting only when the API says this attempt is active. */
+  standby?: boolean;
 }
 
 const VOICES: Record<Lang, string> = { en: 'Ashley', es: 'Diego' };
@@ -56,22 +59,72 @@ export default defineAgent({
     const desk = job?.callId ? deskClient() : undefined;
     const callId = job?.callId;
     const attempt = job?.attempt ?? 0;
+    const standby = job?.standby === true;
+    reportCpu(ctx, attempt);
+    // Where a job's start-up time goes: a pre-started process has been up a while; a cold one has not.
+    const entered = performance.now();
+    const uptime = process.uptime();
     await ctx.connect();
+    const connected = performance.now();
     const audience = Audience.lock(room); // before anything is published
-    // Operators grant their mic by this attribute. The pid lets a crash test kill this job.
+    // Operators grant their mic by this attribute, and the API fences by `attempt`. The pid lets a
+    // crash test kill this job (development only).
     await room.localParticipant!.setAttributes({
       role: 'interpreter',
       attempt: String(attempt),
-      ...(process.env.INTERPRETER_TEST ? { 'test.pid': String(process.pid) } : {}),
+      ...(process.env.INTERPRETER_TEST || process.env.FAULT_INJECTION === '1' ? { 'test.pid': String(process.pid) } : {}),
     });
     ctx.addShutdownCallback(async () => audience.close());
 
-    // Leave as soon as the API says this interpreter has been replaced, so two never talk at once.
+    // A standby publishes its tracks but hears nothing and is heard by nobody until it is active.
+    let activate!: () => void;
+    const ready = new Promise<void>((r) => (activate = r));
+    let active = !standby;
+    if (active) activate();
+    /** A standby made active by a completed handover joins a call that is already live: nothing to report. */
+    let joinedLive = false;
+    const activity = new Activity();
+    let conversation: Conversation | undefined;
+
     if (callId && desk) {
-      const stop = desk.heartbeat(callId, 'interpreter', attempt, () => {
-        console.log(`interpreter ${attempt} replaced; leaving`);
-        ctx.shutdown('replaced');
-      });
+      let releasing = false;
+      // Planned handover: finish what is in flight, pass the context on, then leave.
+      const release = async (next: number) => {
+        const started = performance.now();
+        while (!activity.idleFor(700) && performance.now() - started < 8000) await new Promise((r) => setTimeout(r, 100));
+        const waited = Math.round(performance.now() - started);
+        if (conversation) await desk.stashContext(callId, conversation.snapshot());
+        const done = await desk.event(callId, `handover-completed-${next}`, { type: 'handover_completed', attempt: next });
+        console.log(`interpreter ${attempt}: handed over to ${next} (${done?.status ?? 'API unreachable'}) after ${waited} ms waiting for a pause`);
+        ctx.shutdown('handed over');
+      };
+      // Leave as soon as the API says this interpreter has been replaced, so two never talk at once.
+      const stop = desk.heartbeat(
+        callId,
+        'interpreter',
+        attempt,
+        () => {
+          console.log(`interpreter ${attempt} replaced; leaving`);
+          ctx.shutdown('replaced');
+        },
+        standby ? 250 : 1000, // a standby checks often: the gap at handover is about one of its beats
+        (reply) => {
+          if (!active && reply.active) {
+            active = true;
+            joinedLive = reply.state === 'live';
+            void desk.takeContext(callId).then((lines) => {
+              conversation?.seed(lines);
+              console.log(`interpreter ${attempt}: active, with ${lines.length} lines of context`);
+              activate();
+            });
+          }
+          if (active && reply.release && reply.next && !releasing) {
+            releasing = true;
+            void release(reply.next);
+          }
+        },
+        ctx.workerId,
+      );
       ctx.addShutdownCallback(async () => stop());
     }
 
@@ -83,10 +136,6 @@ export default defineAgent({
       if (callId) void desk?.event(callId, 'hangup', { type: 'hangup', reason: 'caller' });
       ctx.shutdown('customer hung up');
     });
-    audience.allow([
-      { identity: caller.identity, tracks: ['to-customer'] },
-      { identity: OPERATOR, tracks: ['to-operator'] },
-    ]);
 
     const testing = process.env.INTERPRETER_TEST?.startsWith('tone') ?? false;
     const known = job?.language === 'es' || job?.language === 'en' ? (job.language as Lang) : undefined;
@@ -99,7 +148,8 @@ export default defineAgent({
     let toCustomer: ReturnType<typeof cascade> | toneSwapType | undefined = testing ? toneSwap : undefined;
     if (translating) {
       const m = models();
-      const conversation = new Conversation(known);
+      conversation = new Conversation(known);
+      const talk = conversation;
       const sendCaption = (c: Caption) =>
         void room.localParticipant!
           .publishData(new TextEncoder().encode(JSON.stringify(c)), { reliable: true, destination_identities: [OPERATOR], topic: 'captions' })
@@ -113,23 +163,60 @@ export default defineAgent({
         otel.recordGuard(g);
         console.log(`guard ${g.direction}: ${g.voiced ? (g.retried ? 'voiced after a retry' : 'voiced') : `NOT voiced (${g.reasons.join('; ')})`}`);
       };
-      const deps = { llm: m.llm, tts: m.tts, conversation, onCaption: sendCaption, onStages, onGuard };
+      const deps = { llm: m.llm, tts: m.tts, conversation: talk, onCaption: sendCaption, onStages, onGuard, activity };
       toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi') }, {
         speaker: 'caller',
-        from: () => conversation.callerLanguage,
+        from: () => talk.callerLanguage,
         to: () => 'en',
       });
-      toCustomer = cascade({ ...deps, stt: () => m.stt('en') }, { speaker: 'operator', from: () => 'en', to: () => conversation.callerLanguage });
+      toCustomer = cascade({ ...deps, stt: () => m.stt('en') }, { speaker: 'operator', from: () => 'en', to: () => talk.callerLanguage });
     }
-    const stops = [
-      await runLeg({ from: room, speaker: OPERATOR, to: room, trackName: 'to-customer', process: toCustomer }),
+    if (standby) console.log(`interpreter ${attempt}: standing by in ${room.name}`);
+    // Both tracks are published now; listening starts when this attempt is active.
+    const stops = await Promise.all([
+      runLeg({ from: room, speaker: OPERATOR, to: room, trackName: 'to-customer', process: toCustomer, ready }),
       // Krisp voice isolation on the phone leg: without it, a background voice's "five" reached the
       // transcript and was translated (eval/interp, decisions.md 8). No translation check can see that.
-      await runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator', process: toOperator, filter: () => krisp.voiceIsolationTelephony() }),
-    ];
+      runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator', process: toOperator, ...(process.env.INTERPRETER_KRISP === '0' ? {} : { filter: () => krisp.voiceIsolationTelephony() }), ready }),
+    ]);
     ctx.addShutdownCallback(async () => stops.forEach((stop) => stop()));
+    audience.allow([
+      { identity: caller.identity, tracks: ['to-customer'] },
+      { identity: OPERATOR, tracks: ['to-operator'] },
+    ]);
     console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}: ${testing ? 'tone test' : translating ? `translating (caller language ${known ?? 'to detect'})` : 'passthrough'}`);
-    if (callId) await desk?.event(callId, `bridge-ready-${attempt}`, { type: 'bridge_ready', attempt });
+    console.log(`interpreter ${attempt} start-up: process up ${uptime.toFixed(1)} s before the job; connect ${Math.round(connected - entered)} ms; ready to interpret ${Math.round(performance.now() - entered)} ms after the job began`);
+    if (callId && !joinedLive) await desk?.event(callId, `bridge-ready-${attempt}`, { type: 'bridge_ready', attempt });
     if (process.env.INTERPRETER_TEST === 'tone') void forceResume(room).catch(console.error);
   },
 });
+
+/** CPU and event-loop delay of this job's own process: one job per process, so this is one call's cost. */
+function reportCpu(ctx: JobContext, attempt: number) {
+  const start = process.cpuUsage();
+  const t0 = performance.now();
+  let lastCpu = start;
+  let lastT = t0;
+  const loop = monitorEventLoopDelay({ resolution: 20 });
+  loop.enable();
+  const pct = (u: NodeJS.CpuUsage, ms: number) => (((u.user + u.system) / 1e3 / ms) * 100).toFixed(1);
+  const report = (when: string) => {
+    const now = performance.now();
+    const cpu = process.cpuUsage();
+    const interval = pct(process.cpuUsage(lastCpu), now - lastT);
+    const overall = pct(process.cpuUsage(start), now - t0);
+    console.log(
+      `interpreter ${attempt} cpu ${when}: ${interval}% of one core in the last ${((now - lastT) / 1000).toFixed(0)} s (${overall}% since start); event loop delay p99 ${(loop.percentile(99) / 1e6).toFixed(0)} ms, max ${(loop.max / 1e6).toFixed(0)} ms`,
+    );
+    lastCpu = cpu;
+    lastT = now;
+    loop.reset();
+  };
+  const timer = setInterval(() => report('so far'), 15_000);
+  timer.unref();
+  ctx.addShutdownCallback(async () => {
+    clearInterval(timer);
+    report('at the end');
+    loop.disable();
+  });
+}

@@ -273,3 +273,133 @@ What the first run found, and what changed:
 
 Open: the operator's first short phrase ("Please,") gets its final transcript about 1.55 s after it ends,
 reproduced in two runs (1552 and 1560 ms); cause not established.
+
+## 9. Outbound: a gate, one dial per attempt, and answering-machine detection
+
+**Queue and gate.** Jobs live in Postgres (`outbound_jobs`); the API leader takes due ones with
+`FOR UPDATE SKIP LOCKED`, so instances never take the same job or wait on each other's rows. Each goes
+through a pure gate (`packages/domain/src/gate.ts`, no clock or I/O): the allowlist first (this
+deployment may only ever ring numbers we own), then do-not-call and consent (final refusals), then the
+calling window, 8:00 to 21:00 in the callee's local time (a deferral to the next opening). A state that
+spans two zones must be open in both, since we cannot tell which one the person is in; a few states end
+earlier than 21:00. An unknown time zone is a refusal, not a guess. Not legal advice; a real deployment
+takes these rules from a compliance source.
+
+**One dial per attempt.** The API creates the call and dispatches an intake with only `{callId,
+outbound}`; the intake claims the dial with a compare-and-set and gets the number back. A duplicate
+intake for the same attempt is refused and leaves without ringing anyone or saying a word. The number
+never enters LiveKit job metadata, room names, or participant attributes (`hidePhoneNumber`). The
+worker checks the allowlist again before dialing.
+
+**Who answered.** The detector starts before the dial (the SDK's documented order), and while it listens
+the session's automatic replies are paused (the SDK does this), so the agent never answers a greeting.
+- A person: asked whether we are speaking with the patient, and told nothing about why we called until
+  they confirm. If they never clearly confirm, the agent offers a callback and ends the call.
+- Voicemail: a fixed message with the clinic's name and a request to call back. No name, no reason,
+  nothing about health: anyone may hear a voicemail.
+- A phone menu or an unavailable line: hang up. No answer, busy or a failed call: retried at 5, 30 and
+  120 minutes, up to 3 attempts.
+
+Measured (`eval/sim/outbound.ts`, the harness playing the callee on fictional 555-01xx numbers):
+| Case | Result |
+|---|---|
+| A person says "¿Bueno?" | classified human 944 ms after they stopped; greeted 1.6 s after |
+| Voicemail (13 s greeting, then a beep) | classified voicemail; the message started 1.0 s after the beep |
+| A second intake for the same call | refused the dial, left; one greeting |
+| Nobody answers | back in the queue for 5 minutes later |
+| Do-not-call; a number off the allowlist | blocked; never dialed |
+
+The real SIP path, on the only real number we may dial, our own: our outbound intake rang our Twilio
+number and our own inbound receptionist answered. **The detector classified the receptionist bot as
+human** (from 6 s of greeting), and the two AIs talked until a safety timer hung up. The identity rule held:
+the outbound agent never said why it called. Hence a 20-minute cap on every call (`maxCallDuration`) and
+the rule to end when identity is never confirmed.
+
+**The SDK we use is older than its docs.** The docs describe `AMD.start()`, `AMDCompletedEvent` and
+built-in voicemail stages; 1.10.1 has `execute()` and a prediction event. Two behaviors of 1.10.1 that
+matter: it waits only 5 s for the callee's audio track, then settles "participant missing"; and for a
+SIP callee it waits for the `sip.callStatus` attribute to become `active`. A real SIP leg does both at
+dial time; the simulated callee now does too.
+
+## 10. Draining, handover, admission and fencing, measured
+
+**Drain without SIGTERM.** On Windows a SIGTERM from another process kills outright, so a drain is an
+API command (`POST /internal/workers/:id/drain`, `scripts/drain.ts`); on Linux the worker's own SIGTERM
+handler sends it. The worker learns of it within a second, calls the SDK's `drain()` (which tells
+LiveKit at once that it is full), refuses every new job outright, and lets its calls hand over.
+
+**Make before break.** On the active interpreter's next heartbeat from a draining worker, the API
+records a pending attempt and dispatches a standby. The standby joins with its tracks published and
+every permission denied, and opens no speech-to-text (there is a limit of 5 connections). Once it is
+beating, the active interpreter waits for a pause (nothing uncommitted, queued or playing, 700 ms of
+quiet, at most 8 s), posts its last lines of conversation, completes the handover and leaves. The
+standby sees it is active on its next beat (every 250 ms), loads the context, opens permissions and
+starts listening. Attempt numbers only ever increase (`lastAttempt`), so a late standby from a
+cancelled handover can never be mistaken for the current one.
+
+**Fencing by eviction.** The reconciler removes, through LiveKit's RoomService, any interpreter in the
+room whose attempt is neither active nor pending, after a 2 s grace. The server enforces it even on a
+hung process. Unit-tested; in the live runs the old interpreter always left on its own, so eviction was
+not exercised live.
+
+Measured (`eval/sim/handover.ts`: a Spanish caller and an English operator alternating six lines across
+two workers; the drain lands while the caller is mid-sentence; then the new interpreter's process is
+killed):
+- Every line heard translated **exactly once** (none lost, none doubled), including the one the drain
+  interrupted: the outgoing interpreter waited 0 to 6.3 s for the pause, so it finished it. Captions
+  continued from the new interpreter, which started with 8 lines of context.
+- Crash, from the kill: degraded at 6.2 to 7.0 s (the 5 s heartbeat limit dominates), replacement live
+  at **8.0 to 8.2 s** in three runs, and at 15.5 s once. In the slow one the job process was pre-started
+  and ready 0.7 s after its job began, so the extra 7 s was LiveKit assigning the job; not explained.
+  The operator still hears the caller's own voice meanwhile.
+
+The harness found three real bugs, each now fixed:
+1. The API dispatched the standby before the draining worker had polled its flag, so that worker accepted
+   it. Fix: the worker asks the API at each job request.
+2. Just after a handover, the new interpreter's last beat was still filed as a standby's; a reconciler pass
+   in that window (under 250 ms) declared a healthy interpreter lost. Fix and regression test.
+3. A standby refused by the draining worker was not re-offered by LiveKit within the 20 s join limit; the
+   cancel-and-retry path healed the call on attempt 3. Fix: the SDK drain (immediate "full") plus 3 s
+   before a drain starts handing over.
+
+**Admission.** Load is normalized so 1.0 is full by either limit: CPU at 70% of the machine, or job
+slots. Per interpreted call, steady state after the first 15 s: **about 38% of one core with Krisp,
+27% without**; the first 15 s, which include model loading, about 50%. Event-loop delay p99 37 to 49 ms.
+A pre-started job is ready to interpret about 0.5 s after it begins. At 38%, a 4-vCPU pod is CPU-full at
+about 7 calls; the default is 4 slots for headroom. On this 32-core laptop CPU is not the limit at all:
+the Inference plan's 5 speech-to-text connections are (2 interpreted calls). LiveKit Cloud agent hosting
+replaces a custom load function with its CPU default (confirmed in the SDK's code), so this applies
+self-hosted.
+
+What looked like a cold-start failure (first calls on a fresh worker failing) was the harness: the
+interpreter starts on a clause before the speaker finishes the sentence, and the harness looked for the
+translation only after the end of speech. One real start-up issue remains open: a job sent to a worker
+started 8 s earlier was declared lost before it began. A new worker should not be offered jobs until its
+pre-started processes are loaded; the SDK registers it at once.
+
+## 11. Diarization: measured, and not trusted for safety
+
+The case: a family member on speakerphone with the patient, on one phone line. Speaker labels would let
+captions show who said what, which matters when one of them corrects a dose. Measured with
+`eval/interp/diarize.ts` (`diarizeScore.ts` scores by word order): a patient and a daughter taking turns,
+the daughter correcting the dose ("son ochocientos cincuenta, no quinientos"), through the 8 kHz codec.
+
+| Family member | Words heard (31) | Speakers separated by Nova-3 diarization |
+|---|---|---|
+| same volume, Krisp off or on | 31/31 | yes: every word labeled correctly |
+| across the room (-8 dB), Krisp off or on | 31/31 | **no: everything labeled as one speaker** |
+
+- **Krisp keeps a second person who takes turns.** It removed the Day 5 background voice because that
+  one talked over the patient; isolation suppresses overlapping speech, not a second speaker in turn.
+  Not tested: a family member talking over the patient, which Krisp would likely remove.
+- **Diarization fails in exactly the speakerphone case**, and fails silently: the correction would be
+  shown as the patient's own words. Two different TTS engines are easier to tell apart than two people in
+  one family, so real calls are likely harder. One run, synthetic voices.
+- It costs little: 0.03 to 0.1 s on final transcripts.
+
+**Decision.** Interpret everything said on the line, whoever says it (professional interpreting
+practice). Use speaker labels only as a hint: when they change, captions mark "another voice", and the
+operator confirms who is speaking. Never infer "patient" or "family" from a label, and never use one for a
+clinical decision: doses are confirmed by read-back with the patient. The operator also hears the
+caller's original audio, ducked, and can tell voices apart better than the model. Not built yet; it is a
+caption and a banner on top of `diarize: true`.

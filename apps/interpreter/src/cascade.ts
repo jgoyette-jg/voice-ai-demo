@@ -19,6 +19,40 @@ export class Conversation {
   recent(): string {
     return this.lines.map((l) => `${l.who}: ${l.text}`).join('\n');
   }
+  /** For a handover: the replacement continues with the same context. */
+  snapshot(): string[] {
+    return this.lines.map((l) => `${l.who}: ${l.text}`);
+  }
+  seed(lines: string[]): void {
+    for (const line of lines) {
+      const at = line.indexOf(': ');
+      if (at > 0) this.add(line.slice(0, at), line.slice(at + 2));
+    }
+  }
+}
+
+/**
+ * Whether anything is in flight in either direction: words heard but not yet committed, sentences
+ * queued or playing, speech in the last moments. A planned handover waits for all of it to be quiet,
+ * so it lands at a pause and never cuts a sentence.
+ */
+export class Activity {
+  private readonly counts = new Map<string, number>();
+  private last = 0;
+  touch(): void {
+    this.last = performance.now();
+  }
+  add(key: string, n: number): void {
+    this.counts.set(key, Math.max(0, (this.counts.get(key) ?? 0) + n));
+    this.touch();
+  }
+  set(key: string, on: boolean): void {
+    if ((this.counts.get(key) ?? 0) !== (on ? 1 : 0)) this.counts.set(key, on ? 1 : 0);
+    if (on) this.touch();
+  }
+  idleFor(ms: number): boolean {
+    return [...this.counts.values()].every((n) => n === 0) && performance.now() - this.last >= ms;
+  }
 }
 
 export interface Caption {
@@ -55,6 +89,8 @@ export interface Direction {
 }
 
 export interface CascadeDeps {
+  /** In-flight work, so a handover can wait for a pause. */
+  activity?: Activity;
   stt: () => inference.STT<any>;
   llm: llm.LLM;
   tts: (language: Lang) => inference.TTS<any>;
@@ -136,8 +172,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
 
     const jobs: Job[] = [];
     let wake: (() => void) | undefined;
+    const act = deps.activity;
     const enqueue = (j: Job) => {
       jobs.push(j);
+      act?.add(`${dir.speaker}:sentences`, 1);
       wake?.();
     };
 
@@ -149,6 +187,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     const commit = () => {
       clearTimeout(timer);
       const text = pending.trim();
+      act?.set(`${dir.speaker}:heard`, false);
       if (!text) return;
       pending = '';
       const id = nextId++;
@@ -162,12 +201,14 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         const alt = ev.alternatives?.[0];
         if (!alt?.text.trim()) continue;
         if (ev.type === sttTypes.SpeechEventType.INTERIM_TRANSCRIPT) {
+          act?.touch();
           deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: 0 });
         } else if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT) {
           if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && (alt.language === 'es' || alt.language === 'en')) {
             deps.conversation.callerLanguage = alt.language as Lang; // detected from the caller's own speech
           }
           pending = `${pending} ${alt.text.trim()}`;
+          act?.set(`${dir.speaker}:heard`, true);
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
           if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
@@ -312,22 +353,27 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         }
         // Start translating every queued sentence now; play them one after another.
         let first = true;
-        for await (const frame of job.audio) {
-          if (first) {
-            first = false;
-            const s = job.stamps;
-            const playing = performance.now();
-            deps.onStages({
-              direction: `${dir.speaker}`,
-              stt: s.final - s.speechEnd,
-              commit: s.commit - s.final,
-              llm: (s.firstToken ?? playing) - s.commit,
-              tts: (s.firstAudio ?? playing) - (s.firstToken ?? s.commit),
-              queue: playing - (s.firstAudio ?? playing),
-              total: playing - s.speechEnd,
-            });
+        try {
+          for await (const frame of job.audio) {
+            if (first) {
+              first = false;
+              const s = job.stamps;
+              const playing = performance.now();
+              deps.onStages({
+                direction: `${dir.speaker}`,
+                stt: s.final - s.speechEnd,
+                commit: s.commit - s.final,
+                llm: (s.firstToken ?? playing) - s.commit,
+                tts: (s.firstAudio ?? playing) - (s.firstToken ?? s.commit),
+                queue: playing - (s.firstAudio ?? playing),
+                total: playing - s.speechEnd,
+              });
+            }
+            yield frame;
+            act?.touch();
           }
-          yield frame;
+        } finally {
+          act?.add(`${dir.speaker}:sentences`, -1);
         }
       }
     } finally {

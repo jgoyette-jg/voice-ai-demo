@@ -1,0 +1,1577 @@
+{
+  "script": [
+    {
+      "who": "patient",
+      "text": "Tomo metformina de quinientos miligramos dos veces al día."
+    },
+    {
+      "who": "daughter",
+      "text": "Mamá, son ochocientos cincuenta, no quinientos."
+    },
+    {
+      "who": "patient",
+      "text": "Ah, sí, ochocientos cincuenta. Tienes razón."
+    },
+    {
+      "who": "daughter",
+      "text": "Y también toma lisinopril de diez miligramos en la mañana."
+    }
+  ],
+  "results": {
+    "near": {
+      "plain + diarize": {
+        "rows": [
+          {
+            "line": 1,
+            "who": "patient",
+            "wer": 0.44,
+            "labels": [
+              "0"
+            ],
+            "heard": "Tomo metformina de quinientos miligramos"
+          },
+          {
+            "line": 2,
+            "who": "daughter",
+            "wer": 1,
+            "labels": [
+              "0",
+              "1"
+            ],
+            "heard": "dos veces al día. Mamá, son ochocientos cincuenta,"
+          },
+          {
+            "line": 3,
+            "who": "patient",
+            "wer": 0.67,
+            "labels": [
+              "1",
+              "0"
+            ],
+            "heard": "no quinientos. Ah, sí. Ochocientos cincuenta."
+          },
+          {
+            "line": 4,
+            "who": "daughter",
+            "wer": 0.7,
+            "labels": [
+              "0",
+              "1"
+            ],
+            "heard": "Tienes razón. Y también toma lisinopril de"
+          }
+        ],
+        "finals": [
+          {
+            "text": "Tomo metformina de quinientos miligramos",
+            "speaker": "0",
+            "endSec": 4.92,
+            "arrived": 5.327,
+            "words": [
+              {
+                "w": "Tomo",
+                "speaker": "0",
+                "start": 2.32
+              },
+              {
+                "w": "metformina",
+                "speaker": "0",
+                "start": 2.72
+              },
+              {
+                "w": "de",
+                "speaker": "0",
+                "start": 3.36
+              },
+              {
+                "w": "quinientos",
+                "speaker": "0",
+                "start": 3.6
+              },
+              {
+                "w": "miligramos",
+                "speaker": "0",
+                "start": 4
+              }
+            ]
+          },
+          {
+            "text": "dos veces al día.",
+            "speaker": "0",
+            "endSec": 6.17,
+            "arrived": 6.588,
+            "words": [
+              {
+                "w": "dos",
+                "speaker": "0",
+                "start": 4.92
+              },
+              {
+                "w": "veces",
+                "speaker": "0",
+                "start": 5.2400002
+              },
+              {
+                "w": "al",
+                "speaker": "0",
+                "start": 5.56
+              },
+              {
+                "w": "día.",
+                "speaker": "0",
+                "start": 5.7200003
+              }
+            ]
+          },
+          {
+            "text": "Mamá, son ochocientos cincuenta, no quinientos.",
+            "speaker": "1",
+            "endSec": 10.6400003,
+            "arrived": 11.043,
+            "words": [
+              {
+                "w": "Mamá,",
+                "speaker": "1",
+                "start": 7.13
+              },
+              {
+                "w": "son",
+                "speaker": "1",
+                "start": 7.85
+              },
+              {
+                "w": "ochocientos",
+                "speaker": "1",
+                "start": 8.17
+              },
+              {
+                "w": "cincuenta,",
+                "speaker": "1",
+                "start": 8.65
+              },
+              {
+                "w": "no",
+                "speaker": "1",
+                "start": 9.61
+              },
+              {
+                "w": "quinientos.",
+                "speaker": "1",
+                "start": 9.77
+              }
+            ]
+          },
+          {
+            "text": "Ah, sí.",
+            "speaker": "0",
+            "endSec": 12.1899992,
+            "arrived": 12.592,
+            "words": [
+              {
+                "w": "Ah,",
+                "speaker": "0",
+                "start": 11.280001
+              },
+              {
+                "w": "sí.",
+                "speaker": "0",
+                "start": 11.6
+              }
+            ]
+          },
+          {
+            "text": "Ochocientos cincuenta.",
+            "speaker": "0",
+            "endSec": 13.680000699999999,
+            "arrived": 14.08,
+            "words": [
+              {
+                "w": "Ochocientos",
+                "speaker": "0",
+                "start": 12.19
+              },
+              {
+                "w": "cincuenta.",
+                "speaker": "0",
+                "start": 12.91
+              }
+            ]
+          },
+          {
+            "text": "Tienes razón.",
+            "speaker": "0",
+            "endSec": 14.9099995,
+            "arrived": 15.345,
+            "words": [
+              {
+                "w": "Tienes",
+                "speaker": "0",
+                "start": 13.84
+              },
+              {
+                "w": "razón.",
+                "speaker": "0",
+                "start": 14.240001
+              }
+            ]
+          },
+          {
+            "text": "Y también toma lisinopril de diez miligramos en la mañana.",
+            "speaker": "1",
+            "endSec": 19.0100004,
+            "arrived": 19.454,
+            "words": [
+              {
+                "w": "Y",
+                "speaker": "1",
+                "start": 15.71
+              },
+              {
+                "w": "también",
+                "speaker": "1",
+                "start": 15.95
+              },
+              {
+                "w": "toma",
+                "speaker": "1",
+                "start": 16.27
+              },
+              {
+                "w": "lisinopril",
+                "speaker": "1",
+                "start": 16.51
+              },
+              {
+                "w": "de",
+                "speaker": "1",
+                "start": 17.31
+              },
+              {
+                "w": "diez",
+                "speaker": "1",
+                "start": 17.47
+              },
+              {
+                "w": "miligramos",
+                "speaker": "1",
+                "start": 17.71
+              },
+              {
+                "w": "en",
+                "speaker": "1",
+                "start": 18.27
+              },
+              {
+                "w": "la",
+                "speaker": "1",
+                "start": 18.43
+              },
+              {
+                "w": "mañana.",
+                "speaker": "1",
+                "start": 18.51
+              }
+            ]
+          }
+        ],
+        "lateness": [
+          0.41,
+          0.42,
+          0.4,
+          0.4,
+          0.4,
+          0.44,
+          0.44
+        ]
+      },
+      "krisp + diarize": {
+        "rows": [
+          {
+            "line": 1,
+            "who": "patient",
+            "wer": 0.44,
+            "labels": [
+              "0"
+            ],
+            "heard": "Tomo metformina de quinientos miligramos"
+          },
+          {
+            "line": 2,
+            "who": "daughter",
+            "wer": 1,
+            "labels": [
+              "0",
+              "1"
+            ],
+            "heard": "dos veces al día. Mamá, son ochocientos cincuenta,"
+          },
+          {
+            "line": 3,
+            "who": "patient",
+            "wer": 0.67,
+            "labels": [
+              "1",
+              "0"
+            ],
+            "heard": "no quinientos. Ah, sí. Ochocientos cincuenta."
+          },
+          {
+            "line": 4,
+            "who": "daughter",
+            "wer": 0.7,
+            "labels": [
+              "0",
+              "1"
+            ],
+            "heard": "Tienes razón. Y también toma lisinopril de"
+          }
+        ],
+        "finals": [
+          {
+            "text": "Tomo metformina de quinientos miligramos",
+            "speaker": "0",
+            "endSec": 4.91,
+            "arrived": 5.438,
+            "words": [
+              {
+                "w": "Tomo",
+                "speaker": "0",
+                "start": 2.32
+              },
+              {
+                "w": "metformina",
+                "speaker": "0",
+                "start": 2.72
+              },
+              {
+                "w": "de",
+                "speaker": "0",
+                "start": 3.36
+              },
+              {
+                "w": "quinientos",
+                "speaker": "0",
+                "start": 3.6
+              },
+              {
+                "w": "miligramos",
+                "speaker": "0",
+                "start": 4
+              }
+            ]
+          },
+          {
+            "text": "dos veces al día.",
+            "speaker": "0",
+            "endSec": 6.1500002,
+            "arrived": 6.653,
+            "words": [
+              {
+                "w": "dos",
+                "speaker": "0",
+                "start": 4.91
+              },
+              {
+                "w": "veces",
+                "speaker": "0",
+                "start": 5.23
+              },
+              {
+                "w": "al",
+                "speaker": "0",
+                "start": 5.5499997
+              },
+              {
+                "w": "día.",
+                "speaker": "0",
+                "start": 5.79
+              }
+            ]
+          },
+          {
+            "text": "Mamá, son ochocientos cincuenta, no quinientos.",
+            "speaker": "1",
+            "endSec": 10.63,
+            "arrived": 11.104,
+            "words": [
+              {
+                "w": "Mamá,",
+                "speaker": "1",
+                "start": 7.11
+              },
+              {
+                "w": "son",
+                "speaker": "1",
+                "start": 7.83
+              },
+              {
+                "w": "ochocientos",
+                "speaker": "1",
+                "start": 8.15
+              },
+              {
+                "w": "cincuenta,",
+                "speaker": "1",
+                "start": 8.79
+              },
+              {
+                "w": "no",
+                "speaker": "1",
+                "start": 9.59
+              },
+              {
+                "w": "quinientos.",
+                "speaker": "1",
+                "start": 9.75
+              }
+            ]
+          },
+          {
+            "text": "Ah, sí.",
+            "speaker": "0",
+            "endSec": 12.1499995,
+            "arrived": 12.637,
+            "words": [
+              {
+                "w": "Ah,",
+                "speaker": "0",
+                "start": 11.27
+              },
+              {
+                "w": "sí.",
+                "speaker": "0",
+                "start": 11.59
+              }
+            ]
+          },
+          {
+            "text": "Ochocientos cincuenta.",
+            "speaker": "0",
+            "endSec": 13.6700005,
+            "arrived": 14.142,
+            "words": [
+              {
+                "w": "Ochocientos",
+                "speaker": "0",
+                "start": 12.23
+              },
+              {
+                "w": "cincuenta.",
+                "speaker": "0",
+                "start": 12.95
+              }
+            ]
+          },
+          {
+            "text": "Tienes razón.",
+            "speaker": "0",
+            "endSec": 14.8900003,
+            "arrived": 15.317,
+            "words": [
+              {
+                "w": "Tienes",
+                "speaker": "0",
+                "start": 13.83
+              },
+              {
+                "w": "razón.",
+                "speaker": "0",
+                "start": 14.2300005
+              }
+            ]
+          },
+          {
+            "text": "Y también toma lisinopril de diez miligramos en la mañana.",
+            "speaker": "1",
+            "endSec": 18.9999997,
+            "arrived": 19.48,
+            "words": [
+              {
+                "w": "Y",
+                "speaker": "1",
+                "start": 15.690001
+              },
+              {
+                "w": "también",
+                "speaker": "1",
+                "start": 15.93
+              },
+              {
+                "w": "toma",
+                "speaker": "1",
+                "start": 16.25
+              },
+              {
+                "w": "lisinopril",
+                "speaker": "1",
+                "start": 16.49
+              },
+              {
+                "w": "de",
+                "speaker": "1",
+                "start": 17.29
+              },
+              {
+                "w": "diez",
+                "speaker": "1",
+                "start": 17.45
+              },
+              {
+                "w": "miligramos",
+                "speaker": "1",
+                "start": 17.69
+              },
+              {
+                "w": "en",
+                "speaker": "1",
+                "start": 18.25
+              },
+              {
+                "w": "la",
+                "speaker": "1",
+                "start": 18.41
+              },
+              {
+                "w": "mañana.",
+                "speaker": "1",
+                "start": 18.49
+              }
+            ]
+          }
+        ],
+        "lateness": [
+          0.53,
+          0.5,
+          0.47,
+          0.49,
+          0.47,
+          0.43,
+          0.48
+        ]
+      },
+      "plain, no diarize": {
+        "rows": [
+          {
+            "line": 1,
+            "who": "patient",
+            "wer": 0.44,
+            "labels": [
+              "-"
+            ],
+            "heard": "Tomo metformina de quinientos miligramos"
+          },
+          {
+            "line": 2,
+            "who": "daughter",
+            "wer": 1,
+            "labels": [
+              "-"
+            ],
+            "heard": "dos veces al día. Mamá, son ochocientos cincuenta,"
+          },
+          {
+            "line": 3,
+            "who": "patient",
+            "wer": 0.67,
+            "labels": [
+              "-"
+            ],
+            "heard": "no quinientos. Ah, sí. Ochocientos cincuenta."
+          },
+          {
+            "line": 4,
+            "who": "daughter",
+            "wer": 0.7,
+            "labels": [
+              "-"
+            ],
+            "heard": "Tienes razón. Y también toma lisinopril de"
+          }
+        ],
+        "finals": [
+          {
+            "text": "Tomo metformina de quinientos miligramos",
+            "speaker": null,
+            "endSec": 4.93,
+            "arrived": 5.307,
+            "words": [
+              {
+                "w": "Tomo",
+                "speaker": null,
+                "start": 2.32
+              },
+              {
+                "w": "metformina",
+                "speaker": null,
+                "start": 2.72
+              },
+              {
+                "w": "de",
+                "speaker": null,
+                "start": 3.4399998
+              },
+              {
+                "w": "quinientos",
+                "speaker": null,
+                "start": 3.6
+              },
+              {
+                "w": "miligramos",
+                "speaker": null,
+                "start": 4
+              }
+            ]
+          },
+          {
+            "text": "dos veces al día.",
+            "speaker": null,
+            "endSec": 6.18,
+            "arrived": 6.563,
+            "words": [
+              {
+                "w": "dos",
+                "speaker": null,
+                "start": 4.93
+              },
+              {
+                "w": "veces",
+                "speaker": null,
+                "start": 5.25
+              },
+              {
+                "w": "al",
+                "speaker": null,
+                "start": 5.5699997
+              },
+              {
+                "w": "día.",
+                "speaker": null,
+                "start": 5.81
+              }
+            ]
+          },
+          {
+            "text": "Mamá, son ochocientos cincuenta, no quinientos.",
+            "speaker": null,
+            "endSec": 10.649999999999999,
+            "arrived": 11.073,
+            "words": [
+              {
+                "w": "Mamá,",
+                "speaker": null,
+                "start": 7.14
+              },
+              {
+                "w": "son",
+                "speaker": null,
+                "start": 7.8599997
+              },
+              {
+                "w": "ochocientos",
+                "speaker": null,
+                "start": 8.18
+              },
+              {
+                "w": "cincuenta,",
+                "speaker": null,
+                "start": 8.82
+              },
+              {
+                "w": "no",
+                "speaker": null,
+                "start": 9.54
+              },
+              {
+                "w": "quinientos.",
+                "speaker": null,
+                "start": 9.78
+              }
+            ]
+          },
+          {
+            "text": "Ah, sí.",
+            "speaker": null,
+            "endSec": 12.2000002,
+            "arrived": 12.611,
+            "words": [
+              {
+                "w": "Ah,",
+                "speaker": null,
+                "start": 11.21
+              },
+              {
+                "w": "sí.",
+                "speaker": null,
+                "start": 11.61
+              }
+            ]
+          },
+          {
+            "text": "Ochocientos cincuenta.",
+            "speaker": null,
+            "endSec": 13.689999799999999,
+            "arrived": 14.053,
+            "words": [
+              {
+                "w": "Ochocientos",
+                "speaker": null,
+                "start": 12.2
+              },
+              {
+                "w": "cincuenta.",
+                "speaker": null,
+                "start": 12.92
+              }
+            ]
+          },
+          {
+            "text": "Tienes razón.",
+            "speaker": null,
+            "endSec": 14.9200005,
+            "arrived": 15.298,
+            "words": [
+              {
+                "w": "Tienes",
+                "speaker": null,
+                "start": 13.849999
+              },
+              {
+                "w": "razón.",
+                "speaker": null,
+                "start": 14.25
+              }
+            ]
+          },
+          {
+            "text": "Y también toma lisinopril de diez miligramos en la mañana.",
+            "speaker": null,
+            "endSec": 19.0200004,
+            "arrived": 19.416,
+            "words": [
+              {
+                "w": "Y",
+                "speaker": null,
+                "start": 15.72
+              },
+              {
+                "w": "también",
+                "speaker": null,
+                "start": 15.96
+              },
+              {
+                "w": "toma",
+                "speaker": null,
+                "start": 16.28
+              },
+              {
+                "w": "lisinopril",
+                "speaker": null,
+                "start": 16.52
+              },
+              {
+                "w": "de",
+                "speaker": null,
+                "start": 17.24
+              },
+              {
+                "w": "diez",
+                "speaker": null,
+                "start": 17.48
+              },
+              {
+                "w": "miligramos",
+                "speaker": null,
+                "start": 17.72
+              },
+              {
+                "w": "en",
+                "speaker": null,
+                "start": 18.28
+              },
+              {
+                "w": "la",
+                "speaker": null,
+                "start": 18.44
+              },
+              {
+                "w": "mañana.",
+                "speaker": null,
+                "start": 18.52
+              }
+            ]
+          }
+        ],
+        "lateness": [
+          0.38,
+          0.38,
+          0.42,
+          0.41,
+          0.36,
+          0.38,
+          0.4
+        ]
+      }
+    },
+    "far": {
+      "plain + diarize": {
+        "rows": [
+          {
+            "line": 1,
+            "who": "patient",
+            "wer": 0.11,
+            "labels": [
+              "0"
+            ],
+            "heard": "Tomo metformina de quinientos miligramos dos veces al"
+          },
+          {
+            "line": 2,
+            "who": "daughter",
+            "wer": 0.17,
+            "labels": [
+              "0"
+            ],
+            "heard": "día. Mamá, son ochocientos cincuenta, no quinientos."
+          },
+          {
+            "line": 3,
+            "who": "patient",
+            "wer": 0,
+            "labels": [
+              "0"
+            ],
+            "heard": "Ah, sí, ochocientos cincuenta. Tienes razón."
+          },
+          {
+            "line": 4,
+            "who": "daughter",
+            "wer": 0.2,
+            "labels": [
+              "0"
+            ],
+            "heard": "Y también toma lisinopril de diez miligramos en"
+          }
+        ],
+        "finals": [
+          {
+            "text": "Tomo metformina de quinientos miligramos",
+            "speaker": "0",
+            "endSec": 3.92,
+            "arrived": 4.391,
+            "words": [
+              {
+                "w": "Tomo",
+                "speaker": "0",
+                "start": 1.4399999
+              },
+              {
+                "w": "metformina",
+                "speaker": "0",
+                "start": 1.76
+              },
+              {
+                "w": "de",
+                "speaker": "0",
+                "start": 2.48
+              },
+              {
+                "w": "quinientos",
+                "speaker": "0",
+                "start": 2.72
+              },
+              {
+                "w": "miligramos",
+                "speaker": "0",
+                "start": 3.04
+              }
+            ]
+          },
+          {
+            "text": "dos veces al día.",
+            "speaker": "0",
+            "endSec": 5.2199997,
+            "arrived": 4.639,
+            "words": [
+              {
+                "w": "dos",
+                "speaker": "0",
+                "start": 4
+              },
+              {
+                "w": "veces",
+                "speaker": "0",
+                "start": 4.32
+              },
+              {
+                "w": "al",
+                "speaker": "0",
+                "start": 4.64
+              },
+              {
+                "w": "día.",
+                "speaker": "0",
+                "start": 4.8
+              }
+            ]
+          },
+          {
+            "text": "Mamá, son ochocientos cincuenta, no quinientos.",
+            "speaker": "0",
+            "endSec": 9.3000004,
+            "arrived": 8.732,
+            "words": [
+              {
+                "w": "Mamá,",
+                "speaker": "0",
+                "start": 6.18
+              },
+              {
+                "w": "son",
+                "speaker": "0",
+                "start": 6.74
+              },
+              {
+                "w": "ochocientos",
+                "speaker": "0",
+                "start": 7.0599995
+              },
+              {
+                "w": "cincuenta,",
+                "speaker": "0",
+                "start": 7.62
+              },
+              {
+                "w": "no",
+                "speaker": "0",
+                "start": 8.26
+              },
+              {
+                "w": "quinientos.",
+                "speaker": "0",
+                "start": 8.5
+              }
+            ]
+          },
+          {
+            "text": "Ah, sí, ochocientos cincuenta.",
+            "speaker": "0",
+            "endSec": 12.189999400000001,
+            "arrived": 11.587,
+            "words": [
+              {
+                "w": "Ah,",
+                "speaker": "0",
+                "start": 9.860001
+              },
+              {
+                "w": "sí,",
+                "speaker": "0",
+                "start": 10.26
+              },
+              {
+                "w": "ochocientos",
+                "speaker": "0",
+                "start": 10.74
+              },
+              {
+                "w": "cincuenta.",
+                "speaker": "0",
+                "start": 11.46
+              }
+            ]
+          },
+          {
+            "text": "Tienes razón.",
+            "speaker": "0",
+            "endSec": 13.4200005,
+            "arrived": 12.818,
+            "words": [
+              {
+                "w": "Tienes",
+                "speaker": "0",
+                "start": 12.349999
+              },
+              {
+                "w": "razón.",
+                "speaker": "0",
+                "start": 12.75
+              }
+            ]
+          },
+          {
+            "text": "Y también toma lisinopril de diez miligramos en la mañana.",
+            "speaker": "0",
+            "endSec": 17.6399993,
+            "arrived": 17.044,
+            "words": [
+              {
+                "w": "Y",
+                "speaker": "0",
+                "start": 14.22
+              },
+              {
+                "w": "también",
+                "speaker": "0",
+                "start": 14.46
+              },
+              {
+                "w": "toma",
+                "speaker": "0",
+                "start": 14.7
+              },
+              {
+                "w": "lisinopril",
+                "speaker": "0",
+                "start": 15.02
+              },
+              {
+                "w": "de",
+                "speaker": "0",
+                "start": 15.82
+              },
+              {
+                "w": "diez",
+                "speaker": "0",
+                "start": 16.06
+              },
+              {
+                "w": "miligramos",
+                "speaker": "0",
+                "start": 16.3
+              },
+              {
+                "w": "en",
+                "speaker": "0",
+                "start": 16.86
+              },
+              {
+                "w": "la",
+                "speaker": "0",
+                "start": 17.02
+              },
+              {
+                "w": "mañana.",
+                "speaker": "0",
+                "start": 17.1
+              }
+            ]
+          }
+        ],
+        "lateness": [
+          0.47,
+          -0.58,
+          -0.57,
+          -0.6,
+          -0.6,
+          -0.6
+        ]
+      },
+      "krisp + diarize": {
+        "rows": [
+          {
+            "line": 1,
+            "who": "patient",
+            "wer": 0.11,
+            "labels": [
+              "0"
+            ],
+            "heard": "Tomo metformina de quinientos miligramos dos veces al"
+          },
+          {
+            "line": 2,
+            "who": "daughter",
+            "wer": 0.17,
+            "labels": [
+              "0"
+            ],
+            "heard": "día. Mamá, son ochocientos cincuenta, no quinientos."
+          },
+          {
+            "line": 3,
+            "who": "patient",
+            "wer": 0,
+            "labels": [
+              "0"
+            ],
+            "heard": "Ah, sí, ochocientos cincuenta. Tienes razón."
+          },
+          {
+            "line": 4,
+            "who": "daughter",
+            "wer": 0.2,
+            "labels": [
+              "0"
+            ],
+            "heard": "Y también toma lisinopril de diez miligramos en"
+          }
+        ],
+        "finals": [
+          {
+            "text": "Tomo metformina de quinientos miligramos",
+            "speaker": "0",
+            "endSec": 3.95,
+            "arrived": 4.557,
+            "words": [
+              {
+                "w": "Tomo",
+                "speaker": "0",
+                "start": 1.4399999
+              },
+              {
+                "w": "metformina",
+                "speaker": "0",
+                "start": 1.8399999
+              },
+              {
+                "w": "de",
+                "speaker": "0",
+                "start": 2.48
+              },
+              {
+                "w": "quinientos",
+                "speaker": "0",
+                "start": 2.72
+              },
+              {
+                "w": "miligramos",
+                "speaker": "0",
+                "start": 3.12
+              }
+            ]
+          },
+          {
+            "text": "dos veces al día.",
+            "speaker": "0",
+            "endSec": 5.23,
+            "arrived": 4.713,
+            "words": [
+              {
+                "w": "dos",
+                "speaker": "0",
+                "start": 4.03
+              },
+              {
+                "w": "veces",
+                "speaker": "0",
+                "start": 4.35
+              },
+              {
+                "w": "al",
+                "speaker": "0",
+                "start": 4.67
+              },
+              {
+                "w": "día.",
+                "speaker": "0",
+                "start": 4.83
+              }
+            ]
+          },
+          {
+            "text": "Mamá, son ochocientos cincuenta, no quinientos.",
+            "speaker": "0",
+            "endSec": 9.33,
+            "arrived": 8.841,
+            "words": [
+              {
+                "w": "Mamá,",
+                "speaker": "0",
+                "start": 6.19
+              },
+              {
+                "w": "son",
+                "speaker": "0",
+                "start": 6.75
+              },
+              {
+                "w": "ochocientos",
+                "speaker": "0",
+                "start": 7.0699997
+              },
+              {
+                "w": "cincuenta,",
+                "speaker": "0",
+                "start": 7.63
+              },
+              {
+                "w": "no",
+                "speaker": "0",
+                "start": 8.27
+              },
+              {
+                "w": "quinientos.",
+                "speaker": "0",
+                "start": 8.51
+              }
+            ]
+          },
+          {
+            "text": "Ah, sí, ochocientos cincuenta.",
+            "speaker": "0",
+            "endSec": 12.2,
+            "arrived": 11.688,
+            "words": [
+              {
+                "w": "Ah,",
+                "speaker": "0",
+                "start": 9.89
+              },
+              {
+                "w": "sí,",
+                "speaker": "0",
+                "start": 10.29
+              },
+              {
+                "w": "ochocientos",
+                "speaker": "0",
+                "start": 10.7699995
+              },
+              {
+                "w": "cincuenta.",
+                "speaker": "0",
+                "start": 11.49
+              }
+            ]
+          },
+          {
+            "text": "Tienes razón.",
+            "speaker": "0",
+            "endSec": 13.439999799999999,
+            "arrived": 12.89,
+            "words": [
+              {
+                "w": "Tienes",
+                "speaker": "0",
+                "start": 12.36
+              },
+              {
+                "w": "razón.",
+                "speaker": "0",
+                "start": 12.76
+              }
+            ]
+          },
+          {
+            "text": "Y también toma lisinopril de diez miligramos en la mañana.",
+            "speaker": "0",
+            "endSec": 17.6200013,
+            "arrived": 17.094,
+            "words": [
+              {
+                "w": "Y",
+                "speaker": "0",
+                "start": 14.24
+              },
+              {
+                "w": "también",
+                "speaker": "0",
+                "start": 14.48
+              },
+              {
+                "w": "toma",
+                "speaker": "0",
+                "start": 14.719999
+              },
+              {
+                "w": "lisinopril",
+                "speaker": "0",
+                "start": 15.039999
+              },
+              {
+                "w": "de",
+                "speaker": "0",
+                "start": 15.839999
+              },
+              {
+                "w": "diez",
+                "speaker": "0",
+                "start": 16.08
+              },
+              {
+                "w": "miligramos",
+                "speaker": "0",
+                "start": 16.32
+              },
+              {
+                "w": "en",
+                "speaker": "0",
+                "start": 16.8
+              },
+              {
+                "w": "la",
+                "speaker": "0",
+                "start": 17.039999
+              },
+              {
+                "w": "mañana.",
+                "speaker": "0",
+                "start": 17.119999
+              }
+            ]
+          }
+        ],
+        "lateness": [
+          0.61,
+          -0.52,
+          -0.49,
+          -0.51,
+          -0.55,
+          -0.53
+        ]
+      },
+      "plain, no diarize": {
+        "rows": [
+          {
+            "line": 1,
+            "who": "patient",
+            "wer": 0.11,
+            "labels": [
+              "-"
+            ],
+            "heard": "Tomo metformina de quinientos miligramos dos veces al"
+          },
+          {
+            "line": 2,
+            "who": "daughter",
+            "wer": 0.17,
+            "labels": [
+              "-"
+            ],
+            "heard": "día. Mamá, son ochocientos cincuenta, no quinientos."
+          },
+          {
+            "line": 3,
+            "who": "patient",
+            "wer": 0,
+            "labels": [
+              "-"
+            ],
+            "heard": "Ah, sí, ochocientos cincuenta. Tienes razón."
+          },
+          {
+            "line": 4,
+            "who": "daughter",
+            "wer": 0.2,
+            "labels": [
+              "-"
+            ],
+            "heard": "Y también toma lisinopril de diez miligramos en"
+          }
+        ],
+        "finals": [
+          {
+            "text": "Tomo metformina de quinientos miligramos",
+            "speaker": null,
+            "endSec": 3.92,
+            "arrived": 4.488,
+            "words": [
+              {
+                "w": "Tomo",
+                "speaker": null,
+                "start": 1.4399999
+              },
+              {
+                "w": "metformina",
+                "speaker": null,
+                "start": 1.76
+              },
+              {
+                "w": "de",
+                "speaker": null,
+                "start": 2.48
+              },
+              {
+                "w": "quinientos",
+                "speaker": null,
+                "start": 2.6399999
+              },
+              {
+                "w": "miligramos",
+                "speaker": null,
+                "start": 3.04
+              }
+            ]
+          },
+          {
+            "text": "dos veces al día.",
+            "speaker": null,
+            "endSec": 5.1999997,
+            "arrived": 4.685,
+            "words": [
+              {
+                "w": "dos",
+                "speaker": null,
+                "start": 4
+              },
+              {
+                "w": "veces",
+                "speaker": null,
+                "start": 4.32
+              },
+              {
+                "w": "al",
+                "speaker": null,
+                "start": 4.64
+              },
+              {
+                "w": "día.",
+                "speaker": null,
+                "start": 4.8
+              }
+            ]
+          },
+          {
+            "text": "Mamá, son ochocientos cincuenta, no quinientos.",
+            "speaker": null,
+            "endSec": 9.33,
+            "arrived": 8.773,
+            "words": [
+              {
+                "w": "Mamá,",
+                "speaker": null,
+                "start": 6.16
+              },
+              {
+                "w": "son",
+                "speaker": null,
+                "start": 6.72
+              },
+              {
+                "w": "ochocientos",
+                "speaker": null,
+                "start": 7.04
+              },
+              {
+                "w": "cincuenta,",
+                "speaker": null,
+                "start": 7.5999994
+              },
+              {
+                "w": "no",
+                "speaker": null,
+                "start": 8.24
+              },
+              {
+                "w": "quinientos.",
+                "speaker": null,
+                "start": 8.48
+              }
+            ]
+          },
+          {
+            "text": "Ah, sí, ochocientos cincuenta.",
+            "speaker": null,
+            "endSec": 12.2200003,
+            "arrived": 11.679,
+            "words": [
+              {
+                "w": "Ah,",
+                "speaker": null,
+                "start": 9.89
+              },
+              {
+                "w": "sí,",
+                "speaker": null,
+                "start": 10.29
+              },
+              {
+                "w": "ochocientos",
+                "speaker": null,
+                "start": 10.7699995
+              },
+              {
+                "w": "cincuenta.",
+                "speaker": null,
+                "start": 11.49
+              }
+            ]
+          },
+          {
+            "text": "Tienes razón.",
+            "speaker": null,
+            "endSec": 13.4499995,
+            "arrived": 12.913,
+            "words": [
+              {
+                "w": "Tienes",
+                "speaker": null,
+                "start": 12.38
+              },
+              {
+                "w": "razón.",
+                "speaker": null,
+                "start": 12.780001
+              }
+            ]
+          },
+          {
+            "text": "Y también toma lisinopril de diez miligramos en la mañana.",
+            "speaker": null,
+            "endSec": 17.66,
+            "arrived": 17.136,
+            "words": [
+              {
+                "w": "Y",
+                "speaker": null,
+                "start": 14.25
+              },
+              {
+                "w": "también",
+                "speaker": null,
+                "start": 14.49
+              },
+              {
+                "w": "toma",
+                "speaker": null,
+                "start": 14.73
+              },
+              {
+                "w": "lisinopril",
+                "speaker": null,
+                "start": 15.049999
+              },
+              {
+                "w": "de",
+                "speaker": null,
+                "start": 15.849999
+              },
+              {
+                "w": "diez",
+                "speaker": null,
+                "start": 16.09
+              },
+              {
+                "w": "miligramos",
+                "speaker": null,
+                "start": 16.33
+              },
+              {
+                "w": "en",
+                "speaker": null,
+                "start": 16.89
+              },
+              {
+                "w": "la",
+                "speaker": null,
+                "start": 17.05
+              },
+              {
+                "w": "mañana.",
+                "speaker": null,
+                "start": 17.13
+              }
+            ]
+          }
+        ],
+        "lateness": [
+          0.57,
+          -0.51,
+          -0.56,
+          -0.54,
+          -0.54,
+          -0.52
+        ]
+      }
+    }
+  }
+}

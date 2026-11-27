@@ -6,13 +6,21 @@ export const OPERATOR = 'operator';
 export const INTERPRETER = 'interpreter';
 
 /** Everything the API asks of LiveKit. A fake stands in for it in tests. */
+/** An interpreter in a call room, by the attempt it says it is. */
+export interface InterpreterSeen {
+  identity: string;
+  attempt: number;
+}
+
 export interface LiveKit {
   url: string;
   /** Sends a new interpreter into the call room. Never restarted by LiveKit: the reconciler decides. */
-  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string }): Promise<void>;
+  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string; standby?: boolean }): Promise<void>;
   operatorToken(room: string, operatorId: string): Promise<string>;
   /** `undefined` when LiveKit could not be asked. */
-  observe(room: string): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean } | undefined>;
+  observe(room: string): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean; interpreters: InterpreterSeen[] } | undefined>;
+  /** Removes a participant server side: works on a hung process that no longer reads replies. */
+  removeParticipant(room: string, identity: string): Promise<void>;
   deleteRoom(room: string): Promise<void>;
   /** Call rooms that exist now; `undefined` when LiveKit could not be asked. */
   callRooms(): Promise<RoomSeen[] | undefined>;
@@ -41,16 +49,22 @@ export function liveKit(url: string, key: string, secret: string): LiveKit {
     async observe(room) {
       try {
         const [listed] = await rooms.listRooms([room]);
-        if (!listed) return { exists: false, callerPresent: false, operatorPresent: false };
+        if (!listed) return { exists: false, callerPresent: false, operatorPresent: false, interpreters: [] };
         const people = await rooms.listParticipants(room);
         return {
           exists: true,
           callerPresent: people.some((p) => p.kind === ParticipantInfo_Kind.SIP),
           operatorPresent: people.some((p) => p.identity === OPERATOR),
+          interpreters: people
+            .filter((p) => p.attributes?.role === 'interpreter')
+            .map((p) => ({ identity: p.identity, attempt: Number(p.attributes.attempt ?? 0) })),
         };
       } catch {
         return undefined;
       }
+    },
+    async removeParticipant(room, identity) {
+      await rooms.removeParticipant(room, identity);
     },
     async deleteRoom(room) {
       await rooms.deleteRoom(room).catch(() => {});

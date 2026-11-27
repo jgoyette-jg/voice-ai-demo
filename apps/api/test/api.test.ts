@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, describe } from 'vitest';
 import { buildApp } from '../src/app.ts';
-import { Desk } from '../src/desk.ts';
+import { Desk, DRAIN_SETTLE_MS } from '../src/desk.ts';
 import type { LiveKit } from '../src/livekit.ts';
 import { LIMITS } from '../src/reconcile.ts';
 import type { Store } from '../src/store.ts';
@@ -17,7 +17,8 @@ let dispatched: Array<{ room: string; callId: string; attempt: number }>;
 let deleted: string[];
 let callRooms: Awaited<ReturnType<LiveKit['callRooms']>> = [];
 let intakeSent: string[] = [];
-let world: { exists: boolean; callerPresent: boolean; operatorPresent: boolean } | undefined;
+let world: { exists: boolean; callerPresent: boolean; operatorPresent: boolean; interpreters: Array<{ identity: string; attempt: number }> } | undefined;
+let evicted: Array<{ room: string; identity: string }> = [];
 
 const fakeLiveKit: LiveKit = {
   url: 'wss://example.invalid',
@@ -25,6 +26,7 @@ const fakeLiveKit: LiveKit = {
   operatorToken: async (room, operatorId) => `token:${room}:${operatorId}`,
   observe: async () => world,
   deleteRoom: async (room) => void deleted.push(room),
+  removeParticipant: async (room, identity) => void evicted.push({ room, identity }),
   callRooms: async () => callRooms,
   dispatchIntake: async (room, meta) => void intakeSent.push(meta ? `${room}#${meta.callId}` : room),
 };
@@ -37,7 +39,8 @@ beforeEach(() => {
   deleted = [];
   callRooms = [];
   intakeSent = [];
-  world = { exists: true, callerPresent: true, operatorPresent: true };
+  world = { exists: true, callerPresent: true, operatorPresent: true, interpreters: [] };
+  evicted = [];
   desk = new Desk(store, fakeLiveKit, () => clock);
   app = buildApp(desk, TOKEN);
   void desk.start();
@@ -99,8 +102,8 @@ it('a call that is not offered cannot be claimed', async () => {
 it('only the current interpreter is told to stay', async () => {
   const id = await offeredCall();
   await claim(id, 'ana');
-  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 1 })).json()).toEqual({ stay: true });
-  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 7 })).json()).toEqual({ stay: false });
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 1 })).json()).toMatchObject({ stay: true });
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 7 })).json()).toMatchObject({ stay: false });
 });
 
 it('a dead interpreter is replaced, and the old one is fenced off if it comes back', async () => {
@@ -116,7 +119,7 @@ it('a dead interpreter is replaced, and the old one is fenced off if it comes ba
   expect(dispatched.map((d) => d.attempt)).toEqual([1, 2]);
   expect((await store.get(id)).bridgeAttempt).toBe(2);
 
-  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 1 })).json()).toEqual({ stay: false });
+  expect((await internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 1 })).json()).toMatchObject({ stay: false });
   // A late "ready" from the dead interpreter is refused by the state machine.
   expect((await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1b', type: 'bridge_ready', attempt: 1 })).json().status).toBe('rejected');
   expect((await internal(`/internal/calls/${id}/events`, { eventId: 'ready-2', type: 'bridge_ready', attempt: 2 })).json().state).toBe('live');
@@ -137,7 +140,7 @@ it('the caller leaving ends the call and the API deletes the room', async () => 
   const id = await offeredCall();
   const { room } = await store.get(id);
   clock += LIMITS.roomGraceMs + 1;
-  world = { exists: true, callerPresent: false, operatorPresent: false };
+  world = { exists: true, callerPresent: false, operatorPresent: false, interpreters: [] };
   await desk.reconcile();
   expect((await store.get(id)).state).toBe('ended');
   expect(deleted).toContain(room);
@@ -209,4 +212,121 @@ it('an interpreter gets the caller language with its dispatch, and its stage tim
     { stage: 'total', ms: 900 },
     { stage: 'tts', ms: 180 },
   ]);
+});
+
+describe('planned handover: make before break', () => {
+  const beat = (id: string, attempt: number, workerId = 'W1') =>
+    internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt, workerId }).then((r) => r.json());
+  async function liveOn(workerId: string) {
+    const id = await offeredCall();
+    await claim(id, 'ana');
+    await beat(id, 1, workerId);
+    await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+    return id;
+  }
+
+  it('a draining worker gets a standby first, and its interpreter leaves only once the standby is up', async () => {
+    const id = await liveOn('W1');
+    expect(await beat(id, 1)).toMatchObject({ stay: true, active: true, release: false });
+    await internal('/internal/workers/W1/drain', {});
+    clock += DRAIN_SETTLE_MS;
+
+    await beat(id, 1); // the next beat from the draining worker asks for a standby
+    expect(dispatched.at(-1)).toMatchObject({ attempt: 2, standby: true, language: 'es' });
+    expect(await store.get(id)).toMatchObject({ state: 'live', bridgeAttempt: 1, pendingAttempt: 2 });
+    expect(await beat(id, 1)).toMatchObject({ active: true, release: false }); // standby not up yet
+
+    expect(await beat(id, 2, 'W2')).toMatchObject({ stay: true, active: false, release: false });
+    expect(await beat(id, 1)).toMatchObject({ active: true, release: true }); // now it may go, at a pause
+
+    await internal(`/internal/calls/${id}/handover-context`, { lines: ['caller: Tomo metformina.'] });
+    await internal(`/internal/calls/${id}/events`, { eventId: 'handover-completed-2', type: 'handover_completed', attempt: 2 });
+    expect(await store.get(id)).toMatchObject({ state: 'live', bridgeAttempt: 2, pendingAttempt: null });
+    expect(await beat(id, 1)).toMatchObject({ stay: false });
+    expect(await beat(id, 2, 'W2')).toMatchObject({ stay: true, active: true });
+    // The context is handed over once, then gone.
+    expect((await app.inject({ method: 'GET', url: `/internal/calls/${id}/handover-context`, headers: { 'x-internal-token': TOKEN } })).json()).toEqual({ lines: ['caller: Tomo metformina.'] });
+    expect((await app.inject({ method: 'GET', url: `/internal/calls/${id}/handover-context`, headers: { 'x-internal-token': TOKEN } })).json()).toEqual({ lines: [] });
+    expect(dispatched.filter((d) => d.attempt === 2)).toHaveLength(1); // no second standby
+  });
+
+  it('the server evicts the old interpreter if it does not leave by itself', async () => {
+    const id = await liveOn('W1');
+    await internal('/internal/workers/W1/drain', {});
+    clock += DRAIN_SETTLE_MS;
+    await beat(id, 1);
+    await beat(id, 2, 'W2');
+    await internal(`/internal/calls/${id}/events`, { eventId: 'handover-completed-2', type: 'handover_completed', attempt: 2 });
+    world!.interpreters = [{ identity: 'agent-old', attempt: 1 }, { identity: 'agent-new', attempt: 2 }];
+    const room = (await store.get(id)).room;
+    const here = () => evicted.filter((e) => e.room === room).map((e) => e.identity);
+    await desk.reconcile();
+    expect(here()).toEqual([]); // a moment to leave by itself first
+    clock += 2_500;
+    await beat(id, 2, 'W2');
+    await desk.reconcile();
+    expect(here()).toEqual(['agent-old']);
+  });
+
+  it('a standby that never checks in is cancelled, and the retry gets a new attempt number', async () => {
+    const id = await liveOn('W1');
+    await internal('/internal/workers/W1/drain', {});
+    clock += DRAIN_SETTLE_MS;
+    await beat(id, 1);
+    clock += LIMITS.joinMs + 1;
+    await beat(id, 1); // interpreter 1 is alive throughout
+    await desk.reconcile();
+    expect(await store.get(id)).toMatchObject({ bridgeAttempt: 1, pendingAttempt: null, lastAttempt: 2 });
+    await beat(id, 1); // still draining: asks again
+    expect(dispatched.at(-1)).toMatchObject({ attempt: 3, standby: true });
+    // The late standby 2 is neither active nor pending: told to go, and evicted if it lingers.
+    expect(await beat(id, 2, 'W2')).toMatchObject({ stay: false });
+  });
+
+  it('if the active interpreter dies mid-handover, the standby is promoted', async () => {
+    const id = await liveOn('W1');
+    await internal('/internal/workers/W1/drain', {});
+    clock += DRAIN_SETTLE_MS;
+    await beat(id, 1);
+    await beat(id, 2, 'W2');
+    clock += LIMITS.beatMs + 1; // interpreter 1 dies
+    await beat(id, 2, 'W2');
+    await desk.reconcile();
+    expect(await store.get(id)).toMatchObject({ state: 'degraded', bridgeAttempt: 2, pendingAttempt: null });
+    expect(await beat(id, 2, 'W2')).toMatchObject({ stay: true, active: true });
+    expect((await internal(`/internal/calls/${id}/events`, { eventId: 'bridge-ready-2', type: 'bridge_ready', attempt: 2 })).json().state).toBe('live');
+  });
+});
+
+it('just after a handover, the new interpreter is not mistaken for silent before its first active beat', async () => {
+  const id = await offeredCall();
+  await claim(id, 'ana');
+  const beat = (attempt: number, workerId = 'W1') => internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt, workerId });
+  await beat(1);
+  await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+  await desk.reconcile(); // the reconciler has been watching this call...
+  clock += LIMITS.beatMs + 1; // ...for longer than the beat limit, with interpreter 1 beating throughout
+  await beat(1);
+  await internal('/internal/workers/W1/drain', {});
+    clock += DRAIN_SETTLE_MS;
+  await beat(1);
+  await beat(2, 'W2'); // standby beats
+  await internal(`/internal/calls/${id}/events`, { eventId: 'handover-completed-2', type: 'handover_completed', attempt: 2 });
+  // The reconciler runs before interpreter 2's first beat as the active one.
+  await desk.reconcile();
+  expect(await store.get(id)).toMatchObject({ state: 'live', bridgeAttempt: 2 });
+});
+
+it('a fresh drain waits before handing over, so the worker can first tell LiveKit it is full', async () => {
+  const id = await offeredCall();
+  await claim(id, 'ana');
+  const beat = () => internal(`/internal/calls/${id}/heartbeat`, { role: 'interpreter', attempt: 1, workerId: 'W9' });
+  await beat();
+  await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+  await internal('/internal/workers/W9/drain', {});
+  await beat();
+  expect((await store.get(id)).pendingAttempt).toBeNull();
+  clock += DRAIN_SETTLE_MS;
+  await beat();
+  expect((await store.get(id)).pendingAttempt).toBe(2);
 });

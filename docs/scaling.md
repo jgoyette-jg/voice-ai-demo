@@ -110,6 +110,14 @@ to the API at handover. **Plan:** post it.
 
 For the demo everything runs on one laptop. The choice above is a design discussion, not a build item.
 
+## Measured (Day 6)
+Results are in `docs/decisions.md`, decision 10: about 38% of one core per interpreted call with Krisp
+(27% without), so a 4-vCPU pod is CPU-full at about 7 calls; a planned handover with no line lost or
+doubled; a crashed interpreter replaced and live in about 8 s. The plan's own Inference limit decides
+first today: 5 speech-to-text connections, so 2 interpreted calls on the free plan.
+
+The design as planned, for reference:
+
 ## How we will measure (Day 6)
 - **CPU and memory per call** for the intake and the interpreter, from N simulated callers
   (`spikes/fakeCaller.ts` or `lk load-test`), giving job slots per worker.

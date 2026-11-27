@@ -23,7 +23,15 @@ export interface DeskClient {
     onLeave: () => void,
     everyMs?: number,
     onBeat?: (reply: BeatReply) => void,
+    /** Lets the API hand this call over when the worker drains. */
+    workerId?: string,
   ): () => void;
+  /** Draining: is this worker being drained? Asked by the worker's own process, every second. */
+  workerDraining(workerId: string): Promise<boolean>;
+  drainWorker(workerId: string): Promise<void>;
+  /** The outgoing interpreter's last lines, for its replacement; read once. */
+  stashContext(callId: string, lines: string[]): Promise<void>;
+  takeContext(callId: string): Promise<string[]>;
 }
 
 export interface EventResult {
@@ -32,6 +40,11 @@ export interface EventResult {
   reason?: string;
 }
 export interface BeatReply {
+  /** Interpreter: this attempt is the one heard (a standby is not). */
+  active?: boolean;
+  /** Interpreter: a standby is up; leave at the next pause, handing over to attempt `next`. */
+  release?: boolean;
+  next?: number;
   stay: boolean;
   state?: string;
   language?: string;
@@ -101,11 +114,29 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
     async toolCall(callId, t) {
       await post(`/internal/calls/${callId}/tool-calls`, t).catch((err: unknown) => console.error('could not audit a tool call', err));
     },
-    heartbeat(callId, role, attempt, onLeave, everyMs = 1000, onBeat) {
+    async workerDraining(workerId) {
+      const res = await fetch(`${base}/internal/workers/${encodeURIComponent(workerId)}`, { headers: { 'x-internal-token': token }, signal: AbortSignal.timeout(2000) });
+      return res.ok ? Boolean(((await res.json()) as { draining?: boolean }).draining) : false;
+    },
+    async drainWorker(workerId) {
+      await post(`/internal/workers/${encodeURIComponent(workerId)}/drain`, {});
+    },
+    async stashContext(callId, lines) {
+      await post(`/internal/calls/${callId}/handover-context`, { lines }).catch(() => {});
+    },
+    async takeContext(callId) {
+      try {
+        const res = await fetch(`${base}/internal/calls/${callId}/handover-context`, { headers: { 'x-internal-token': token }, signal: AbortSignal.timeout(2000) });
+        return res.ok ? ((await res.json()) as { lines: string[] }).lines : [];
+      } catch {
+        return [];
+      }
+    },
+    heartbeat(callId, role, attempt, onLeave, everyMs = 1000, onBeat, workerId) {
       let left = false;
       const beat = async () => {
         try {
-          const reply = (await post(`/internal/calls/${callId}/heartbeat`, { role, attempt })) as BeatReply;
+          const reply = (await post(`/internal/calls/${callId}/heartbeat`, { role, attempt, ...(workerId ? { workerId } : {}) })) as BeatReply;
           onBeat?.(reply);
           const { stay } = reply;
           if (!stay && !left) {

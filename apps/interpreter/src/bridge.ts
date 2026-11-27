@@ -152,11 +152,14 @@ export interface Leg {
   process?: (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
   /** A fresh filter per track, applied before anything hears the audio (for example Krisp on the phone leg). */
   filter?: () => FrameProcessor<AudioFrame>;
+  /** Publish now, listen once this resolves: a standby has its track ready but hears nothing yet. */
+  ready?: Promise<void>;
 }
 
 /** One direction of interpretation: hears one speaker, publishes one track. */
-export async function runLeg({ from, speaker, to, trackName, process = (f) => f, filter }: Leg): Promise<() => void> {
+export async function runLeg({ from, speaker, to, trackName, process = (f) => f, filter, ready }: Leg): Promise<() => void> {
   const sink = await Sink.publish(to, trackName);
+  if (ready) await ready;
   return listen(
     from,
     speaker,

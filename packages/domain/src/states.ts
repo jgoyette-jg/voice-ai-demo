@@ -19,6 +19,10 @@ export interface Call {
   brief: Brief | null;
   /** Interpreter generation. Events from an older, dead interpreter are ignored. */
   bridgeAttempt: number;
+  /** A replacement standing by during a planned handover; it becomes `bridgeAttempt` when it completes. */
+  pendingAttempt: number | null;
+  /** The highest attempt ever issued. Every new interpreter gets the next one, so none is ever reused. */
+  lastAttempt: number;
   endReason: string | null;
 }
 
@@ -27,6 +31,8 @@ export const newCall = (): Call => ({
   operatorId: null,
   brief: null,
   bridgeAttempt: 0,
+  pendingAttempt: null,
+  lastAttempt: 0,
   endReason: null,
 });
 
@@ -73,9 +79,9 @@ export function transition(call: Call, event: CallEvent): Outcome {
       return call.state === 'offered' ? to({ state: 'ai_active' }) : no();
 
     case 'bridge_requested':
-      if (event.attempt !== call.bridgeAttempt + 1) return no();
-      if (call.state === 'claimed') return to({ state: 'bridging', bridgeAttempt: event.attempt });
-      if (call.state === 'degraded') return to({ bridgeAttempt: event.attempt });
+      if (event.attempt !== call.lastAttempt + 1) return no();
+      if (call.state === 'claimed') return to({ state: 'bridging', bridgeAttempt: event.attempt, lastAttempt: event.attempt });
+      if (call.state === 'degraded') return to({ bridgeAttempt: event.attempt, lastAttempt: event.attempt });
       return no();
 
     case 'bridge_ready':
@@ -84,13 +90,24 @@ export function transition(call: Call, event: CallEvent): Outcome {
         : no();
 
     case 'bridge_lost':
-      return (call.state === 'bridging' || call.state === 'live') && event.attempt === call.bridgeAttempt
-        ? to({ state: 'degraded' })
+      if (!((call.state === 'bridging' || call.state === 'live') && event.attempt === call.bridgeAttempt)) return no();
+      // A standby is already in the room: promote it rather than starting over. It reports ready.
+      return call.pendingAttempt !== null ? to({ state: 'degraded', bridgeAttempt: call.pendingAttempt, pendingAttempt: null }) : to({ state: 'degraded' });
+
+    case 'handover_requested':
+      return call.state === 'live' && call.pendingAttempt === null && event.attempt === call.lastAttempt + 1
+        ? to({ pendingAttempt: event.attempt, lastAttempt: event.attempt })
         : no();
+
+    case 'handover_completed':
+      return call.state === 'live' && call.pendingAttempt === event.attempt ? to({ bridgeAttempt: event.attempt, pendingAttempt: null }) : no();
+
+    case 'handover_cancelled': // the standby never reported; try again later with a new attempt
+      return call.pendingAttempt === event.attempt ? to({ pendingAttempt: null }) : no();
 
     case 'released': // tab closed or operator let go: back to the queue
       return WITH_OPERATOR.includes(call.state) && event.operatorId === call.operatorId
-        ? to({ state: 'offered', operatorId: null })
+        ? to({ state: 'offered', operatorId: null, pendingAttempt: null })
         : no();
 
     default: {

@@ -5,6 +5,10 @@ export interface CallView {
   id: string;
   state: CallState;
   bridgeAttempt: number;
+  /** A standby during a planned handover. */
+  pendingAttempt?: number | null;
+  /** The highest attempt ever issued; new interpreters get the next one. */
+  lastAttempt?: number;
   operatorId: string | null;
   createdAt: number;
   updatedAt: number;
@@ -24,13 +28,19 @@ export interface Observed {
   intakeRequestedAt?: number;
   /** When this process started watching the call. Heartbeats are in memory, so silence before it means nothing. */
   watchingSince?: number;
+  /** Last heartbeat from the standby of a pending handover. */
+  standbyBeatAt?: number;
+  /** Interpreters in the room, by the attempt each says it is. */
+  interpreters?: Array<{ identity: string; attempt: number }>;
 }
 
 export type Action =
   | { kind: 'apply'; body: CallEventBody; eventId: string }
   | { kind: 'dispatch'; attempt: number }
   /** The caller is with nobody: send the intake to keep them company and resume. */
-  | { kind: 'dispatch_intake' };
+  | { kind: 'dispatch_intake' }
+  /** Fencing by eviction: an interpreter that is neither active nor pending, removed by the server. */
+  | { kind: 'evict'; identity: string; attempt: number };
 
 export const LIMITS = {
   /** A room that never appears is a call that never connected. */
@@ -45,7 +55,7 @@ export const LIMITS = {
   beatMs: 5_000,
   /** An operator may lose their tab this long before the call goes back to the queue. */
   operatorGraceMs: 15_000,
-  maxAttempts: 5,
+  maxAttempts: 20,
 };
 
 /**
@@ -53,15 +63,34 @@ export const LIMITS = {
  * actions, and applying them goes through the state machine, so a stale or duplicate decision is
  * refused there rather than here. Event ids are deterministic so two reconcilers cannot double-act.
  */
+/**
+ * An interpreter is entitled to the room only as the active or the pending attempt of a call that has
+ * one. Anything else (replaced, handed over, cancelled, a hung process) is removed once it has had a
+ * moment to leave by itself.
+ */
+export function evictions(call: CallView, seen: Observed, now: number, graceMs = 2_000): Action[] {
+  if (now - call.updatedAt <= graceMs) return [];
+  const bridged = call.state === 'bridging' || call.state === 'live' || call.state === 'degraded';
+  return (seen.interpreters ?? [])
+    .filter((i) => !bridged || (i.attempt !== call.bridgeAttempt && i.attempt !== call.pendingAttempt))
+    .map((i) => ({ kind: 'evict' as const, identity: i.identity, attempt: i.attempt }));
+}
+
 export function plan(call: CallView, seen: Observed, now: number, limits = LIMITS): Action[] {
+  if (seen.roomExists === undefined) return [];
+  return [...evictions(call, seen, now), ...planState(call, seen, now, limits)];
+}
+
+function planState(call: CallView, seen: Observed, now: number, limits = LIMITS): Action[] {
   const age = now - call.createdAt;
   const sinceChange = now - call.updatedAt;
   const attempt = call.bridgeAttempt;
+  const last = Math.max(call.lastAttempt ?? 0, attempt);
   const apply = (body: CallEventBody, eventId: string): Action => ({ kind: 'apply', body, eventId });
   const nextInterpreter = (): Action[] =>
-    attempt >= limits.maxAttempts
+    last >= limits.maxAttempts
       ? [] // stays degraded: the operator still hears the original; a person must decide
-      : [apply({ type: 'bridge_requested', attempt: attempt + 1 }, `bridge-requested-${attempt + 1}`), { kind: 'dispatch', attempt: attempt + 1 }];
+      : [apply({ type: 'bridge_requested', attempt: last + 1 }, `bridge-requested-${last + 1}`), { kind: 'dispatch', attempt: last + 1 }];
 
   if (seen.roomExists === undefined) return []; // could not look: never act on a failed observation
   if (call.state === 'queued' || call.state === 'dialing') {
@@ -98,8 +127,15 @@ export function plan(call: CallView, seen: Observed, now: number, limits = LIMIT
       return sinceChange > 3_000 ? nextInterpreter() : [];
     case 'bridging':
       return !heardFrom && askedFor > limits.joinMs ? [apply({ type: 'bridge_lost', attempt }, `bridge-lost-${attempt}`)] : [];
-    case 'live':
-      return silentFor > limits.beatMs ? [apply({ type: 'bridge_lost', attempt }, `bridge-lost-${attempt}`)] : [];
+    case 'live': {
+      if (silentFor > limits.beatMs) return [apply({ type: 'bridge_lost', attempt }, `bridge-lost-${attempt}`)];
+      // A standby that never checked in: cancel, so the handover is asked for again with a new attempt.
+      const pending = call.pendingAttempt;
+      if (pending && seen.standbyBeatAt === undefined && sinceChange > limits.joinMs) {
+        return [apply({ type: 'handover_cancelled', attempt: pending }, `handover-cancelled-${pending}`)];
+      }
+      return [];
+    }
     case 'degraded': {
       // Degraded with attempt N means either N was lost, or N was asked for and has not reported.
       const pending = seen.requestedAt !== undefined && !heardFrom && askedFor <= limits.joinMs;

@@ -23,7 +23,11 @@
     "otel:up": "docker compose up -d otel",
     "eval:interp": "tsx --env-file=.env eval/interp/run.ts",
     "eval:interp:prompts": "tsx --env-file=.env eval/interp/prompts.ts",
-    "eval:call": "tsx --env-file=.env eval/sim/interpret.ts"
+    "eval:call": "tsx --env-file=.env eval/sim/interpret.ts",
+    "eval:outbound": "tsx --env-file=.env eval/sim/outbound.ts",
+    "eval:handover": "tsx --env-file=.env eval/sim/handover.ts",
+    "eval:diarize": "tsx --env-file=.env eval/interp/diarize.ts",
+    "drain": "tsx --env-file=.env scripts/drain.ts"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",

@@ -86,11 +86,14 @@ class Party {
     }
   }
 
+  /** When the last line started being spoken. */
+  startedAt = 0;
   /** Speaks a line in real time; returns when its last sample was sent. */
   async say(text: string): Promise<number> {
     const { samples, rate } = await synth('inworld/inworld-tts-2', this.voice.voice, this.voice.language, text);
     if (!this.source) await this.publishMic(rate);
     const n = rate / 100;
+    this.startedAt = Date.now();
     const start = performance.now();
     for (let i = 0; i < samples.length; i += n) {
       const chunk = new Int16Array(n);
@@ -111,7 +114,8 @@ class Party {
   }
 }
 
-const roomName = `call-interp-${Date.now().toString(36)}`;
+// Not `call-`: the API sends an intake to any unregistered call room with a caller and no agent.
+const roomName = `sim-interp-${Date.now().toString(36)}`;
 const caller = new Party('caller', { voice: 'Diego', language: 'es' }, 'es');
 const operator = new Party('operator', { voice: 'Ashley', language: 'en' }, 'en');
 const rooms = new RoomServiceClient(http, key, secret);
@@ -127,7 +131,7 @@ try {
   operator.room.on(RoomEvent.DataReceived, (payload, _p, _k, topic) => {
     if (topic === 'captions') captions.push(JSON.parse(new TextDecoder().decode(payload)));
   });
-  await new AgentDispatchClient(http, key, secret).createDispatch(roomName, 'interpreter', { metadata: JSON.stringify({ language: 'es' }) });
+  await new AgentDispatchClient(http, key, secret).createDispatch(roomName, process.env.INTERPRETER_AGENT_NAME ?? 'interpreter', { metadata: JSON.stringify({ language: 'es' }) });
   await until('the interpreter', () =>
     [...operator.room.remoteParticipants.values()].some((p) => p.attributes.role === 'interpreter' && p.trackPublications.size >= 2) ? true : undefined,
   );
@@ -141,14 +145,25 @@ try {
     { from: caller, to: operator, dir: 'caller->operator', line: 'Gracias. ¿Puedo tomarla con jugo de naranja?', expect: [/orange juice/i] },
   ];
   for (const x of exchanges) {
+    const previousReplyEnded = x.to.lastAudioAt;
     const ended = await x.from.say(x.line);
-    const firstAudio = await until(`${x.to.name} to hear the translation`, () => x.to.audioStarts.find((s) => s > ended - 300), 15_000);
+    // The interpreter starts on a clause as soon as it is committed, often before the speaker finishes
+    // the sentence. So: the first translated audio after this line began (and after the previous reply),
+    // which can come before the speaker ends (a negative delay)...
+    const firstAudio = await until(
+      `${x.to.name} to hear the translation`,
+      () => x.to.audioStarts.find((s) => s > Math.max(x.from.startedAt, previousReplyEnded + 100)),
+      15_000,
+    );
     latencies[x.dir]!.push(firstAudio - ended);
-    await x.to.quiet();
+    // ...and then the whole reply: audio after the speaker finished, then a pause.
+    await until('the rest of the reply', () => (x.to.lastAudioAt > ended ? true : undefined), 8_000).catch(() => {});
+    await x.to.quiet(2500);
     const text = x.to.heardSince(ended - 300);
     const missing = x.expect.filter((r) => !r.test(text));
     check(`${x.dir}: translated with the details intact`, missing.length === 0, missing.length ? `missing ${missing.join(' ')} in "${text}"` : text);
-    check(`${x.dir}: end of speech to first translated audio`, firstAudio - ended < 3000, `${firstAudio - ended} ms`);
+    const d = firstAudio - ended;
+    check(`${x.dir}: end of speech to first translated audio`, d < 3000, d < 0 ? `started ${-d} ms before the speaker finished` : `${d} ms`);
     // Never the speaker's own voice back at them.
     await sleep(500);
   }

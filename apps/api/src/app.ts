@@ -17,7 +17,7 @@ const ToolCallBody = z.object({
   durationMs: z.number().min(0),
 });
 const Stages = z.object({ direction: z.string().max(32) }).catchall(z.number().min(0).max(120_000));
-const Beat = z.object({ role: z.enum(['interpreter', 'intake']), attempt: z.number().int().min(0).default(0) });
+const Beat = z.object({ role: z.enum(['interpreter', 'intake']), attempt: z.number().int().min(0).default(0), workerId: z.string().max(100).optional() });
 // Workers supply the event id (so retries deduplicate); the API supplies the time.
 const WorkerEvent = z.object({ eventId: z.string().min(1).max(200) }).passthrough();
 
@@ -118,6 +118,21 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
   app.post('/api/outbound', async (req) => desk.queueOutbound(QueueBody.parse(req.body)));
   app.get('/api/outbound', async () => desk.outboundJobs());
 
+  // Draining. On Linux the worker's SIGTERM handler asks for this; anywhere, an operator script can.
+  const Worker = z.object({ id: z.string().min(1).max(100) });
+  app.post('/internal/workers/:id/drain', async (req) => {
+    await desk.drainWorker(Worker.parse(req.params).id);
+    return { ok: true };
+  });
+  app.get('/internal/workers/:id', async (req) => ({ draining: await desk.isDraining(Worker.parse(req.params).id) }));
+  app.get('/internal/calls/:id/interpreter', async (req) => (await desk.interpreterOf(Id.parse(req.params).id)) ?? {});
+  app.post('/internal/calls/:id/handover-context', async (req) => {
+    const { lines } = z.object({ lines: z.array(z.string().max(2000)).max(20) }).parse(req.body);
+    await desk.stashContext(Id.parse(req.params).id, lines);
+    return { ok: true };
+  });
+  app.get('/internal/calls/:id/handover-context', async (req) => ({ lines: await desk.takeContext(Id.parse(req.params).id) }));
+
   app.post('/internal/calls/:id/dial', async (req, reply) => {
     const { id } = Id.parse(req.params);
     const target = await desk.claimDial(id);
@@ -133,8 +148,8 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
 
   app.post('/internal/calls/:id/heartbeat', async (req) => {
     const { id } = Id.parse(req.params);
-    const { role, attempt } = Beat.parse(req.body);
-    return desk.heartbeat(id, role, attempt);
+    const { role, attempt, workerId } = Beat.parse(req.body);
+    return desk.heartbeat(id, role, attempt, workerId);
   });
 
   return app;

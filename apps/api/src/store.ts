@@ -25,6 +25,8 @@ interface Row {
   operator_id: string | null;
   brief: unknown;
   bridge_attempt: number;
+  pending_attempt: number | null;
+  last_attempt: number;
   end_reason: string | null;
   version: number;
   created_at: Date;
@@ -39,6 +41,8 @@ const toRecord = (r: Row): CallRecord => ({
   operatorId: r.operator_id,
   brief: r.brief === null ? null : Brief.parse(r.brief),
   bridgeAttempt: r.bridge_attempt,
+  pendingAttempt: r.pending_attempt,
+  lastAttempt: r.last_attempt,
   endReason: r.end_reason,
   version: r.version,
   createdAt: r.created_at,
@@ -158,10 +162,10 @@ export class Store {
       const next = outcome.call;
       const updated = await c.query<Row>(
         `UPDATE calls SET state = $3, operator_id = $4, brief = $5, bridge_attempt = $6, end_reason = $7,
-                          version = version + 1, updated_at = $8
+                          pending_attempt = $9, last_attempt = $10, version = version + 1, updated_at = $8
          WHERE id = $1 AND version = $2 RETURNING *`,
         // Times come from the caller's clock, the same one the reconciler judges them by.
-        [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason, event.at],
+        [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason, event.at, next.pendingAttempt, next.lastAttempt],
       );
       if (!updated.rows[0]) throw new VersionConflict(); // rolls back the event insert
       return { status: 'applied', call: toRecord(updated.rows[0]) };
