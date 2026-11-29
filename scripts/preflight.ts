@@ -42,5 +42,24 @@ try {
   warn('operator screen not answering', 'pnpm dev starts it');
 }
 
+// One tiny request: an exhausted credit allowance makes every model refuse, and a live call goes silent.
+console.log('\nModel access (LiveKit Inference):');
+try {
+  const { inference, initializeLogger, llm } = await import('@livekit/agents');
+  initializeLogger({ pretty: false, level: 'fatal' });
+  const model = new inference.LLM({ model: 'google/gemma-4-31b-it' });
+  let refusal = '';
+  model.on('error', (e: unknown) => (refusal = String((e as { error?: unknown }).error ?? e)));
+  const ctx = new llm.ChatContext();
+  ctx.addMessage({ role: 'user', content: 'Reply with the word ok.' });
+  let out = '';
+  for await (const chunk of model.chat({ chatCtx: ctx })) out += chunk.delta?.content ?? '';
+  if (out.trim()) ok('the LLM answers');
+  else if (/credit|quota/i.test(refusal)) warn('Inference credits are used up: every model request is refused, so calls would go silent', 'upgrade the LiveKit plan, or wait for the monthly allowance to reset');
+  else warn(`the LLM gave no answer (${refusal.slice(0, 120) || 'no error reported'})`, 'check LIVEKIT_* credentials and the LiveKit dashboard');
+} catch (err) {
+  warn(`could not reach LiveKit Inference (${err instanceof Error ? err.message : String(err)})`, 'check the network and LIVEKIT_* credentials');
+}
+
 console.log(problems ? `\n${problems} thing(s) to fix before a real demo.` : '\nReady for a real demo.');
 process.exit(problems ? 1 : 0);

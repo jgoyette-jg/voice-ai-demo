@@ -3,6 +3,8 @@ import { buildApp } from './app.ts';
 import { normalize } from '@desk/domain';
 import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
+import { Packs } from './packs.ts';
+import { defaultPackId } from '@desk/packs';
 import { liveKit } from './livekit.ts';
 import { connectRedis, redisBus, redisLease, redisLiveness } from './shared.ts';
 import { Store } from './store.ts';
@@ -16,6 +18,10 @@ function env(name: string): string {
 const store = new Store(new pg.Pool({ connectionString: env('DATABASE_URL') }));
 await store.migrate();
 const redis = await connectRedis(env('REDIS_URL'));
+// Workers subscribe to this: a publish or rollback is fetched before the next call needs it.
+const packChanges = redisBus<{ id: string; version: number }>(redis, 'desk:packs');
+const packs = new Packs(store.pool, (id, version) => packChanges.publish({ id, version }));
+await packs.seed();
 const desk = new Desk(
   store,
   liveKit(env('LIVEKIT_URL'), env('LIVEKIT_API_KEY'), env('LIVEKIT_API_SECRET')),
@@ -23,6 +29,7 @@ const desk = new Desk(
   redisLiveness(redis),
   redisBus(redis, 'desk:calls'),
   { queue: new Outbound(store.pool), allowlist: dialAllowlist() },
+  { store: packs, packId: defaultPackId() },
 );
 
 /**

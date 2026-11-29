@@ -500,3 +500,55 @@ Left for later steps, on purpose: the medication glossary is still defined in `@
 extractor defaults to it everywhere; it moves with the validators, step 2), the `request_person` tool
 description mentions the clinic (tools per pack), the brief schema, the eval sentences, and choosing a
 pack per call from the dialed number.
+
+## 14. Packs and tools are live data, cached, and pinned per call
+
+Decision 13 moved the clinic into a pack, but a compiled-in pack still meant a deploy for every wording
+change. Packs are now versioned JSON in Postgres (`pack_versions`, `packs`), validated before they are
+written, and edited live from the operator screen's Packs tab (or the API). A publish is a new version;
+a rollback points the pack at an older one; a version never changes once written.
+
+**Caching, and when a change takes effect.**
+- Each call is pinned, when it starts, to the active version of its pack, and keeps it to the end. An
+  edit applies to the next call, never mid-call: instructions changing halfway through a conversation,
+  or the brief changing shape under the operator, would be a bug. The pin is on the call record, so it
+  is always known which wording a call heard.
+- Workers cache versions for the life of the process (a version is immutable). The API announces every
+  publish and rollback on Redis (`desk:packs`); workers fetch the new version at once, and the intake
+  renders its greeting ahead, so the first call on a new version does not wait. If the API is
+  unreachable, a worker keeps the version it has; if it never answered, it uses the built-in copy.
+
+**Tools are pack data too.** A tool's description, JSON Schema parameters, phases, effect, timeout and
+on/off switch are in the pack; JSON Schema becomes zod at runtime (`z.fromJSONSchema`), and the schema
+the model sees was checked unchanged for every existing tool. What a tool does is a handler:
+- *Built-in handlers* (set language, request a person, add details, schedule a callback, end the call)
+  stay in code. Each declares what it needs; a pack whose schema does not supply it is refused at
+  publish, so a live edit can change a tool's wording but cannot break its code.
+- *Webhook tools* are new tools a pack defines: the agent POSTs the tool name, the model's arguments,
+  the call and the pack version to an HTTPS endpoint and gives the JSON answer back to the model.
+  Guardrails, because a pack is editable data and this is where data leaves the system: only hosts on
+  `WEBHOOK_ALLOWED_HOSTS` (checked at publish and again on every call by the worker), HTTPS except
+  localhost, no credentials in the URL, requests signed with HMAC-SHA256 over a timestamp and the body
+  with a secret held in an environment variable the pack only names, redirects refused, answers capped
+  at 16 KB and required to be a JSON object, a timeout, and the same audit (argument names only) as any
+  tool. The model's arguments can carry what a caller said: each endpoint is a recipient of health
+  information, a policy decision per pack that code cannot make.
+
+**Verified.**
+- Every clinic string and every tool schema rendered from the data pack matches what the compiled-in
+  code produced, byte for byte (fixture test).
+- Postgres tests: refusals (a built-in's needs, unknown handlers, hosts, plain http, credentials in a
+  URL, bad placeholders), ten simultaneous publishes get ten versions, rollback, and a call's pin
+  surviving a later publish. Cache tests: one fetch per version, announcements, rollback, stale while
+  the API is down, the built-in copy only if it never answered. Webhook tests against a local server:
+  the signature, six failure modes, two refusals that send nothing, a disabled tool not offered.
+- Live (`eval/sim/livePacks.ts`): call A starts; a new version with a new greeting and a webhook tool is
+  published mid-call; call B is pinned to it, hears the new greeting, asks "¿Tengo una cita el jueves?",
+  the tool is called with a valid signature, and B hears "Tiene una cita el jueves a las diez de la
+  mañana con el doctor Lee"; call A kept its version and never heard the new greeting.
+
+**Found on the way.** The project's LiveKit Inference credits ran out during the regression runs
+("MaxGatewayCredits", remaining 0): on the Build plan the allowance is a hard cap, every model request
+is refused, and a live call goes silent. `pnpm preflight` now makes one tiny request and says so. The
+interpretation and outbound simulations could not be rerun after it; the unit, real-model and live-pack
+checks above ran before it.

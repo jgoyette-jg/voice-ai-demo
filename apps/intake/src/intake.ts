@@ -1,12 +1,8 @@
 import { voice } from '@livekit/agents';
-import { activePack } from '@desk/packs';
+import type { PackBody } from '@desk/packs';
 import type { ToolRegistry } from '@desk/tools';
 import type { IntakeContext, Lang, Phase } from './tools.ts';
 
-const pack = activePack();
-export const BRIDGING: Record<Lang, string> = pack.intake.bridging;
-const INSTRUCTIONS = pack.intake.instructions;
-const WAITING = pack.intake.waiting;
 
 /**
  * The intake conversation. Phases decide which tools the model is offered: once a person has been
@@ -20,6 +16,8 @@ export class IntakeAgent extends voice.Agent {
   private ending = false;
   private handingOver = false;
   private readonly preamble: string;
+  private readonly base: string;
+  private readonly waiting: string;
 
   constructor(
     private readonly registry: ToolRegistry<IntakeContext>,
@@ -33,6 +31,8 @@ export class IntakeAgent extends voice.Agent {
       onEnd?: () => void;
       /** Extra instructions for this call, such as an outbound call's purpose. */
       preamble?: string;
+      /** The call's pack: the instructions and the waiting addendum come from it. */
+      pack: PackBody;
     },
   ) {
     const language = deps.language ?? 'en';
@@ -56,9 +56,12 @@ export class IntakeAgent extends voice.Agent {
       leaving: () => self.agent!.handingOver,
     };
     const preamble = deps.preamble ?? '';
-    super({ instructions: INSTRUCTIONS + preamble + (phase === 'waiting' ? WAITING : ''), tools: registry.forPhase(phase, context) });
+    const { instructions, waiting } = deps.pack.intake;
+    super({ instructions: instructions + preamble + (phase === 'waiting' ? waiting : ''), tools: registry.forPhase(phase, context) });
     self.agent = this;
     this.preamble = preamble;
+    this.base = instructions;
+    this.waiting = waiting;
     this.context = context;
     this.language = language;
     this.phaseNow = phase;
@@ -78,7 +81,7 @@ export class IntakeAgent extends voice.Agent {
   async enter(phase: Phase): Promise<void> {
     this.phaseNow = phase;
     await this.updateTools(this.registry.forPhase(phase, this.context));
-    await this.updateInstructions(INSTRUCTIONS + this.preamble + (phase === 'waiting' ? WAITING : ''));
+    await this.updateInstructions(this.base + this.preamble + (phase === 'waiting' ? this.waiting : ''));
   }
 
   /** Nobody took the call in time: back to intake, with a new offer round. */

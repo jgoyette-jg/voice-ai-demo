@@ -7,6 +7,9 @@ import { inference, initializeLogger, voice } from '@livekit/agents';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IntakeAgent } from '../src/intake.ts';
 import { intakeRegistry } from '../src/tools.ts';
+import { BUILT_IN } from '@desk/packs';
+
+const CLINIC = BUILT_IN.clinic!;
 
 initializeLogger({ pretty: false, level: 'warn' });
 
@@ -50,7 +53,7 @@ afterEach(async () => {
 
 async function start(api = fakeDesk(), opts: { language?: 'en' | 'es'; phase?: 'intake' | 'waiting' } = {}) {
   const languages: string[] = [];
-  const agent = new IntakeAgent(intakeRegistry(), { callId: 'c1', desk: api.desk, ...opts, onLanguage: (l) => void languages.push(l) });
+  const agent = new IntakeAgent(intakeRegistry(CLINIC), { callId: 'c1', desk: api.desk, pack: CLINIC, ...opts, onLanguage: (l) => void languages.push(l) });
   session = new voice.AgentSession({ llm: new inference.LLM({ model: MODEL }) });
   await session.start({ agent });
   return { agent, api, languages, run: (userInput: string) => session!.run({ userInput }).wait() };

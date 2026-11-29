@@ -1,14 +1,10 @@
 import { compare, extract, isCritical } from '@desk/domain';
-import { activePack } from '@desk/packs';
+import { BUILT_IN, glossaryText, type PackBody } from '@desk/packs';
 import { llm } from '@livekit/agents';
 
 export type Lang = 'en' | 'es';
 const NAMES: Record<Lang, string> = { en: 'English', es: 'Spanish' };
 
-const pack = activePack();
-const glossary = Object.entries(pack.glossary)
-  .map(([canonical, forms]) => `${canonical}: ${forms.join(', ')}`)
-  .join('; ');
 
 export interface TranslationRequest {
   text: string;
@@ -20,9 +16,13 @@ export interface TranslationRequest {
   recent?: string;
   /** Set on a retry: what the previous translation got wrong. */
   correction?: string;
+  /** The call's pack: the setting and the glossary. The built-in clinic when not given (evals). */
+  pack?: PackBody;
 }
 
 export function translationContext(r: TranslationRequest): llm.ChatContext {
+  const pack = r.pack ?? BUILT_IN.clinic!;
+  const glossary = glossaryText(pack);
   const ctx = new llm.ChatContext();
   ctx.addMessage({
     role: 'system',

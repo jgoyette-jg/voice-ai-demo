@@ -6,7 +6,8 @@ export interface DeskClient {
    */
   claimDial(callId: string): Promise<{ jobId: string; phone: string; language: 'en' | 'es'; label: string; reason: string } | 'taken' | undefined>;
   dialOutcome(callId: string, outcome: string): Promise<void>;
-  register(room: string): Promise<{ id: string } | undefined>;
+  /** Registers the call; the answer includes the pack version it is pinned to. */
+  register(room: string): Promise<{ id: string; pack?: { id: string; version: number } | null } | undefined>;
   /** The outcome as the API's state machine saw it; undefined if the API could not be reached. */
   event(callId: string, eventId: string, body: Record<string, unknown>): Promise<EventResult | undefined>;
   toolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void>;

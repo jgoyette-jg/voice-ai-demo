@@ -1,0 +1,105 @@
+import { BUILT_IN, type PackBody } from '@desk/packs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PackInvalid, Packs } from '../src/packs.ts';
+import type { Store } from '../src/store.ts';
+import { testStore } from './db.ts';
+
+let store: Store;
+let drop: () => Promise<void>;
+let packs: Packs;
+const announced: Array<{ id: string; version: number }> = [];
+beforeAll(async () => {
+  ({ store, drop } = await testStore());
+  packs = new Packs(store.pool, async (id, version) => void announced.push({ id, version }), new Set(['hooks.example.com', 'localhost']));
+  await packs.seed();
+});
+afterAll(() => drop());
+
+const clinic = (): PackBody => structuredClone(BUILT_IN.clinic!);
+const issuesOf = async (body: unknown) => {
+  try {
+    await packs.publish('scratch', body);
+    return [];
+  } catch (err) {
+    if (err instanceof PackInvalid) return err.issues;
+    throw err;
+  }
+};
+
+describe('seeding', () => {
+  it('the built-in clinic is version 1 and active; seeding again changes nothing', async () => {
+    await packs.seed();
+    expect(await packs.active('clinic')).toMatchObject({ id: 'clinic', version: 1 });
+    expect(await packs.versions('clinic')).toHaveLength(1);
+  });
+});
+
+describe('what a publish refuses', () => {
+  it('a built-in tool whose schema no longer gives its handler what it needs', async () => {
+    const b = clinic();
+    const req = b.tools.find((t) => t.name === 'request_person')!;
+    delete (req.parameters.properties as Record<string, unknown>).facts;
+    expect(await issuesOf(b)).toEqual([expect.stringMatching(/request_person handler needs a required array "facts"/)]);
+  });
+  it('a handler that does not exist', async () => {
+    const b = clinic();
+    b.tools[0]!.handler = { kind: 'builtin', name: 'launch_rocket' };
+    expect((await issuesOf(b)).join()).toMatch(/no built-in handler "launch_rocket"/);
+  });
+  it('a webhook to a host that is not allowed, over plain http, or with credentials in the URL', async () => {
+    const hook = (url: string) => {
+      const b = clinic();
+      b.tools.push({ name: 'lookup_claim', description: 'Look up the status of an insurance claim by its number.', parameters: { type: 'object', properties: {} }, phases: ['intake'], effect: 'read', enabled: true, handler: { kind: 'webhook', url, secretEnv: 'CLAIMS_SECRET' } });
+      return b;
+    };
+    expect((await issuesOf(hook('https://evil.example.net/x'))).join()).toMatch(/not in WEBHOOK_ALLOWED_HOSTS/);
+    expect((await issuesOf(hook('http://hooks.example.com/x'))).join()).toMatch(/must be https/);
+    expect((await issuesOf(hook('https://u:p@hooks.example.com/x'))).join()).toMatch(/no credentials in the URL/);
+    expect(await issuesOf(hook('https://hooks.example.com/claims'))).toEqual([]);
+    expect(await issuesOf(hook('http://localhost:9999/claims'))).toEqual([]); // development
+  });
+  it('a placeholder the template cannot fill, and a preamble that never names the person', async () => {
+    const b = clinic();
+    b.outbound.opening.en = 'Hello {name}';
+    b.outbound.preamble = 'You are calling about {why}.';
+    const issues = (await issuesOf(b)).join(' | ');
+    expect(issues).toMatch(/\{name\} is not a placeholder/);
+    expect(issues).toMatch(/must name the person with \{label\}/);
+  });
+  it('a malformed pack, with the path to the problem', async () => {
+    expect((await issuesOf({ name: 'x' })).join()).toMatch(/voices/);
+  });
+});
+
+describe('versions', () => {
+  it('a publish is the next version, active at once, and announced', async () => {
+    const b = clinic();
+    b.intake.bridging.es = 'Ya encontré a una persona. Le comunico.';
+    const { version } = await packs.publish('clinic', b, 'warmer bridging line');
+    expect(version).toBe(2);
+    expect((await packs.active('clinic')).body.intake.bridging.es).toBe('Ya encontré a una persona. Le comunico.');
+    expect(announced.at(-1)).toEqual({ id: 'clinic', version: 2 });
+  });
+  it('ten editors publishing at once get ten different versions', async () => {
+    const results = await Promise.all(Array.from({ length: 10 }, () => packs.publish('race', clinic())));
+    expect(new Set(results.map((r) => r.version))).toEqual(new Set(Array.from({ length: 10 }, (_, i) => i + 1)));
+  });
+  it('a rollback points at an older version without changing it', async () => {
+    await packs.activate('clinic', 1);
+    expect(await packs.active('clinic')).toMatchObject({ version: 1 });
+    expect((await packs.version('clinic', 2)).body.intake.bridging.es).toBe('Ya encontré a una persona. Le comunico.');
+    await packs.activate('clinic', 2);
+  });
+});
+
+describe('a call keeps its version', () => {
+  it('is pinned once when it starts; a later publish does not change it', async () => {
+    const call = await store.create('inbound');
+    expect(await packs.pin(call.id, 'clinic')).toEqual({ id: 'clinic', version: 2 });
+    await packs.publish('clinic', clinic(), 'later edit');
+    expect(await packs.pin(call.id, 'clinic')).toEqual({ id: 'clinic', version: 2 });
+    expect((await store.get(call.id)).pack).toEqual({ id: 'clinic', version: 2 });
+    const next = await store.create('inbound');
+    expect(await packs.pin(next.id, 'clinic')).toEqual({ id: 'clinic', version: 3 });
+  });
+});

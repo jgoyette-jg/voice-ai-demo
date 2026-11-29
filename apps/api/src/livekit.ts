@@ -15,7 +15,7 @@ export interface InterpreterSeen {
 export interface LiveKit {
   url: string;
   /** Sends a new interpreter into the call room. Never restarted by LiveKit: the reconciler decides. */
-  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string; standby?: boolean }): Promise<void>;
+  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string; standby?: boolean; pack?: { id: string; version: number } }): Promise<void>;
   operatorToken(room: string, operatorId: string): Promise<string>;
   /** `undefined` when LiveKit could not be asked. */
   observe(room: string): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean; interpreters: InterpreterSeen[] } | undefined>;
@@ -25,7 +25,7 @@ export interface LiveKit {
   /** Call rooms that exist now; `undefined` when LiveKit could not be asked. */
   callRooms(): Promise<RoomSeen[] | undefined>;
   /** With a call id, the intake resumes that call instead of registering a new one. */
-  dispatchIntake(room: string, meta?: { callId: string; outbound?: boolean; language?: string }): Promise<void>;
+  dispatchIntake(room: string, meta?: { callId: string; outbound?: boolean; language?: string; pack?: { id: string; version: number } }): Promise<void>;
 }
 
 export function liveKit(url: string, key: string, secret: string): LiveKit {

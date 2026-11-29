@@ -96,3 +96,21 @@ button.link { border: 0; padding: 0; background: none; color: var(--accent); }
 .seg.queue { background: #b9bfca; }
 .latency .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 11.5px; color: var(--muted); }
 .latency .legend i { width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+
+/* Packs: list and versions on the left, the JSON editor on the right. */
+header nav { display: flex; gap: 4px; margin-left: 12px; }
+.tab { background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 10px; color: var(--muted); cursor: pointer; }
+.tab.on { border-color: var(--line); color: var(--ink); background: var(--card); }
+.packs { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 16px; padding: 16px; }
+@media (max-width: 760px) { .packs { grid-template-columns: 1fr; } }
+.packs aside { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.pack { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+.pack.selected { border-color: var(--accent); }
+.versions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.versions li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.editor { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.editor textarea { width: 100%; min-height: 55vh; font: 12.5px/1.5 ui-monospace, Consolas, monospace; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 10px; box-sizing: border-box; }
+.editor .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.editor .actions input { flex: 1; min-width: 180px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.issues { margin: 0; padding-left: 1.2em; color: var(--bad); font-size: 13px; display: grid; gap: 4px; }
+.editor .ok { color: var(--ok); margin: 0; }

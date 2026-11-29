@@ -1,18 +1,20 @@
-import { clinic } from './clinic.ts';
-import type { DomainPack } from './types.ts';
+import seed from '../seed/clinic.json' with { type: 'json' };
+import { type Pack, PackBody } from './schema.ts';
 
-export * from './types.ts';
-export { clinic };
-
-const PACKS: Record<string, DomainPack> = { clinic };
+export * from './cache.ts';
+export * from './render.ts';
+export * from './schema.ts';
 
 /**
- * The pack this process serves, from DESK_PACK (default: the clinic). One pack per deployment for now;
- * choosing it per call, from the dialed number, is a later step.
+ * The packs the code ships with: the first version of each, seeded into the database by the API and
+ * used by an agent only if the API has never answered. After that, packs are data, edited live.
  */
-export function activePack(): DomainPack {
-  const id = process.env.DESK_PACK ?? 'clinic';
-  const pack = PACKS[id];
-  if (!pack) throw new Error(`DESK_PACK=${id}: no such pack (known: ${Object.keys(PACKS).join(', ')})`);
-  return pack;
+export const BUILT_IN: Record<string, PackBody> = { clinic: PackBody.parse(seed) };
+
+export function builtIn(id: string): Pack | undefined {
+  const body = BUILT_IN[id];
+  return body ? { id, version: 0, body } : undefined;
 }
+
+/** The pack a deployment serves when nothing else says (DESK_PACK, default the clinic). */
+export const defaultPackId = () => process.env.DESK_PACK ?? 'clinic';

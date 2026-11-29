@@ -5,6 +5,8 @@ import pg from 'pg';
 
 export interface CallRecord extends Call {
   id: string;
+  /** The pack version this call was pinned to when it started. */
+  pack: { id: string; version: number } | null;
   direction: 'inbound' | 'outbound';
   room: string;
   version: number;
@@ -27,6 +29,8 @@ interface Row {
   bridge_attempt: number;
   pending_attempt: number | null;
   last_attempt: number;
+  pack_id: string | null;
+  pack_version: number | null;
   end_reason: string | null;
   version: number;
   created_at: Date;
@@ -43,6 +47,7 @@ const toRecord = (r: Row): CallRecord => ({
   bridgeAttempt: r.bridge_attempt,
   pendingAttempt: r.pending_attempt,
   lastAttempt: r.last_attempt,
+  pack: r.pack_id && r.pack_version ? { id: r.pack_id, version: r.pack_version } : null,
   endReason: r.end_reason,
   version: r.version,
   createdAt: r.created_at,

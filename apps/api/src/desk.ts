@@ -5,6 +5,7 @@ import type { LiveKit } from './livekit.ts';
 import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
+import type { Packs } from './packs.ts';
 import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
@@ -19,6 +20,8 @@ export interface CallSummary {
   endReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The pack version this call uses, start to finish. */
+  pack: { id: string; version: number } | null;
 }
 export const summarize = (c: CallRecord): CallSummary => ({
   id: c.id,
@@ -31,6 +34,7 @@ export const summarize = (c: CallRecord): CallSummary => ({
   endReason: c.endReason,
   createdAt: c.createdAt.toISOString(),
   updatedAt: c.updatedAt.toISOString(),
+  pack: c.pack,
 });
 
 export type ClaimResult =
@@ -67,7 +71,16 @@ export class Desk {
     private readonly liveness: Liveness = memoryLiveness(),
     private readonly bus: Bus<CallSummary> = memoryBus(),
     private readonly outbound?: { queue: Outbound; allowlist: ReadonlySet<string> },
+    /** Domain packs; calls are pinned to the active version of `packId` when they start. */
+    readonly packs?: { store: Packs; packId: string },
   ) {}
+
+  /** Pins a call to its pack's active version, once; the record is re-read so the pin goes out with it. */
+  private async pinned(call: CallRecord): Promise<CallRecord> {
+    if (call.pack || !this.packs) return call;
+    await this.packs.store.pin(call.id, this.packs.packId).catch((err: unknown) => console.error(`call ${call.id}: pinning the pack failed`, err));
+    return this.store.get(call.id);
+  }
 
   /**
    * One dialer pass, run by the leader only. Each due job that passes the gate gets a call record and an
@@ -85,7 +98,7 @@ export class Desk {
         const call = await this.register(room, 'outbound');
         await this.outbound.queue.attachCall(job.id, call.id);
         await this.apply(call.id, { type: 'dialing' }, 'dialing');
-        await this.lk.dispatchIntake(room, { callId: call.id, outbound: true, language: job.contact.language });
+        await this.lk.dispatchIntake(room, { callId: call.id, outbound: true, language: job.contact.language, ...(call.pack ? { pack: call.pack } : {}) });
         console.log(`outbound ${job.id.slice(0, 8)}: attempt ${job.attempts}, call ${call.id.slice(0, 8)}`);
       } catch (err) {
         console.error(`outbound ${job.id.slice(0, 8)} could not start`, err);
@@ -127,7 +140,7 @@ export class Desk {
 
   /** Called by the intake agent when it answers. Idempotent per room. */
   async register(room: string, direction: 'inbound' | 'outbound'): Promise<CallSummary> {
-    const call = summarize(await this.store.createForRoom(direction, room, new Date(this.now())));
+    const call = summarize(await this.pinned(await this.store.createForRoom(direction, room, new Date(this.now()))));
     await this.bus.publish(call);
     return call;
   }
@@ -213,7 +226,7 @@ export class Desk {
     console.log(`call ${call.id.slice(0, 8)}: handing interpreter ${call.bridgeAttempt} over to ${attempt}`);
     await this.liveness.requested(call.id, attempt, this.now());
     await this.lk
-      .dispatchInterpreter(call.room, { callId: call.id, attempt, standby: true, ...(call.brief ? { language: call.brief.language } : {}) })
+      .dispatchInterpreter(call.room, { callId: call.id, attempt, standby: true, ...(call.brief ? { language: call.brief.language } : {}), ...(call.pack ? { pack: call.pack } : {}) })
       .catch((err: unknown) => console.error('standby dispatch failed', err));
   }
 
@@ -315,7 +328,7 @@ export class Desk {
       } else if (action.kind === 'dispatch_intake') {
         this.intakeSent.set(call.id, this.now());
         console.warn(`call ${call.id}: ${call.state} with no intake; sending one`);
-        await this.lk.dispatchIntake(call.room, { callId: call.id }).catch((err: unknown) => console.error('intake dispatch failed', err));
+        await this.lk.dispatchIntake(call.room, { callId: call.id, ...(call.pack ? { pack: call.pack } : {}) }).catch((err: unknown) => console.error('intake dispatch failed', err));
       } else {
         await this.dispatch(call, action.attempt);
       }
@@ -334,7 +347,7 @@ export class Desk {
     await this.liveness.requested(call.id, attempt, this.now());
     try {
       const language = call.brief?.language === 'en' || call.brief?.language === 'es' ? call.brief.language : undefined;
-      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt, ...(language ? { language } : {}) });
+      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt, ...(language ? { language } : {}), ...(call.pack ? { pack: call.pack } : {}) });
     } catch (err) {
       // The reconciler sees no heartbeat within its join limit and asks again.
       console.error(`call ${call.id}: dispatching interpreter ${attempt} failed`, err);

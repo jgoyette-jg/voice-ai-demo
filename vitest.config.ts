@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['packages/**/*.test.ts', 'apps/**/*.test.ts'],
-    exclude: ['**/node_modules/**', 'apps/intake/test/**'],
+    exclude: ['**/node_modules/**', 'apps/intake/test/intake.test.ts'],
     testTimeout: 20_000,
     fileParallelism: false,
   },

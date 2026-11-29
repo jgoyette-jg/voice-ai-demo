@@ -1,4 +1,5 @@
-import { activePack } from '@desk/packs';
+import { keyterms, type PackBody } from '@desk/packs';
+import { packFor } from './packs.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -24,16 +25,18 @@ interface Assignment {
   standby?: boolean;
   /** Which interpreting engine: the cascade (default) or OpenAI's speech-to-speech translation. */
   engine?: 'cascade' | 's2s';
+  /** The pack version the call is pinned to. */
+  pack?: { id: string; version: number };
 }
 
 type LegProcess = (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
 
-const pack = activePack();
-const VOICES: Record<Lang, string> = pack.voices;
-const KEYTERMS = [...new Set(Object.values(pack.glossary).flat())];
 
 /** Models chosen by measurement: docs/models.md. */
-function models() {
+/** Models chosen by measurement; the call's pack supplies the voices and the terms prompted to speech-to-text. */
+function models(pack: PackBody) {
+  const VOICES = pack.voices;
+  const KEYTERMS = keyterms(pack);
   return {
     // Medication names prompted to the recognizer: the guard cannot catch a name misheard before translation.
     // Diarization on the caller's leg: a family member on speakerphone shows as another voice
@@ -63,7 +66,10 @@ function models() {
  */
 export default defineAgent({
   // Before any job: the SDK's job span must have a provider to go to (see otel.ts).
-  prewarm: async () => void initTelemetry('desk-interpreter'),
+  prewarm: async () => {
+    initTelemetry('desk-interpreter');
+    void packFor().catch(() => {}); // the active pack, fetched before any call needs it
+  },
   entry: async (ctx: JobContext) => {
     const room = ctx.room;
     const job: Assignment | undefined = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : undefined;
@@ -71,6 +77,8 @@ export default defineAgent({
     const callId = job?.callId;
     const attempt = job?.attempt ?? 0;
     const standby = job?.standby === true;
+    // The call's pack, pinned when the call started; read before anything is built from it.
+    const pack = await packFor(job?.pack);
     reportCpu(ctx, attempt);
     // Where a job's start-up time goes: a pre-started process has been up a while; a cold one has not.
     const entered = performance.now();
@@ -171,7 +179,7 @@ export default defineAgent({
       toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000 });
       toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000 });
     } else if (translating) {
-      const m = models();
+      const m = models(pack.body);
       conversation = new Conversation(known);
       const talk = conversation;
       const sendCaption = (c: Caption) =>
@@ -194,7 +202,7 @@ export default defineAgent({
         sendMetric({ type: 'guard', direction: g.direction, voiced: g.voiced, retried: g.retried });
         console.log(`guard ${g.direction}: ${g.voiced ? (g.retried ? 'voiced after a retry' : 'voiced') : `NOT voiced (${g.reasons.join('; ')})`}`);
       };
-      const deps = { llm: m.llm, tts: m.tts, conversation: talk, onCaption: sendCaption, onStages, onGuard, activity };
+      const deps = { llm: m.llm, tts: m.tts, conversation: talk, onCaption: sendCaption, onStages, onGuard, activity, pack: pack.body };
       toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
         speaker: 'caller',
         from: () => talk.callerLanguage,

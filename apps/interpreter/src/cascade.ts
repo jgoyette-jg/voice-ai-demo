@@ -1,9 +1,7 @@
 import { inference, type llm, stt as sttTypes, telemetry } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { context as otelContext, trace } from '@opentelemetry/api';
-import { activePack } from '@desk/packs';
-
-const roles = activePack().interpretation;
+import { BUILT_IN, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
 import { guardedTranslate, invented, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 
@@ -125,6 +123,8 @@ export interface CascadeDeps {
   activity?: Activity;
   /** The caller's line only: speaker labels, numbered. */
   voices?: Voices;
+  /** The call's pack: how the prompt names each side, the setting, the glossary. */
+  pack?: PackBody;
   stt: () => inference.STT<any>;
   llm: llm.LLM;
   tts: (language: Lang) => inference.TTS<any>;
@@ -185,6 +185,8 @@ function channel<T>(): Channel<T> {
  * order. A sentence that arrives while another is playing waits; nothing is dropped.
  */
 export function cascade(deps: CascadeDeps, dir: Direction) {
+  const pack = deps.pack ?? BUILT_IN.clinic!;
+  const roles = pack.interpretation;
   return async function* (frames: AsyncIterable<AudioFrame>, signal: AbortSignal): AsyncIterable<AudioFrame> {
     const stt = deps.stt();
     const stream = stt.stream();
@@ -304,6 +306,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         to,
         // With more than one voice on the line, the model must not assume it is the patient talking.
         speaker: dir.speaker === 'caller' ? ((deps.voices?.count ?? 0) > 1 ? roles.callerUnsure : roles.caller) : roles.staff,
+        pack,
         recent: deps.conversation.recent(),
       };
       deps.conversation.add(dir.speaker, text);

@@ -1,1 +1,1 @@
-{"name":"@desk/api","private":true,"type":"module","dependencies":{"@desk/domain":"workspace:*","fastify":"^5.12.8","livekit-server-sdk":"^2.20.1","pg":"^8.23.1","redis":"^6.4.0","zod":"^4.6.7"}}
+{"name":"@desk/api","private":true,"type":"module","dependencies":{"@desk/domain":"workspace:*","@desk/packs":"workspace:*","fastify":"^5.12.8","livekit-server-sdk":"^2.20.1","pg":"^8.23.1","redis":"^6.4.0","zod":"^4.6.7"}}

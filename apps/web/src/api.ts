@@ -11,6 +11,8 @@ export interface Call {
   endReason: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The pack version this call uses, start to finish. */
+  pack: { id: string; version: number } | null;
 }
 
 export type Claim = { status: 'ok'; call: Call; url: string; token: string } | { status: 'conflict'; call: Call; reason: string };

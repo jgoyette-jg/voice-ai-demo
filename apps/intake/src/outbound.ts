@@ -1,5 +1,4 @@
 import { normalize } from '@desk/domain';
-import { activePack } from '@desk/packs';
 import { voice } from '@livekit/agents';
 import { type Room, RoomEvent } from '@livekit/rtc-node';
 import { SipClient, TwirpError } from 'livekit-server-sdk';
@@ -19,16 +18,6 @@ export interface DialTarget {
 
 export type DialOutcome = 'human' | 'uncertain' | 'voicemail' | 'ivr' | 'unavailable' | 'no_answer' | 'busy' | 'failed' | 'refused';
 
-const pack = activePack();
-
-export function preamble(t: DialTarget): string {
-  return pack.outbound.preamble(t);
-}
-
-export const OPENING: Record<Lang, (label: string) => string> = pack.outbound.opening;
-
-/** Left on a machine. No name, no reason, nothing about health: anyone may hear a voicemail. */
-export const VOICEMAIL: Record<Lang, string> = pack.outbound.voicemail;
 
 /** Numbers this worker will ever dial: checked here as well as in the API's gate. */
 function allowed(phone: string): boolean {

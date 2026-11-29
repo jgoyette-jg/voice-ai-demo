@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type Call, claim, hangUp, release, useCalls } from './api.ts';
 import { useCallRoom, type GuardCounts, type SentenceTiming } from './useCallRoom.ts';
+import { PacksPage } from './Packs.tsx';
 
 const STATE_LABEL: Record<Call['state'], string> = {
   queued: 'Queued',
@@ -25,6 +26,8 @@ export function App() {
   const [operatorId, setOperatorId] = useOperatorId();
   const [joined, setJoined] = useState<{ callId: string; url: string; token: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<'calls' | 'packs'>(() => (location.hash === '#packs' ? 'packs' : 'calls'));
+  const show = (v: 'calls' | 'packs') => ((location.hash = v === 'packs' ? 'packs' : ''), setView(v));
   const active = joined ? calls.find((c) => c.id === joined.callId) : undefined;
 
   // The call ended or went back to the queue without us: leave the room.
@@ -49,11 +52,16 @@ export function App() {
       <header>
         <h1>Call desk</h1>
         <span className={connected ? 'dot ok' : 'dot'} title={connected ? 'Live updates' : 'Reconnecting to the API'} />
+        <nav>
+          <button className={view === 'calls' ? 'tab on' : 'tab'} onClick={() => show('calls')}>Calls</button>
+          <button className={view === 'packs' ? 'tab on' : 'tab'} onClick={() => show('packs')} disabled={!!joined}>Packs</button>
+        </nav>
         <span className="who">
           {operatorId} <button className="link" onClick={() => setOperatorId('')} disabled={!!joined}>switch</button>
         </span>
       </header>
       {notice && <p className="notice">{notice}</p>}
+      {view === 'packs' ? <PacksPage /> : (
       <main>
         <section className="queue">
           <h2>Calls</h2>
@@ -76,6 +84,7 @@ export function App() {
           )}
         </section>
       </main>
+      )}
     </div>
   );
 }
@@ -102,7 +111,7 @@ function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; bus
     <article className={`call ${call.state}`}>
       <div className="row">
         <span className={`badge ${call.state}`}>{STATE_LABEL[call.state]}</span>
-        <span className="muted">{call.direction} · {waiting}</span>
+        <span className="muted">{call.direction} · {waiting}{call.pack ? ` · ${call.pack.id} v${call.pack.version}` : ''}</span>
       </div>
       {call.brief && (
         <div className="brief">

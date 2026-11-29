@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { CallSummary, Desk } from './desk.ts';
 import { DIAL_OUTCOMES } from './outbound.ts';
+import { PackInvalid, PackNotFound } from './packs.ts';
 import { CallNotFound } from './store.ts';
 
 const OperatorBody = z.object({ operatorId: z.string().regex(/^[\w.-]{1,64}$/) });
@@ -132,6 +133,44 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     return { ok: true };
   });
   app.get('/internal/calls/:id/handover-context', async (req) => ({ lines: await desk.takeContext(Id.parse(req.params).id) }));
+
+  // Domain packs (docs/decisions.md, 14): versioned, validated, live. Operators edit; workers read.
+  const PackId = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/) });
+  const PackVersion = PackId.extend({ version: z.coerce.number().int().min(1) });
+  const packs = () => {
+    if (!desk.packs) throw new Error('packs are not configured');
+    return desk.packs.store;
+  };
+  const packErrors = async (reply: FastifyReply, run: () => Promise<unknown>) => {
+    try {
+      return await run();
+    } catch (err) {
+      if (err instanceof PackInvalid) return reply.code(422).send({ error: 'invalid pack', issues: err.issues });
+      if (err instanceof PackNotFound) return reply.code(404).send({ error: `no such pack: ${err.message}` });
+      throw err;
+    }
+  };
+  app.get('/api/packs', async () => packs().list());
+  app.get('/api/packs/:id', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
+  app.get('/api/packs/:id/versions', async (req) => packs().versions(PackId.parse(req.params).id));
+  app.get('/api/packs/:id/versions/:version', async (req, reply) => {
+    const { id, version } = PackVersion.parse(req.params);
+    return packErrors(reply, () => packs().version(id, version));
+  });
+  app.post('/api/packs/:id/validate', async (req) => ({ issues: packs().validate((req.body as { body?: unknown })?.body) }));
+  app.post('/api/packs/:id', async (req, reply) => {
+    const { body, note } = z.object({ body: z.unknown(), note: z.string().max(200).optional() }).parse(req.body);
+    return packErrors(reply, () => packs().publish(PackId.parse(req.params).id, body, note));
+  });
+  app.post('/api/packs/:id/activate', async (req, reply) => {
+    const { version } = z.object({ version: z.number().int().min(1) }).parse(req.body);
+    return packErrors(reply, async () => (await packs().activate(PackId.parse(req.params).id, version), { ok: true }));
+  });
+  app.get('/internal/packs/:id', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
+  app.get('/internal/packs/:id/versions/:version', async (req, reply) => {
+    const { id, version } = PackVersion.parse(req.params);
+    return packErrors(reply, () => packs().version(id, version));
+  });
 
   app.post('/internal/calls/:id/dial', async (req, reply) => {
     const { id } = Id.parse(req.params);

@@ -30,5 +30,305 @@
     "insulina",
     "amoxicillin",
     "amoxicilina"
-  ]
+  ],
+  "tools": {
+    "intake": [
+      {
+        "name": "set_language",
+        "description": "Switch the call to the language the caller is speaking. Call it as soon as the caller speaks Spanish, or switches back to English.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "language": {
+              "type": "string",
+              "enum": [
+                "en",
+                "es"
+              ]
+            }
+          },
+          "required": [
+            "language"
+          ],
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "language": {
+              "type": "string",
+              "enum": [
+                "en",
+                "es"
+              ]
+            }
+          },
+          "required": [
+            "language"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "request_person",
+        "description": "Ask for a clinic staff member to take the call. Use it when the caller asks for a person, needs clinical advice, or once you know why they are calling. Pass what you learned; do not tell the caller anyone is coming unless this succeeds.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "description": "Why they are calling, one sentence. Always in English: the staff member reads English."
+            },
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Every detail the caller gave: medication names with doses, symptoms, dates. One per item, in English."
+            },
+            "openQuestions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What the staff member still needs to ask"
+            }
+          },
+          "required": [
+            "reason",
+            "facts",
+            "openQuestions"
+          ],
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string",
+              "description": "Why they are calling, one sentence. Always in English: the staff member reads English."
+            },
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Every detail the caller gave: medication names with doses, symptoms, dates. One per item, in English."
+            },
+            "openQuestions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What the staff member still needs to ask"
+            }
+          },
+          "required": [
+            "reason",
+            "facts",
+            "openQuestions"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "schedule_callback",
+        "description": "Arrange for clinic staff to call the caller back. Use it when the caller prefers a callback to waiting. Needs their phone number and when to call.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "phone": {
+              "type": "string",
+              "description": "The number to call back, digits only"
+            },
+            "when": {
+              "type": "string",
+              "description": "When they want the call, in their words"
+            }
+          },
+          "required": [
+            "phone",
+            "when"
+          ],
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "phone": {
+              "type": "string",
+              "description": "The number to call back, digits only"
+            },
+            "when": {
+              "type": "string",
+              "description": "When they want the call, in their words"
+            }
+          },
+          "required": [
+            "phone",
+            "when"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "end_call",
+        "description": "End the call after the caller says goodbye or has nothing more to ask. Say goodbye in the same turn.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ],
+    "waiting": [
+      {
+        "name": "set_language",
+        "description": "Switch the call to the language the caller is speaking. Call it as soon as the caller speaks Spanish, or switches back to English.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "language": {
+              "type": "string",
+              "enum": [
+                "en",
+                "es"
+              ]
+            }
+          },
+          "required": [
+            "language"
+          ],
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "language": {
+              "type": "string",
+              "enum": [
+                "en",
+                "es"
+              ]
+            }
+          },
+          "required": [
+            "language"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "add_details",
+        "description": "A staff member has already been asked for. Use this when the caller gives more details while waiting (medications and doses, symptoms, dates), so the staff member sees them before answering.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Each new detail, one per item, in English, with doses and units"
+            }
+          },
+          "required": [
+            "facts"
+          ],
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Each new detail, one per item, in English, with doses and units"
+            }
+          },
+          "required": [
+            "facts"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "schedule_callback",
+        "description": "Arrange for clinic staff to call the caller back. Use it when the caller prefers a callback to waiting. Needs their phone number and when to call.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "phone": {
+              "type": "string",
+              "description": "The number to call back, digits only"
+            },
+            "when": {
+              "type": "string",
+              "description": "When they want the call, in their words"
+            }
+          },
+          "required": [
+            "phone",
+            "when"
+          ],
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "phone": {
+              "type": "string",
+              "description": "The number to call back, digits only"
+            },
+            "when": {
+              "type": "string",
+              "description": "When they want the call, in their words"
+            }
+          },
+          "required": [
+            "phone",
+            "when"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "end_call",
+        "description": "End the call after the caller says goodbye or has nothing more to ask. Say goodbye in the same turn.",
+        "openai": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "plain": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
 }

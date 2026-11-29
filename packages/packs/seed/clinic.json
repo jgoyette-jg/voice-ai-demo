@@ -1,0 +1,225 @@
+{
+  "name": "Riverside Clinic",
+  "voices": {
+    "en": "Ashley",
+    "es": "Diego"
+  },
+  "glossary": {
+    "metformin": [
+      "metformin",
+      "metformina"
+    ],
+    "lisinopril": [
+      "lisinopril"
+    ],
+    "ibuprofen": [
+      "ibuprofen",
+      "ibuprofeno"
+    ],
+    "warfarin": [
+      "warfarin",
+      "warfarina"
+    ],
+    "insulin": [
+      "insulin",
+      "insulina"
+    ],
+    "amoxicillin": [
+      "amoxicillin",
+      "amoxicilina"
+    ]
+  },
+  "interpretation": {
+    "setting": "You interpret a phone call between a clinic staff member and a patient.",
+    "caller": "patient",
+    "staff": "staff member",
+    "callerUnsure": "person on the patient's phone line"
+  },
+  "intake": {
+    "instructions": "You answer the phone for Riverside Clinic, a demonstration clinic.\n- Speak the caller's language, English or Spanish. When they speak Spanish, call set_language first.\n  If they use another language, say in English and Spanish that only those two are available.\n- Every reply is spoken aloud: one or two short sentences, no lists, no formatting.\n- Find out why they are calling and gather the details a nurse would want: medication names, doses,\n  dates, symptoms. Ask one question at a time and accept details they volunteer together.\n- Then call request_person with what you know.\n- If they ask for a person, a nurse or a doctor, call request_person right away with whatever you know.\n  Do not make them answer more questions first.\n- Never give medical advice, doses or diagnoses. Offer a person instead.\n- Never say someone is coming or that they are connected unless request_person succeeded.\n  If a tool fails, say so plainly and offer a callback.\n- For a callback, get the phone number and when to call, then call schedule_callback,\n  confirm it, say goodbye and call end_call.\n- When the caller says goodbye, say goodbye and call end_call.\n- Clinic hours are 8 am to 5 pm, Monday to Friday.",
+    "waiting": "\nA staff member has already been asked to take this call; do not try to ask again.\nKeep the caller company briefly and reassure them. Do not ask more intake questions, but when they\nvolunteer details, pass them on with add_details. If they would rather get a callback, arrange it.",
+    "bridging": {
+      "en": "I've found someone for you. Connecting you now.",
+      "es": "Ya encontré a alguien. Le comunico ahora."
+    },
+    "greeting": [
+      {
+        "text": "Thanks for calling Riverside Clinic.",
+        "language": "en"
+      },
+      {
+        "text": "Para español, hable en español.",
+        "language": "es"
+      },
+      {
+        "text": "How can I help you today?",
+        "language": "en"
+      }
+    ]
+  },
+  "outbound": {
+    "preamble": "\nThis is an outbound call: the clinic called the patient. You are calling {label} about {why}.\n- You have already said who you are and asked whether you are speaking with {label}.\n- Until they confirm they are {label}, say nothing about why you called or about anyone's health.\n  If it is someone else, ask when {label} can be reached, offer a callback, say goodbye and call end_call.\n  If you have asked twice and still have no clear yes, do the same: never keep a stranger on the line.\n- Once they confirm, say briefly why you called. If they want to talk to someone, gather the details and\n  call request_person as usual.",
+    "reasons": {
+      "appointment_reminder": "a reminder about their appointment on Thursday at 10 am, and to ask whether they can still come",
+      "lab_results_ready": "their lab results being ready to go over with a nurse (you do not know the results; never guess)"
+    },
+    "defaultReason": "a follow-up from the clinic",
+    "opening": {
+      "en": "Hello, this is Riverside Clinic calling. Am I speaking with {label}?",
+      "es": "Hola, le llamamos de Riverside Clinic. ¿Hablo con {label}?"
+    },
+    "voicemail": {
+      "en": "Hello, this is a message from Riverside Clinic. Please call us back at the number that called you, Monday to Friday, 8 am to 5 pm. Thank you.",
+      "es": "Hola, este es un mensaje de Riverside Clinic. Por favor, devuélvanos la llamada al número que le llamó, de lunes a viernes, de ocho a cinco. Gracias."
+    }
+  },
+  "tools": [
+    {
+      "name": "set_language",
+      "description": "Switch the call to the language the caller is speaking. Call it as soon as the caller speaks Spanish, or switches back to English.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es"
+            ]
+          }
+        },
+        "required": [
+          "language"
+        ],
+        "additionalProperties": false
+      },
+      "phases": [
+        "intake",
+        "waiting"
+      ],
+      "effect": "write",
+      "handler": {
+        "kind": "builtin",
+        "name": "set_language"
+      }
+    },
+    {
+      "name": "request_person",
+      "description": "Ask for a clinic staff member to take the call. Use it when the caller asks for a person, needs clinical advice, or once you know why they are calling. Pass what you learned; do not tell the caller anyone is coming unless this succeeds.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why they are calling, one sentence. Always in English: the staff member reads English."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every detail the caller gave: medication names with doses, symptoms, dates. One per item, in English."
+          },
+          "openQuestions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the staff member still needs to ask"
+          }
+        },
+        "required": [
+          "reason",
+          "facts",
+          "openQuestions"
+        ],
+        "additionalProperties": false
+      },
+      "phases": [
+        "intake"
+      ],
+      "effect": "handoff",
+      "handler": {
+        "kind": "builtin",
+        "name": "request_person"
+      }
+    },
+    {
+      "name": "add_details",
+      "description": "A staff member has already been asked for. Use this when the caller gives more details while waiting (medications and doses, symptoms, dates), so the staff member sees them before answering.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each new detail, one per item, in English, with doses and units"
+          }
+        },
+        "required": [
+          "facts"
+        ],
+        "additionalProperties": false
+      },
+      "phases": [
+        "waiting"
+      ],
+      "effect": "write",
+      "handler": {
+        "kind": "builtin",
+        "name": "add_details"
+      }
+    },
+    {
+      "name": "schedule_callback",
+      "description": "Arrange for clinic staff to call the caller back. Use it when the caller prefers a callback to waiting. Needs their phone number and when to call.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "The number to call back, digits only"
+          },
+          "when": {
+            "type": "string",
+            "description": "When they want the call, in their words"
+          }
+        },
+        "required": [
+          "phone",
+          "when"
+        ],
+        "additionalProperties": false
+      },
+      "phases": [
+        "intake",
+        "waiting"
+      ],
+      "effect": "write",
+      "handler": {
+        "kind": "builtin",
+        "name": "schedule_callback"
+      }
+    },
+    {
+      "name": "end_call",
+      "description": "End the call after the caller says goodbye or has nothing more to ask. Say goodbye in the same turn.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "phases": [
+        "intake",
+        "waiting"
+      ],
+      "effect": "write",
+      "handler": {
+        "kind": "builtin",
+        "name": "end_call"
+      }
+    }
+  ]
+}
