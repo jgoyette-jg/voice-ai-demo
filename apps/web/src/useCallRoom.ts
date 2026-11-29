@@ -14,6 +14,23 @@ import { useEffect, useRef, useState } from 'react';
 export const ORIGINAL_VOLUME = 0.3;
 
 /** A line on the operator's screen: one spoken sentence and, once ready, its translation. */
+/** One interpreted sentence: milliseconds per stage, each from the end of the speaker's speech. */
+export interface SentenceTiming {
+  direction: 'caller' | 'operator';
+  stt: number;
+  commit: number;
+  llm: number;
+  tts: number;
+  queue: number;
+  total: number;
+  at: number;
+}
+export interface GuardCounts {
+  voiced: number;
+  retried: number;
+  held: number;
+}
+
 export interface CaptionLine {
   id: number;
   speaker: 'caller' | 'operator';
@@ -46,6 +63,8 @@ export function useCallRoom(join: { url: string; token: string } | null) {
   const [captions, setCaptions] = useState<CaptionLine[]>([]);
   /** The most voices heard on the caller's line so far. */
   const [voices, setVoices] = useState(1);
+  const [timings, setTimings] = useState<SentenceTiming[]>([]);
+  const [guard, setGuard] = useState<GuardCounts>({ voiced: 0, retried: 0, held: 0 });
   const [interim, setInterim] = useState<{ speaker: string; text: string } | null>(null);
   const [status, setStatus] = useState<RoomStatus>({
     connection: 'connecting',
@@ -103,6 +122,13 @@ export function useCallRoom(join: { url: string; token: string } | null) {
       .on(RoomEvent.Disconnected, () => patch({ connection: 'disconnected', micOn: false }))
       .on(RoomEvent.AudioPlaybackStatusChanged, () => patch({ needsClick: !r.canPlaybackAudio }))
       .on(RoomEvent.DataReceived, (payload, _who, _kind, topic) => {
+        if (topic === 'metrics') {
+          const m = JSON.parse(new TextDecoder().decode(payload)) as { type: string; voiced?: boolean; retried?: boolean } & Omit<SentenceTiming, 'at'>;
+          if (m.type === 'stages') setTimings((prev) => [...prev, { ...m, at: Date.now() }].slice(-30));
+          if (m.type === 'guard')
+            setGuard((g) => (m.voiced ? (m.retried ? { ...g, retried: g.retried + 1 } : { ...g, voiced: g.voiced + 1 }) : { ...g, held: g.held + 1 }));
+          return;
+        }
         if (topic !== 'captions') return;
         const c = JSON.parse(new TextDecoder().decode(payload)) as { id: number; speaker: 'caller' | 'operator'; kind: string; text: string; voice?: number };
         if (c.kind === 'interim') return setInterim({ speaker: c.speaker, text: c.text });
@@ -149,6 +175,8 @@ export function useCallRoom(join: { url: string; token: string } | null) {
     status,
     captions,
     voices,
+    timings,
+    guard,
     interim,
     setMic: async (on: boolean) => {
       await room.current?.localParticipant.setMicrophoneEnabled(on);

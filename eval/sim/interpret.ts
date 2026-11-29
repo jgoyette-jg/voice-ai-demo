@@ -120,6 +120,7 @@ const caller = new Party('caller', { voice: 'Diego', language: 'es' }, 'es');
 const operator = new Party('operator', { voice: 'Ashley', language: 'en' }, 'en');
 const rooms = new RoomServiceClient(http, key, secret);
 const captions: Array<{ kind: string; text: string; speaker: string }> = [];
+const metrics: Array<{ type: string; total?: number; voiced?: boolean }> = [];
 const latencies: Record<string, number[]> = { 'caller->operator': [], 'operator->caller': [] };
 
 try {
@@ -130,6 +131,7 @@ try {
   operator.room.on(RoomEvent.ParticipantAttributesChanged, grant).on(RoomEvent.ParticipantConnected, grant);
   operator.room.on(RoomEvent.DataReceived, (payload, _p, _k, topic) => {
     if (topic === 'captions') captions.push(JSON.parse(new TextDecoder().decode(payload)));
+    if (topic === 'metrics') metrics.push(JSON.parse(new TextDecoder().decode(payload)));
   });
   await new AgentDispatchClient(http, key, secret).createDispatch(roomName, process.env.INTERPRETER_AGENT_NAME ?? 'interpreter', { metadata: JSON.stringify({ language: 'es', ...(process.env.SIM_ENGINE ? { engine: process.env.SIM_ENGINE } : {}) }) });
   await until('the interpreter', () =>
@@ -168,6 +170,11 @@ try {
     await sleep(500);
   }
   check('the operator received captions for both sides', captions.some((c) => c.speaker === 'caller' && c.kind === 'translation') && captions.some((c) => c.speaker === 'operator' && c.kind === 'source'), captions.length);
+  if (process.env.SIM_ENGINE !== 's2s') {
+    const stages = metrics.filter((m) => m.type === 'stages');
+    check('the operator received stage timings for the latency panel', stages.length >= 3 && stages.every((m) => typeof m.total === 'number'), `${stages.length} sentences`);
+    check('and the dose guard outcomes', metrics.some((m) => m.type === 'guard'), metrics.filter((m) => m.type === 'guard').length);
+  }
   check('the caller never heard English', !/\b(the|please|take|with|and)\b/i.test(caller.heardSince(0)), caller.heardSince(0));
 } catch (err) {
   failures++;

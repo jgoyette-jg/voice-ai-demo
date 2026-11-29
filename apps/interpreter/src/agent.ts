@@ -175,13 +175,20 @@ export default defineAgent({
         void room.localParticipant!
           .publishData(new TextEncoder().encode(JSON.stringify(c)), { reliable: true, destination_identities: [OPERATOR], topic: 'captions' })
           .catch(() => {});
+      // The operator's latency panel: the same numbers as Postgres and the traces, live.
+      const sendMetric = (m: Record<string, unknown>) =>
+        void room.localParticipant!
+          .publishData(new TextEncoder().encode(JSON.stringify(m)), { reliable: true, destination_identities: [OPERATOR], topic: 'metrics' })
+          .catch(() => {});
       const onStages = (t: Parameters<typeof otel.recordStages>[0]) => {
         otel.recordStages(t);
+        sendMetric({ type: 'stages', ...t });
         if (callId) void desk?.stages(callId, t);
         console.log(`sentence ${t.direction}: total ${Math.round(t.total)} ms (stt ${Math.round(t.stt)}, commit ${Math.round(t.commit)}, llm ${Math.round(t.llm)}, tts ${Math.round(t.tts)}, queue ${Math.round(t.queue)})`);
       };
       const onGuard = (g: { direction: string; voiced: boolean; retried: boolean; reasons: string[] }) => {
         otel.recordGuard(g);
+        sendMetric({ type: 'guard', direction: g.direction, voiced: g.voiced, retried: g.retried });
         console.log(`guard ${g.direction}: ${g.voiced ? (g.retried ? 'voiced after a retry' : 'voiced') : `NOT voiced (${g.reasons.join('; ')})`}`);
       };
       const deps = { llm: m.llm, tts: m.tts, conversation: talk, onCaption: sendCaption, onStages, onGuard, activity };

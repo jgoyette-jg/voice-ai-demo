@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { type Call, claim, hangUp, release, useCalls } from './api.ts';
-import { useCallRoom } from './useCallRoom.ts';
+import { useCallRoom, type GuardCounts, type SentenceTiming } from './useCallRoom.ts';
 
 const STATE_LABEL: Record<Call['state'], string> = {
   queued: 'Queued',
@@ -121,9 +121,69 @@ function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; bus
   );
 }
 
+const STAGES = [
+  { key: 'stt', label: 'speech to text' },
+  { key: 'commit', label: 'waiting for the sentence to end' },
+  { key: 'llm', label: 'translation' },
+  { key: 'tts', label: 'voice' },
+  { key: 'queue', label: 'waiting behind earlier sentences' },
+] as const;
+const SCALE_MS = 3000;
+const median = (xs: number[]) => {
+  if (!xs.length) return undefined;
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
+};
+const ms = (x: number | undefined) => (x === undefined ? '–' : x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${Math.round(x)} ms`);
+
+/**
+ * Measured on this call: for each sentence, the time from the end of the speaker's speech until the
+ * listener hears the translation, split into stages. The same numbers go to Postgres and the traces.
+ */
+function LatencyPanel(props: { timings: SentenceTiming[]; guard: GuardCounts }) {
+  const { timings, guard } = props;
+  const recent = timings.slice(-8).reverse();
+  const med = (d: 'caller' | 'operator') => median(timings.filter((t) => t.direction === d).map((t) => t.total));
+  const checked = guard.voiced + guard.retried + guard.held;
+  return (
+    <section className="latency" aria-label="Latency on this call">
+      <div className="latency-head">
+        <h3>Delay on this call</h3>
+        <dl className="latency-sum">
+          <div><dt>Caller to you</dt><dd>{ms(med('caller'))}</dd></div>
+          <div><dt>You to caller</dt><dd>{ms(med('operator'))}</dd></div>
+          <div><dt>Doses checked</dt><dd>{checked ? `${guard.voiced + guard.retried} spoken${guard.retried ? ` (${guard.retried} after a retry)` : ''}${guard.held ? `, ${guard.held} held back` : ''}` : '–'}</dd></div>
+        </dl>
+      </div>
+      {recent.length === 0 ? (
+        <p className="muted">Timings appear after the first translated sentence. Median of the sentences so far; each bar runs from the end of the speech to the first translated audio, on a 3 s scale.</p>
+      ) : (
+        <ul className="bars">
+          {recent.map((t) => (
+            <li key={t.at}>
+              <span className="who">{t.direction === 'caller' ? 'Caller' : 'You'}</span>
+              <span className="bar" title={STAGES.map((s) => `${s.label}: ${ms(t[s.key])}`).join(' · ')}>
+                {STAGES.map((s) => (
+                  <i key={s.key} className={`seg ${s.key}`} style={{ width: `${Math.min(100, (Math.max(0, t[s.key]) / SCALE_MS) * 100)}%` }} />
+                ))}
+              </span>
+              <span className="total">{ms(t.total)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="legend">
+        {STAGES.map((s) => (
+          <span key={s.key}><i className={`seg ${s.key}`} /> {s.label}</span>
+        ))}
+      </p>
+    </section>
+  );
+}
+
 function ActiveCall(props: { call: Call; join: { url: string; token: string }; operatorId: string; onLeave: () => void }) {
   const { call, join, operatorId, onLeave } = props;
-  const { status, setMic, startAudio, captions, interim, voices } = useCallRoom(join);
+  const { status, setMic, startAudio, captions, interim, voices, timings, guard } = useCallRoom(join);
   const callerLabel = (voice?: number) => (voices > 1 && voice ? `Caller · voice ${voice}` : 'Caller');
   return (
     <div className="active">
@@ -160,6 +220,7 @@ function ActiveCall(props: { call: Call; join: { url: string; token: string }; o
           </p>
         )}
       </div>
+      <LatencyPanel timings={timings} guard={guard} />
       {call.state === 'degraded' && (
         <p className="warn">The interpreter dropped. You can still hear the caller; a new interpreter is on its way.</p>
       )}

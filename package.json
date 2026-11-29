@@ -30,7 +30,8 @@
     "drain": "tsx --env-file=.env scripts/drain.ts",
     "eval:speakerphone": "tsx --env-file=.env eval/sim/speakerphone.ts",
     "eval:s2s": "tsx --env-file=.env eval/interp/s2s.ts",
-    "preflight": "tsx --env-file=.env scripts/preflight.ts"
+    "preflight": "tsx --env-file=.env scripts/preflight.ts",
+    "demo:call": "tsx --env-file=.env eval/sim/panelDemo.ts"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",
