@@ -5,6 +5,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
+import { memoryInference } from '../src/inference.ts';
 import { Desk } from '../src/desk.ts';
 import type { LiveKit } from '../src/livekit.ts';
 import { Outbound } from '../src/outbound.ts';
@@ -245,6 +246,7 @@ describe('config', () => {
       webhookHosts: ['hooks.example.com'],
       secretsStoreReady: false, // this desk has no Secrets store, whatever the environment says
       features: { history: true, callbacks: true, ops: true },
+      inference: null, // nobody has reported a refusal
     });
     expect(res.body).not.toContain(ADMIN);
     expect(res.body).not.toContain('5550142');
@@ -313,5 +315,32 @@ describe('admin', () => {
     const drained = (await admin('POST', '/admin/workers/AW_1/drain')).json();
     expect(drained).toEqual({ workerId: 'AW_1', drainingSince: new Date(clock).toISOString() });
     expect((await admin('GET', '/admin/workers')).json()[0].drainingSince).toBe(drained.drainingSince);
+  });
+});
+
+describe('whether models answer (inference)', () => {
+  const report = (app: FastifyInstance, payload: Record<string, unknown>, token = TOKEN) => app.inject({ method: 'POST', url: '/internal/inference', payload, headers: { 'x-internal-token': token } });
+  const config = async (app: FastifyInstance) => (await app.inject({ method: 'GET', url: '/api/config' })).json().inference;
+
+  it('a worker refusal shows on the public config and admin health, and preflight clears it', async () => {
+    const app = buildApp(desk, TOKEN, { env: { ADMIN_TOKEN: ADMIN }, inference: memoryInference() });
+    expect(await config(app)).toBeNull();
+    expect((await report(app, { status: 'credits_exhausted', source: 'worker', detail: 'MaxGatewayCredits: monthly credits used' })).statusCode).toBe(200);
+    expect(await config(app)).toMatchObject({ status: 'credits_exhausted', source: 'worker', detail: 'MaxGatewayCredits: monthly credits used' });
+    const health = (await app.inject({ method: 'GET', url: '/admin/health', headers: { 'x-admin-token': ADMIN } })).json();
+    expect(health.inference).toMatchObject({ status: 'credits_exhausted', lastResult: 'MaxGatewayCredits: monthly credits used' });
+    await report(app, { status: 'ok', source: 'preflight' });
+    expect(await config(app)).toBeNull();
+  });
+
+  it('only workers can report, and a report expires on its own', async () => {
+    let t = 0;
+    const app = buildApp(desk, TOKEN, { inference: memoryInference(1000, () => t) });
+    expect((await report(app, { status: 'credits_exhausted', source: 'worker' }, 'nope')).statusCode).toBe(401);
+    expect((await report(app, { status: 'nonsense', source: 'worker' })).statusCode).toBe(400);
+    await report(app, { status: 'credits_exhausted', source: 'worker' });
+    expect(await config(app)).not.toBeNull();
+    t = 1000;
+    expect(await config(app)).toBeNull();
   });
 });

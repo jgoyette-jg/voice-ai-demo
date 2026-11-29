@@ -79,14 +79,17 @@ function usePageChangeFocus(path: string) {
       const active = document.activeElement;
       if (active && active !== m && m.contains(active)) return;
       const h1 = m.querySelector<HTMLElement>('h1');
+      // A new page starts at the top, and focus moves without scrolling: scrolling to the heading slid
+      // the ribbon and any alarm band (credits used up) under the sticky header, out of sight.
       if (h1) {
         if (!h1.hasAttribute('tabindex')) h1.tabIndex = -1;
-        h1.focus({ preventScroll: false });
+        window.scrollTo(0, 0);
+        h1.focus({ preventScroll: true });
         return;
       }
       // A lazy page may not have rendered yet: wait a few frames, then settle for <main>.
       if (++tries < 20) frame = requestAnimationFrame(step);
-      else m.focus();
+      else m.focus({ preventScroll: true });
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);

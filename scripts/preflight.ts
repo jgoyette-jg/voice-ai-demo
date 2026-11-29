@@ -55,9 +55,21 @@ try {
   ctx.addMessage({ role: 'user', content: 'Reply with the word ok.' });
   let out = '';
   for await (const chunk of model.chat({ chatCtx: ctx })) out += chunk.delta?.content ?? '';
-  if (out.trim()) ok('the LLM answers');
-  else if (/credit|quota/i.test(refusal)) warn('Inference credits are used up: every model request is refused, so calls would go silent', 'upgrade the LiveKit plan, or wait for the monthly allowance to reset');
-  else warn(`the LLM gave no answer (${refusal.slice(0, 120) || 'no error reported'})`, 'check LIVEKIT_* credentials and the LiveKit dashboard');
+  // Tell the desk what the probe saw, so the operator screen shows it (or stops showing it).
+  const tell = (status: 'ok' | 'credits_exhausted', detail?: string) =>
+    fetch(`${env.API_URL ?? 'http://127.0.0.1:8787'}/internal/inference`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-internal-token': env.INTERNAL_TOKEN ?? '' },
+      body: JSON.stringify({ status, source: 'preflight', ...(detail ? { detail: detail.slice(0, 120) } : {}) }),
+      signal: AbortSignal.timeout(2000),
+    }).catch(() => undefined);
+  if (out.trim()) {
+    ok('the LLM answers');
+    await tell('ok');
+  } else if (/credit|quota/i.test(refusal)) {
+    warn('Inference credits are used up: every model request is refused, so calls would go silent', 'upgrade the LiveKit plan, or wait for the monthly allowance to reset');
+    await tell('credits_exhausted', refusal);
+  } else warn(`the LLM gave no answer (${refusal.slice(0, 120) || 'no error reported'})`, 'check LIVEKIT_* credentials and the LiveKit dashboard');
 } catch (err) {
   warn(`could not reach LiveKit Inference (${err instanceof Error ? err.message : String(err)})`, 'check the network and LIVEKIT_* credentials');
 }

@@ -101,10 +101,12 @@ function NeedRow({ item, callerLanguage, onAck }: { item: NeedItem; callerLangua
   const quote = item.caption?.source;
   return (
     <li className={['lc-att-item', `kind-${item.kind}`].join(' ')}>
-      <button type="button" className="lc-att-jump" onClick={() => scrollToCaption(item.captionKey)} aria-label={`${KIND_WORDS[item.kind]}, ${directionLabel(item.speaker, callerLanguage)}, ${timeOfDay(item.at, { seconds: true })}. Show in the conversation.`}>
+      <button type="button" className="lc-att-jump" onClick={() => scrollToCaption(item.captionKey)}>
         <Icon name={KIND_ICON[item.kind]} size={18} />
-        <span className="lc-att-kind">{KIND_WORDS[item.kind]}</span>
+        <span className="lc-att-kind">{KIND_WORDS[item.kind]}</span>{' '}
         <time className="mono lc-att-time">{timeOfDay(item.at, { seconds: true })}</time>
+        {/* Visible words first, then the rest: voice control matches what is on screen. */}
+        <span className="visually-hidden">, {directionLabel(item.speaker, callerLanguage)}. Show in the conversation.</span>
       </button>
       <p className="lc-att-dir">{directionLabel(item.speaker, callerLanguage)}</p>
       {quote && <p className="lc-att-quote">“{quote}”</p>}

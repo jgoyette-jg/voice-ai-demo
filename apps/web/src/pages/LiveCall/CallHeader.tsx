@@ -7,6 +7,7 @@ import type { CallRoom } from '../../lib/callRoom.ts';
 import type { Audibility, BadgeState } from '../../lib/derive.ts';
 import { languagePair } from '../../lib/derive.ts';
 import { clock2, packPin } from '../../lib/format.ts';
+import { useDeskAlerts } from '../../lib/alerts.tsx';
 import { useNow } from '../../lib/time.ts';
 import type { CallSummary } from '../../lib/types.ts';
 
@@ -113,10 +114,22 @@ export function CallHeader({ call, room, badge, stale, callerLanguage, aud }: { 
           )}
         </div>
       </header>
-      <p className="lc-audibility" aria-live="polite">
-        <Icon name={aud.micAudience === 'nobody' ? 'micNobody' : 'micOn'} size={20} />
-        <span>{aud.sentence}</span>
-      </p>
+      <AudibilityLine aud={aud} />
     </>
+  );
+}
+
+/**
+ * The one sentence an operator trusts most. When models are refused for credits, the interpreter
+ * cannot turn their words into Spanish, so "the caller hears you through the interpreter" would be false.
+ */
+function AudibilityLine({ aud }: { aud: Audibility }) {
+  const refused = useDeskAlerts().alerts.some((a) => a.kind === 'credits');
+  const cut = refused && aud.micAudience !== 'nobody' && /through the interpreter/.test(aud.sentence);
+  return (
+    <p className={['lc-audibility', cut && 'is-refused'].filter(Boolean).join(' ')} aria-live="polite">
+      <Icon name={aud.micAudience === 'nobody' || cut ? 'micNobody' : 'micOn'} size={20} />
+      <span>{cut ? 'The caller cannot hear you: the interpreter’s models are refusing requests (credits used up), so nothing is translated.' : aud.sentence}</span>
+    </p>
   );
 }

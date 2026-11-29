@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { buildApp } from './app.ts';
+import { redisInference } from './inference.ts';
 import { normalize } from '@desk/domain';
 import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
@@ -50,7 +51,8 @@ function dialAllowlist(): Set<string> {
 }
 const stopListening = await desk.start();
 const lease = redisLease(redis, 'desk:reconciler', 5_000);
-const app = buildApp(desk, env('INTERNAL_TOKEN'));
+// Workers and preflight report model refusals here; it expires on its own (inference.ts).
+const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis) });
 
 const RECONCILE_MS = 1000;
 let running = false;

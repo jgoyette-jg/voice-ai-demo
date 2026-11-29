@@ -10,21 +10,24 @@ import { greetingAudio, greetingText, prerender } from './greeting.ts';
 import { CALLEE, dialAndDetect, type DialTarget } from './outbound.ts';
 import { IntakeAgent } from './intake.ts';
 import { intakeRegistry, type Lang } from './tools.ts';
+import { reportRefusal, watchModel } from '@desk/interpreter/inference.ts';
 
 /** How long a caller waits for a person before the agent offers a callback instead. */
 const OFFER_TIMEOUT_MS = Number(process.env.OFFER_TIMEOUT_MS ?? 90_000);
 
 /** Models chosen by measurement: docs/models.md. Each has a fallback. */
 function models(voices: Record<Lang, string>) {
+  // Each model is watched, not only the session: the fallback adapter's own error says "all LLMs
+  // failed" and drops the provider's words, which are what name a credits refusal.
   return {
-    stt: new inference.STT({ model: 'deepgram/nova-3', language: 'multi', fallback: 'deepgram/flux-general-multi' }),
+    stt: watchModel(new inference.STT({ model: 'deepgram/nova-3', language: 'multi', fallback: 'deepgram/flux-general-multi' })),
     llm: new llm.FallbackAdapter({
       llms: [
-        new inference.LLM({ model: 'google/gemma-4-31b-it' }),
-        new inference.LLM({ model: 'openai/gpt-5.4-mini', modelOptions: { reasoning_effort: 'none' } }),
+        watchModel(new inference.LLM({ model: 'google/gemma-4-31b-it' })),
+        watchModel(new inference.LLM({ model: 'openai/gpt-5.4-mini', modelOptions: { reasoning_effort: 'none' } })),
       ],
     }),
-    tts: new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: voices.en, language: 'en', fallback: 'assemblyai/assemblyai-tts-1' }),
+    tts: watchModel(new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: voices.en, language: 'en', fallback: 'assemblyai/assemblyai-tts-1' })),
   };
 }
 
@@ -122,6 +125,8 @@ export default defineAgent({
       record: false, // session recording stays off unless opted in
     });
     ctx.addShutdownCallback(async () => session.close());
+    // A model refused for credits or quota: the desk shows calls cannot be handled (observes only).
+    session.on(voice.AgentSessionEventTypes.Error, (ev) => void reportRefusal(ev.error));
     if (process.env.DEBUG_TRANSCRIPTS === '1') {
       session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
         const item = ev.item as { role?: string; content?: unknown[] };

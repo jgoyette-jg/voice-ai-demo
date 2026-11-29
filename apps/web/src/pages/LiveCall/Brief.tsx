@@ -71,7 +71,7 @@ function BriefBody({ callId, brief, headingId }: { callId: string; brief: Brief 
         <DoseText text={brief.reason} packTerms={packTerms} />
       </p>
       <div className="lc-brief-facts-head">
-        <h3 className="section-label">What the caller said</h3>
+        <h2 className="section-label">What the caller said</h2>
         {fresh.size > 0 && (
           <Button size="small" variant="ghost" onClick={markSeen}>
             Mark seen
@@ -92,7 +92,7 @@ function BriefBody({ callId, brief, headingId }: { callId: string; brief: Brief 
       {facts.length >= MAX_FACTS && <p className="lc-brief-full">The brief is full ({MAX_FACTS} facts). Later details were not recorded: ask the caller.</p>}
       {brief.openQuestions.length > 0 && (
         <>
-          <h3 className="section-label">The AI could not establish</h3>
+          <h2 className="section-label">The AI could not establish</h2>
           <div className="lc-questions">
             {brief.openQuestions.map((q) => (
               <Checkbox key={q} label={q} checked={!!ticks[q]} onChange={(v) => setTick(q, v)} />

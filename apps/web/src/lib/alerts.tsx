@@ -1,20 +1,21 @@
 /**
  * Desk-wide alerts (DeskAlertBanner): each appears only when a signal exists.
- *   - credits used up: GET /admin/health `inference` (not sent by the API yet) or a POST /admin/preflight
- *     'models' check that blocks. Silent without either.
+ *   - credits used up: GET /api/config `inference` (public: workers and preflight report refusals, so an
+ *     operator without the admin token sees it too), GET /admin/health `inference`, or a POST
+ *     /admin/preflight 'models' check that blocks. Silent without any of them.
  *   - translation service failing: 3 no-translation items in 60 s on the joined call (client-derived)
  *   - dev switch on: a preflight 'switches' check that blocks
  * Admin routes need ADMIN_TOKEN (setAdminToken in lib/api.ts); without it they answer 401/503 and the
  * alerts that depend on them stay silent.
  */
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { getAdminHealth, runPreflight } from './api.ts';
+import { getAdminHealth, getConfig, runPreflight } from './api.ts';
 import { useCallSession } from './callSession.tsx';
 import { translationFailing } from './derive.ts';
 import { timeOfDay } from './format.ts';
 import { href } from './routes.ts';
 import { useNow } from './time.ts';
-import type { AdminHealth, PreflightResult } from './types.ts';
+import type { AdminHealth, DeskConfig, PreflightResult } from './types.ts';
 
 export type DeskAlertKind = 'credits' | 'translation_failing' | 'dev_switch';
 export interface DeskAlert {
@@ -39,6 +40,8 @@ interface AlertsState {
 const AlertsContext = createContext<AlertsState | null>(null);
 const HEALTH_MS = 60_000;
 const PREFLIGHT_MS = 5 * 60_000;
+/** Public, cheap, and the one an operator mid-call depends on: polled more often. */
+const INFERENCE_MS = 30_000;
 
 const statusOf = (r: { ok: boolean; missing?: boolean; status: number }): FetchStatus =>
   r.ok ? 'ok' : r.missing ? 'missing' : r.status === 401 || r.status === 503 ? 'unauthorized' : 'error';
@@ -49,6 +52,7 @@ export function DeskAlertsProvider({ children }: { children: ReactNode }) {
   const [healthStatus, setHealthStatus] = useState<FetchStatus>('loading');
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [reported, setReported] = useState<DeskConfig['inference']>(null);
   const now = useNow(5000);
 
   useEffect(() => {
@@ -69,8 +73,15 @@ export function DeskAlertsProvider({ children }: { children: ReactNode }) {
         timers.push(setTimeout(() => void pollPreflight(), PREFLIGHT_MS));
       }
     };
+    const pollInference = async () => {
+      const r = await getConfig();
+      if (!live) return;
+      if (r.ok) setReported(r.data.inference ?? null);
+      if (r.ok || !r.missing) timers.push(setTimeout(() => void pollInference(), INFERENCE_MS));
+    };
     void pollHealth();
     void pollPreflight();
+    void pollInference();
     return () => {
       live = false;
       timers.forEach(clearTimeout);
@@ -82,7 +93,10 @@ export function DeskAlertsProvider({ children }: { children: ReactNode }) {
   const alerts = useMemo(() => {
     const out: DeskAlert[] = [];
     const inference = preflight?.checks.find((c) => c.group === 'models' && c.name === 'inference');
-    if (health?.inference?.status === 'credits_exhausted') {
+    if (reported?.status === 'credits_exhausted') {
+      const by = reported.source === 'preflight' ? 'preflight probe' : 'a worker';
+      out.push({ kind: 'credits', text: `Inference credits are used up: calls cannot be interpreted. Reported by ${by} at ${timeOfDay(reported.at)}.`, href: href.ops(), linkText: 'Open health' });
+    } else if (health?.inference?.status === 'credits_exhausted') {
       const i = health.inference;
       const probe = i.lastProbeAt ? ` Last probe ${timeOfDay(i.lastProbeAt)}${i.lastResult ? `, "${i.lastResult}"` : ''}.` : '';
       out.push({ kind: 'credits', text: `Inference credits are used up: calls cannot be interpreted.${probe}`, href: href.ops(), linkText: 'Open health' });
@@ -96,7 +110,7 @@ export function DeskAlertsProvider({ children }: { children: ReactNode }) {
     return out;
     // `now` re-evaluates the 60 s window.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [health, preflight, noTranslationTimes, now]);
+  }, [health, preflight, reported, noTranslationTimes, now]);
 
   const value = useMemo(() => ({ alerts, health, healthStatus, preflight, refresh: () => setNonce((n) => n + 1) }), [alerts, health, healthStatus, preflight]);
   return <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>;

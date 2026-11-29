@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { type DeskConfig, deskConfig, health, preflight } from './admin.ts';
 import { BadCursor, type CallSummary, type Desk } from './desk.ts';
+import { InferenceReport, type InferenceStatus, memoryInference } from './inference.ts';
 import { DIAL_OUTCOMES } from './outbound.ts';
 import { PackConflict, PackInvalid, PackNotFound } from './packs.ts';
 import { SECRET_NAME, SecretNotFound, SecretPrecondition, SecretsUnavailable, type SetMode } from './secrets.ts';
@@ -54,6 +55,8 @@ export interface AppOptions {
   env?: NodeJS.ProcessEnv;
   /** Overrides what GET /api/config reports (tests). */
   config?: DeskConfig;
+  /** Whether models answer, as workers and preflight report it. Defaults to in-memory. */
+  inference?: InferenceStatus;
 }
 
 /**
@@ -109,9 +112,20 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   app.get('/api/health', async () => ({ ok: true }));
 
   // What this deployment can do, so screens show a feature only when it exists. Non-secret values only.
-  app.get('/api/config', async () =>
-    options.config ?? deskConfig(env, { outboundConfigured: desk.outboundConfigured, secretsStoreReady: desk.secrets?.ready ?? false }),
-  );
+  const inference = options.inference ?? memoryInference();
+  // Operators have no admin token, so whether models answer is public here: a call that cannot be
+  // interpreted must be visible on the call screen, not only on the Health page.
+  app.get('/api/config', async () => ({
+    ...(options.config ?? deskConfig(env, { outboundConfigured: desk.outboundConfigured, secretsStoreReady: desk.secrets?.ready ?? false })),
+    inference: await inference.get().catch(() => null),
+  }));
+  // Workers when a model refuses for credits or quota; `pnpm preflight` with what its probe saw.
+  app.post('/internal/inference', async (req) => {
+    const report = InferenceReport.parse(req.body);
+    await inference.report(report);
+    if (report.status === 'credits_exhausted') console.log(`inference: models refused for credits (reported by ${report.source})`);
+    return { ok: true };
+  });
 
   // No query: the open calls, as an array (the queue). Any query: a page of history, `{ calls, nextCursor }`.
   app.get('/api/calls', async (req) => {
@@ -263,7 +277,11 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   });
 
   // Operations, behind ADMIN_TOKEN (x-admin-token). Counts, states and presence only.
-  app.get('/admin/health', async () => health(desk, env));
+  app.get('/admin/health', async () => {
+    const [h, inf] = await Promise.all([health(desk, env), inference.get().catch(() => null)]);
+    // The shape the Health page reads; 'unknown' means nobody has reported a refusal recently.
+    return { ...h, inference: inf ? { status: inf.status, lastProbeAt: inf.at, lastResult: inf.detail, source: inf.source } : { status: 'unknown', lastProbeAt: null, lastResult: null } };
+  });
   app.post('/admin/preflight', async () => preflight(desk, env));
   app.get('/admin/workers', async () => desk.workers());
   app.post('/admin/workers/:id/drain', async (req) => {

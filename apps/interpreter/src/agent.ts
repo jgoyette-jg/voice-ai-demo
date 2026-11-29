@@ -11,6 +11,7 @@ import { Audience } from './audience.ts';
 import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
 import { deskClient } from './deskClient.ts';
 import { onHangup } from './hangup.ts';
+import { watchModel } from './inference.ts';
 import { forceResume, toneSwap } from './selfTest.ts';
 import { type GuardReport, type Playback, sessionInfo, TOPICS } from './topics.ts';
 
@@ -42,21 +43,24 @@ function models(pack: PackBody) {
     // Medication names prompted to the recognizer: the guard cannot catch a name misheard before translation.
     // Diarization on the caller's leg: a family member on speakerphone shows as another voice
     // (a hint only; decisions.md, 11). It costs about 0.05 s on final transcripts.
+    // Every model is watched for a credits or quota refusal, which the desk shows on the call screen.
     stt: (language: string, diarize = false) =>
-      new inference.STT({
-        model: 'deepgram/nova-3',
-        language: language as never,
-        modelOptions: { keyterm: KEYTERMS, ...(diarize ? { diarize: true } : {}) },
-        fallback: 'deepgram/flux-general-multi',
-      }),
+      watchModel(
+        new inference.STT({
+          model: 'deepgram/nova-3',
+          language: language as never,
+          modelOptions: { keyterm: KEYTERMS, ...(diarize ? { diarize: true } : {}) },
+          fallback: 'deepgram/flux-general-multi',
+        }),
+      ),
     llm: new llm.FallbackAdapter({
       llms: [
-        new inference.LLM({ model: 'google/gemma-4-31b-it' }),
-        new inference.LLM({ model: 'openai/gpt-5.4-mini', modelOptions: { reasoning_effort: 'none' } }),
+        watchModel(new inference.LLM({ model: 'google/gemma-4-31b-it' })),
+        watchModel(new inference.LLM({ model: 'openai/gpt-5.4-mini', modelOptions: { reasoning_effort: 'none' } })),
       ],
     }),
     tts: (language: Lang) =>
-      new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: VOICES[language], language, fallback: 'assemblyai/assemblyai-tts-1' }),
+      watchModel(new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: VOICES[language], language, fallback: 'assemblyai/assemblyai-tts-1' })),
   };
 }
 

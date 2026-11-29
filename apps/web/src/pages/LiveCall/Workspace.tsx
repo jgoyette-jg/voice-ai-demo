@@ -303,12 +303,14 @@ export function Workspace({ callId }: { callId: string }) {
                 Push to talk: hold <kbd>F2</kbd>
               </span>
             )}
-            <button type="button" className={['lc-held-count', openItems > 0 && 'has-held'].filter(Boolean).join(' ')} onClick={focusAttention} aria-label={`${openItems} ${openItems === 1 ? 'item needs' : 'items need'} read-back. Show them (A).`}>
+            <button type="button" className={['lc-held-count', openItems > 0 && 'has-held'].filter(Boolean).join(' ')} onClick={focusAttention}>
               <Icon name="held" size={20} />
               <span className="mono tick" key={openItems}>
                 {openItems}
-              </span>
+              </span>{' '}
               <span className="lc-held-word">to read back</span>
+              {/* Visible words first, then the rest: voice control matches what is on screen. */}
+              <span className="visually-hidden">: show {openItems === 1 ? 'it' : 'them'} (A).</span>
             </button>
             <span className="lc-spacer" />
             <Button variant="outline" size="large" onClick={() => setDialog('return')} disabled={!withOperator} disabledReason={withOperator ? null : 'The call is no longer with you.'}>

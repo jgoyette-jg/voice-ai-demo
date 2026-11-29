@@ -145,7 +145,7 @@ export function WrapUp({ callId }: { callId: string }) {
   const seen = leave?.call ?? stream.lastSeen(callId) ?? stream.get(callId);
   const { call, status } = useFinalCall(callId, seen);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
   const waiting = stream.calls.filter((c) => c.state === 'offered').length;
   const goBack = () => navigate(href.desk());
@@ -224,7 +224,10 @@ export function WrapUp({ callId }: { callId: string }) {
           <p className="lc-wrap-sub">
             {ended ? <StateBadge state="ended" /> : call ? <StateBadge state={call.state} /> : null}
             {ended && call?.endReason && <span>{endReasonWords(call.endReason)}</span>}
-            {cause?.kind === 'ended' && cause.reason === 'operator' && <span className="muted">Who ended it is not recorded.</span>}
+            {cause?.kind === 'ended' && cause.reason === 'operator' && (
+              // The hang-up event records the operator; this tab knows when it was this tab that sent it.
+              <span className="muted">{leave?.cause.kind === 'ended' && leave.cause.reason === 'operator' ? 'You ended it.' : 'Ended from the desk: the call record shows who.'}</span>
+            )}
             <Chip mono title="Call id (first 8 characters)">
               {shortId(callId)}
             </Chip>
