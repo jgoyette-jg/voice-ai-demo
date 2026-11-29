@@ -8,7 +8,8 @@
  * without diarization (for latency).
  *   tsx --env-file=.env eval/interp/diarize.ts
  */
-import { inference, initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
@@ -78,8 +79,8 @@ async function join(identity: string, kind?: 'sip') {
 interface Final { text: string; speaker: string | null; endSec: number; arrived: number; words: Array<{ w: string; speaker: string | null; start: number }> }
 class Listener {
   finals: Final[] = [];
-  private stream?: ReturnType<inference.STT<any>['stream']>;
-  private stt?: inference.STT<any>;
+  private stream?: ReturnType<sttTypes.STT['stream']>;
+  private stt?: sttTypes.STT;
   private t0 = 0;
   constructor(readonly room: Room, readonly name: string, readonly withKrisp: boolean, readonly diarize: boolean) {
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
@@ -98,7 +99,7 @@ class Listener {
   start() {
     this.finals = [];
     this.t0 = Date.now();
-    this.stt = new inference.STT({ model: 'deepgram/nova-3', language: 'es', modelOptions: { ...(this.diarize ? { diarize: true } : {}) } });
+    this.stt = makeSTT({ language: 'es', diarize: this.diarize });
     this.stream = this.stt.stream();
     const stream = this.stream;
     void (async () => {

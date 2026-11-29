@@ -13,7 +13,8 @@
  *   tsx --env-file=.env eval/sim/livePacks.ts
  */
 import type { PackBody } from '@desk/packs';
-import { inference, initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
 import { createServer } from 'node:http';
@@ -86,7 +87,7 @@ class Caller {
     void samples;
   }
   private async listen(track: RemoteTrack) {
-    const stream = new inference.STT({ model: 'deepgram/nova-3', language: 'multi' }).stream();
+    const stream = makeSTT({ language: 'multi' }).stream();
     void (async () => {
       for await (const ev of stream) {
         const text = ev.alternatives?.[0]?.text.trim();

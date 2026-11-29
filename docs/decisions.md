@@ -583,3 +583,40 @@ no value without the internal token, one audited retrieval then the worker cache
 worker through Redis with the next webhook signed with the new value, and a deletion stopping it at once.
 The full call test (`pnpm eval:packs`) stores its secret through the API now, but needs model credits
 to run again.
+
+## 16. Models from each provider directly, behind one switch
+
+**Context.** LiveKit Inference is a gateway: one key, one bill, one concurrency pool for every model. On
+the free Build plan the monthly credit is a hard cap ($2.50), and running out silences every call
+(the desk now says so on the call screen). The next plan (Ship, $50 a month) includes $5 of credit and
+bills beyond it. Calling each provider with its own key costs about the same per minute and has no
+monthly base.
+
+**Decision.** `apps/interpreter/src/models.ts` is the one place that builds models. `MODELS=inference`
+(the default) keeps the gateway; `MODELS=direct` uses Deepgram (speech-to-text), Gemma 4 31B on Google
+AI Studio or Cerebras then GPT-5.4 mini on OpenAI (LLM, in `LLM_ORDER`), and Inworld then OpenAI
+(voices). A provider without a key is skipped; a role with none left fails at start, naming the key.
+The workers, the greeting, the eval harness and preflight all go through it.
+
+**What going direct found.**
+- The Deepgram plugin (1.10.1) asks Deepgram to diarize and then drops the speaker of every word, so
+  the "another voice on the caller's line" hint would have gone silent with no error.
+  `patches/@livekit__agents-plugin-deepgram@1.10.1.patch` keeps it (checked live: words carry `S0`).
+- The answering-machine detector, left unset, picks `gemini-3.1-flash-lite` through LiveKit Inference
+  whenever LiveKit credentials exist, which they always do. It now reuses the call's own LLM.
+- Gemma 4 thinks before answering unless told not to; the Google model is set to minimal thinking.
+- The credits alarm reads each provider's way of saying the account is out of money (OpenAI
+  `insufficient_quota`, Google `RESOURCE_EXHAUSTED`, a 402), not only LiveKit's.
+
+**Measured** (`pnpm eval:interp`, 24 recorded sentences, four conditions, `eval/results`): speech-to-text
+is the same as through the gateway in every condition (24, 24, 23 and 24 heard intact; the noisy
+sentence without Krisp fails the same way on both, a background talker). With GPT-5.4 mini translating,
+one sentence was held that Gemma had voiced: a correct translation, "a la hora de acostarse" (at
+bedtime), blocked because the guard counted "hora" as an hour. That was the guard's fault, not the
+model's: it now ignores a short list of phrases where a time word is not a quantity ("a la hora de",
+"a veces", "tal vez"...), while "twice a day" against "dos veces a la semana" still blocks.
+
+**Trade-offs.** Four bills and four sets of rate limits instead of one; failing over between providers
+(not models behind one gateway) survives a vendor outage, which the gateway could not. The free tiers
+are not for real patients: Google's free tier may use the data, and the providers' agreements would
+need review before any health data went near them.

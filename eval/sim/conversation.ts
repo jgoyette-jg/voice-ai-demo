@@ -4,7 +4,8 @@
  * Needs `pnpm api`, `pnpm intake` and `pnpm interpreter` running.
  *   tsx --env-file=.env eval/sim/conversation.ts
  */
-import { inference, initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
 import { synth } from '../models/synth.ts';
@@ -49,7 +50,7 @@ let lastAgentAudioAt = 0;
 let firstAudioAfter = (_t: number) => 0;
 const audioStarts: number[] = [];
 async function listen(track: RemoteTrack) {
-  const stt = new inference.STT({ model: 'deepgram/nova-3', language: 'multi' });
+  const stt = makeSTT({ language: 'multi' });
   const stream = stt.stream();
   void (async () => {
     for await (const ev of stream) {

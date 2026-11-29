@@ -95,11 +95,11 @@ export function DeskAlertsProvider({ children }: { children: ReactNode }) {
     const inference = preflight?.checks.find((c) => c.group === 'models' && c.name === 'inference');
     if (reported?.status === 'credits_exhausted') {
       const by = reported.source === 'preflight' ? 'preflight probe' : 'a worker';
-      out.push({ kind: 'credits', text: `Inference credits are used up: calls cannot be interpreted. Reported by ${by} at ${timeOfDay(reported.at)}.`, href: href.ops(), linkText: 'Open health' });
+      out.push({ kind: 'credits', text: `A model provider is out of credits or quota: calls cannot be interpreted. Reported by ${by} at ${timeOfDay(reported.at)}.`, href: href.ops(), linkText: 'Open health' });
     } else if (health?.inference?.status === 'credits_exhausted') {
       const i = health.inference;
       const probe = i.lastProbeAt ? ` Last probe ${timeOfDay(i.lastProbeAt)}${i.lastResult ? `, "${i.lastResult}"` : ''}.` : '';
-      out.push({ kind: 'credits', text: `Inference credits are used up: calls cannot be interpreted.${probe}`, href: href.ops(), linkText: 'Open health' });
+      out.push({ kind: 'credits', text: `A model provider is out of credits or quota: calls cannot be interpreted.${probe}`, href: href.ops(), linkText: 'Open health' });
     } else if (inference?.status === 'block') {
       out.push({ kind: 'credits', text: `Calls cannot be interpreted: ${inference.message}.`, href: href.ops(), linkText: 'Open health' });
     }

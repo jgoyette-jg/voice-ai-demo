@@ -5,7 +5,8 @@
  * Needs the interpreter worker running (`pnpm dev`). Talks to LiveKit only; no API, no call record.
  *   tsx --env-file=.env eval/sim/interpret.ts
  */
-import { inference, initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteParticipant, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
 import { Audience } from '../../apps/interpreter/src/audience.ts';
@@ -63,7 +64,7 @@ class Party {
   }
 
   private async listen(track: RemoteTrack) {
-    const stt = new inference.STT({ model: 'deepgram/nova-3', language: this.listenLanguage as never });
+    const stt = makeSTT({ language: this.listenLanguage });
     const stream = stt.stream();
     void (async () => {
       for await (const ev of stream) {

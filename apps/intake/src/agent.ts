@@ -1,4 +1,4 @@
-import { type JobContext, defineAgent, inference, llm, voice } from '@livekit/agents';
+import { type JobContext, defineAgent, inference, voice } from '@livekit/agents';
 import { Audience } from '@desk/interpreter/audience.ts';
 import { phoneLeg } from '@desk/interpreter/bridge.ts';
 import { deskClient } from '@desk/interpreter/deskClient.ts';
@@ -10,25 +10,20 @@ import { greetingAudio, greetingText, prerender } from './greeting.ts';
 import { CALLEE, dialAndDetect, type DialTarget } from './outbound.ts';
 import { IntakeAgent } from './intake.ts';
 import { intakeRegistry, type Lang } from './tools.ts';
-import { reportRefusal, watchModel } from '@desk/interpreter/inference.ts';
+import { reportRefusal } from '@desk/interpreter/inference.ts';
+import { describeModels, makeLLM, makeSTT, makeTTS } from '@desk/interpreter/models.ts';
 
 /** How long a caller waits for a person before the agent offers a callback instead. */
 const OFFER_TIMEOUT_MS = Number(process.env.OFFER_TIMEOUT_MS ?? 90_000);
 
-/** Models chosen by measurement: docs/models.md. Each has a fallback. */
+/**
+ * Models chosen by measurement: docs/models.md. Where each comes from (LiveKit Inference or each
+ * provider directly) is models.ts's decision; every model there is watched for a credits refusal,
+ * not only the session, because a fallback adapter's own error drops the provider's words.
+ */
 function models(voices: Record<Lang, string>) {
-  // Each model is watched, not only the session: the fallback adapter's own error says "all LLMs
-  // failed" and drops the provider's words, which are what name a credits refusal.
-  return {
-    stt: watchModel(new inference.STT({ model: 'deepgram/nova-3', language: 'multi', fallback: 'deepgram/flux-general-multi' })),
-    llm: new llm.FallbackAdapter({
-      llms: [
-        watchModel(new inference.LLM({ model: 'google/gemma-4-31b-it' })),
-        watchModel(new inference.LLM({ model: 'openai/gpt-5.4-mini', modelOptions: { reasoning_effort: 'none' } })),
-      ],
-    }),
-    tts: watchModel(new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: voices.en, language: 'en', fallback: 'assemblyai/assemblyai-tts-1' })),
-  };
+  const voice = makeTTS({ language: 'en', voice: voices.en });
+  return { stt: makeSTT({ language: 'multi' }), llm: makeLLM(), tts: voice.tts, setVoice: voice.setVoice };
 }
 
 /**
@@ -41,6 +36,7 @@ export default defineAgent({
   // Also: listen for pack announcements, and have the active pack and its greeting ready before a call.
   prewarm: async () => {
     initTelemetry('desk-intake');
+    console.log(`intake models: ${describeModels()}`);
     onPackPublished(prerender);
     void packFor().then(prerender).catch(() => {});
   },
@@ -97,7 +93,7 @@ export default defineAgent({
     const pack = await packFor(pin);
     const VOICES = pack.body.voices;
     console.log(`intake: call ${callId.slice(0, 8)} uses pack ${pack.id}@${pack.version}`);
-    const { stt, llm: model, tts } = models(VOICES);
+    const { stt, llm: model, tts, setVoice } = models(VOICES);
     const session = new voice.AgentSession({
       stt,
       llm: model,
@@ -113,7 +109,7 @@ export default defineAgent({
       desk,
       phase: resume ? 'waiting' : 'intake',
       ...(target ? { language: target.language, preamble: renderPreamble(pack.body, target) } : {}),
-      onLanguage: (l) => tts.updateOptions({ voice: VOICES[l], language: l as never }),
+      onLanguage: (l) => setVoice(l, VOICES[l]),
       onEnd: () => (ending = true),
     });
 
@@ -154,7 +150,7 @@ export default defineAgent({
 
     if (target) {
       // Outbound: dial, find out who answered, and only talk to a person.
-      tts.updateOptions({ voice: VOICES[target.language], language: target.language as never });
+      setVoice(target.language, VOICES[target.language]);
       const { outcome, detail } = await dialAndDetect(room, session, target);
       console.log(`intake: outbound ${target.jobId.slice(0, 8)} ${outcome} (${detail})`);
       // Report how the attempt went before any hangup: the API settles an ended call as failed otherwise.

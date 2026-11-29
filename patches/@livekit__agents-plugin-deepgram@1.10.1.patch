@@ -1,0 +1,26 @@
+diff --git a/dist/stt.cjs b/dist/stt.cjs
+index f46c2784986525b9d3f1ba78c35f2744c37b3412..32f96d1eaed2afb13a85f3778bca36016700c11f 100644
+--- a/dist/stt.cjs
++++ b/dist/stt.cjs
+@@ -597,6 +597,8 @@ const liveTranscriptionToSpeechData = (language, data, startTimeOffset = 0, useP
+           startTime: (word["start"] ?? 0) + startTimeOffset,
+           endTime: (word["end"] ?? 0) + startTimeOffset,
+           confidence: word["confidence"] ?? 0,
++          // desk patch: keep the diarized speaker (Deepgram sends it; the plugin dropped it)
++          speakerId: word["speaker"] != null ? `S${word["speaker"]}` : void 0,
+           startTimeOffset
+         })
+       )
+diff --git a/dist/stt.js b/dist/stt.js
+index 6baf93743075c5a539d492bf08d15ab249db20d6..4e3b32cefe3e2bf53ca7e65930466fce0e0b0052 100644
+--- a/dist/stt.js
++++ b/dist/stt.js
+@@ -588,6 +588,8 @@ const liveTranscriptionToSpeechData = (language, data, startTimeOffset = 0, useP
+           startTime: (word["start"] ?? 0) + startTimeOffset,
+           endTime: (word["end"] ?? 0) + startTimeOffset,
+           confidence: word["confidence"] ?? 0,
++          // desk patch: keep the diarized speaker (Deepgram sends it; the plugin dropped it)
++          speakerId: word["speaker"] != null ? `S${word["speaker"]}` : void 0,
+           startTimeOffset
+         })
+       )

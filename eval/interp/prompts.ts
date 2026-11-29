@@ -4,7 +4,8 @@
  *   tsx --env-file=.env eval/interp/prompts.ts [results file]
  */
 import { compare, extract } from '@desk/domain';
-import { inference, initializeLogger, type llm } from '@livekit/agents';
+import { initializeLogger, type llm } from '@livekit/agents';
+import { makeLLM } from '../../apps/interpreter/src/models.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { type Lang, translateOnce } from '../../apps/interpreter/src/translate.ts';
 import { saveResults } from '../models/common.ts';
@@ -21,7 +22,7 @@ const VARIANTS: Record<string, string | undefined> = {
   digits: 'Write every number as digits (for example 500, 38, 2:30), and units as words in the language you translate into.',
 };
 const REPEATS = 2;
-const model = new inference.LLM({ model: 'google/gemma-4-31b-it', inferenceClass: 'low' }) as unknown as llm.LLM;
+const model = makeLLM({ low: true }) as llm.LLM;
 // Only transcripts that were heard right: a misheard dose is a speech-to-text failure, not a prompt one.
 const seen = new Set<string>();
 const inputs = rows.filter((r) => r.transcriptIntact && !seen.has(r.case + r.transcript) && seen.add(r.case + r.transcript));

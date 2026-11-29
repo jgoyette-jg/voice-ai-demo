@@ -12,7 +12,8 @@
  * Needs `pnpm dev` with FAULT_INJECTION=1. Starts a second interpreter worker itself, and stops it.
  *   tsx --env-file=.env eval/sim/handover.ts
  */
-import { inference, initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { execFileSync, spawn } from 'node:child_process';
@@ -73,11 +74,11 @@ class Party {
     });
     await this.room.connect(url, await token.toJwt(), { autoSubscribe: true, dynacast: false });
   }
-  private stt?: ReturnType<inference.STT<any>['stream']>;
+  private stt?: ReturnType<sttTypes.STT['stream']>;
   /** One transcriber per party, fed by whichever interpreter is speaking: across a handover too. */
   private transcriber() {
     if (this.stt) return this.stt;
-    const stream = new inference.STT({ model: 'deepgram/nova-3', language: this.listenLanguage as never }).stream();
+    const stream = makeSTT({ language: this.listenLanguage }).stream();
     void (async () => {
       for await (const ev of stream) {
         const text = ev.alternatives?.[0]?.text.trim();

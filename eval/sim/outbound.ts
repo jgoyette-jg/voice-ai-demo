@@ -6,7 +6,8 @@
  * by this harness joining the room instead of ringing a phone. No real number is ever dialed here.
  *   tsx --env-file=.env eval/sim/outbound.ts
  */
-import { inference, initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, stt as sttTypes } from '@livekit/agents';
+import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
 import { synth } from '../models/synth.ts';
@@ -86,7 +87,7 @@ class Callee {
   }
 
   private async listen(track: RemoteTrack) {
-    const stream = new inference.STT({ model: 'deepgram/nova-3', language: 'es' }).stream();
+    const stream = makeSTT({ language: 'es' }).stream();
     void (async () => {
       for await (const ev of stream) {
         const text = ev.alternatives?.[0]?.text.trim();

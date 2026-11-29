@@ -87,6 +87,26 @@ const UNITS: Array<[RegExp, string]> = [
 ];
 const unitOf = (w: string | undefined) => (w ? UNITS.find(([re]) => re.test(w))?.[1] : undefined);
 
+/**
+ * Phrases where a time word is not a quantity: "a la hora de acostarse" is "at bedtime", "tal vez" is
+ * "maybe". Counted as units, they held correct translations back ("at bedtime" has no hour in it).
+ * Only these exact phrases are removed, so "dos veces al día" against "dos veces a la semana" still
+ * blocks. Accent-free, lower case, as tokenize() leaves them.
+ */
+const NOT_QUANTITIES: Record<Lang, string[][]> = {
+  es: [['a', 'la', 'hora', 'de'], ['a', 'veces'], ['tal', 'vez'], ['de', 'vez', 'en', 'cuando'], ['a', 'la', 'vez'], ['hoy', 'en', 'dia']],
+  en: [['at', 'times'], ['at', 'the', 'same', 'time'], ['these', 'days']],
+};
+function withoutIdioms(toks: string[], lang: Lang): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < toks.length; ) {
+    const phrase = NOT_QUANTITIES[lang].find((p) => p.every((w, k) => toks[i + k] === w));
+    if (phrase) i += phrase.length;
+    else out.push(toks[i++]!);
+  }
+  return out;
+}
+
 /** English words that carry a number and a unit of their own. ("once" is eleven in Spanish.) */
 const FUSED_EN: Record<string, [number, string]> = { once: [1, 'times'], twice: [2, 'times'] };
 
@@ -142,7 +162,7 @@ function continues(n: number | undefined, last: number): n is number {
 }
 
 export function extract(text: string, lang: Lang, glossary: Glossary = DEMO_GLOSSARY): Entities {
-  const toks = tokenize(text);
+  const toks = withoutIdioms(tokenize(text), lang);
   const numbers: string[] = [];
   const units: string[] = [];
 

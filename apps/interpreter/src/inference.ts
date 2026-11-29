@@ -3,7 +3,12 @@
  * cannot be interpreted instead of claiming the caller hears them. Observes only: it never retries,
  * never changes what the model does, and reports at most once a minute per process.
  */
-const REFUSAL = /credit|quota/i;
+/**
+ * How each provider says "no money left": LiveKit Inference ("credit quota exceeded"), OpenAI
+ * ("insufficient_quota"), Google ("RESOURCE_EXHAUSTED"), and a plain 402 Payment Required from the
+ * others. A 429 alone is a rate limit, not this: the fallback adapter rides those out.
+ */
+const REFUSAL = /credit|quota|resource_exhausted|payment required|\b402\b|billing/i;
 const EVERY_MS = 60_000;
 let lastSent = Number.NEGATIVE_INFINITY;
 

@@ -1,4 +1,4 @@
-import { inference, type llm, stt as sttTypes, telemetry } from '@livekit/agents';
+import { type llm, stt as sttTypes, telemetry, type tts as ttsTypes } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { context as otelContext, trace } from '@opentelemetry/api';
 import { BUILT_IN, type PackBody } from '@desk/packs';
@@ -127,9 +127,9 @@ export interface CascadeDeps {
   voices?: Voices;
   /** The call's pack: how the prompt names each side, the setting, the glossary. */
   pack?: PackBody;
-  stt: () => inference.STT<any>;
+  stt: () => sttTypes.STT;
   llm: llm.LLM;
-  tts: (language: Lang) => inference.TTS<any>;
+  tts: (language: Lang) => ttsTypes.TTS;
   conversation: Conversation;
   onCaption: (c: Caption) => void;
   onStages: (t: StageTimes) => void;

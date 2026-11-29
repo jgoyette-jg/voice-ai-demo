@@ -59,7 +59,11 @@ export async function dialAndDetect(
 
   const detector = new voice.AMD(session, {
     participantIdentity: CALLEE,
-    stt: null, // reuse the session's speech-to-text: one fewer Inference connection per call
+    stt: null, // reuse the session's speech-to-text: one fewer connection per call
+    // Reuse the session's LLM too. Left unset, the detector picks gemini-3.1-flash-lite through LiveKit
+    // Inference whenever LiveKit credentials exist (always): outbound calls would spend Inference
+    // credits, and fail when they run out, even with MODELS=direct.
+    llm: null,
     noSpeechTimeoutMs: 6000, // phone callees often answer and wait; shorter than the default
   });
   const verdict = detector.execute();

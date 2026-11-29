@@ -66,3 +66,21 @@ it('reports each finding with what was heard and what was translated', () => {
   ]);
   expect(check('Take 5 mg.', 'Tome 5 ml.').found).toEqual([{ kind: 'units', heard: ['mg'], translated: ['ml'], blocking: true }]);
 });
+
+describe('time words that are not quantities', () => {
+  it('"a la hora de acostarse" is "at bedtime": it held a correct translation back (eval en02)', () => {
+    expect(check('Inject fifteen units of insulin at bedtime.', 'Inyecte quince unidades de insulina a la hora de acostarse.').blocking).toEqual([]);
+  });
+
+  it('"a veces", "tal vez", "de vez en cuando" and "hoy en día" are not a number of times or days', () => {
+    expect(check('Sometimes I take two pills.', 'A veces tomo dos pastillas.').blocking).toEqual([]);
+    expect(check('Maybe two pills.', 'Tal vez dos pastillas.').blocking).toEqual([]);
+    expect(check('Every now and then, 5 mg.', 'De vez en cuando, 5 mg.').blocking).toEqual([]);
+    expect(check('These days I take 10 mg.', 'Hoy en día tomo 10 mg.').blocking).toEqual([]);
+  });
+
+  it('a real change of frequency still blocks', () => {
+    expect(check('Take two pills twice a day.', 'Tome dos pastillas dos veces a la semana.').blocking).not.toEqual([]);
+    expect(check('Take 2 mg every 8 hours.', 'Tome 2 mg cada 8 días.').blocking).not.toEqual([]);
+  });
+});

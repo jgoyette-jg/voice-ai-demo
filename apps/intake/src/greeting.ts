@@ -1,5 +1,5 @@
 import type { Pack, PackBody } from '@desk/packs';
-import { inference } from '@livekit/agents';
+import { makeTTS } from '@desk/interpreter/models.ts';
 import type { AudioFrame } from '@livekit/rtc-node';
 import { ReadableStream } from 'node:stream/web';
 
@@ -16,7 +16,7 @@ const rendered = new Map<string, Promise<AudioFrame[]>>();
 async function render(pack: Pack): Promise<AudioFrame[]> {
   const frames: AudioFrame[] = [];
   for (const part of pack.body.intake.greeting) {
-    const tts = new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: pack.body.voices[part.language], language: part.language as never });
+    const { tts } = makeTTS({ language: part.language, voice: pack.body.voices[part.language] });
     const stream = tts.stream();
     stream.pushText(part.text);
     stream.flush();

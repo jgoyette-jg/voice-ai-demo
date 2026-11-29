@@ -1,8 +1,21 @@
-import { inference } from '@livekit/agents';
+import { inference, type tts as ttsTypes } from '@livekit/agents';
+import { inworldVoice, modelSource } from '../../apps/interpreter/src/models.ts';
+
+/**
+ * A voice by its LiveKit Inference id ('inworld/inworld-tts-2'). With MODELS=direct, Inworld voices
+ * go to Inworld with INWORLD_API_KEY; other providers' voices exist here only for the Inference model
+ * comparison (eval/models), so they need MODELS=inference.
+ */
+function voiceFor(model: string, voice: string, language: string): ttsTypes.TTS {
+  if (modelSource() === 'inference') return new inference.TTS({ model: model as never, ...(voice ? { voice } : {}), language: language as never });
+  const [provider, name] = model.split('/');
+  if (provider === 'inworld' && name) return inworldVoice(name, voice, language);
+  throw new Error(`${model} is only available through LiveKit Inference: run with MODELS=inference, or use an inworld/ voice`);
+}
 
 /** Synthesizes once; returns timing and the audio. */
 export async function synth(model: string, voice: string, language: string, text: string) {
-  const tts = new inference.TTS({ model: model as never, ...(voice ? { voice } : {}), language });
+  const tts = voiceFor(model, voice, language);
   const stream = tts.stream();
   const t0 = performance.now();
   stream.pushText(text);

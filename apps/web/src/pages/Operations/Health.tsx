@@ -153,7 +153,7 @@ function InferencePanel({ view }: { view: InferenceView }) {
         <header className="ops-inference-head">
           <Icon name="alert" size={20} />
           <h2 id="ops-inference-title" className="ops-inference-title">
-            Inference credits are used up: calls cannot be interpreted.
+            A model provider is out of credits or quota: calls cannot be interpreted.
           </h2>
           <Badge tone="alarm" filled icon="error">
             Credits used up

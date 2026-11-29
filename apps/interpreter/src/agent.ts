@@ -1,7 +1,7 @@
 import { keyterms, type PackBody } from '@desk/packs';
 import { packFor } from './packs.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
-import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
+import { type JobContext, defineAgent } from '@livekit/agents';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
 import { initTelemetry, startTelemetry } from './otel.ts';
@@ -11,7 +11,7 @@ import { Audience } from './audience.ts';
 import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
 import { deskClient } from './deskClient.ts';
 import { onHangup } from './hangup.ts';
-import { watchModel } from './inference.ts';
+import { describeModels, makeLLM, makeSTT, makeTTS } from './models.ts';
 import { forceResume, toneSwap } from './selfTest.ts';
 import { type GuardReport, type Playback, sessionInfo, TOPICS } from './topics.ts';
 
@@ -39,28 +39,14 @@ type LegProcess = (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => As
 function models(pack: PackBody) {
   const VOICES = pack.voices;
   const KEYTERMS = keyterms(pack);
+  // Where each comes from (LiveKit Inference or each provider directly) is models.ts's decision.
   return {
     // Medication names prompted to the recognizer: the guard cannot catch a name misheard before translation.
     // Diarization on the caller's leg: a family member on speakerphone shows as another voice
     // (a hint only; decisions.md, 11). It costs about 0.05 s on final transcripts.
-    // Every model is watched for a credits or quota refusal, which the desk shows on the call screen.
-    stt: (language: string, diarize = false) =>
-      watchModel(
-        new inference.STT({
-          model: 'deepgram/nova-3',
-          language: language as never,
-          modelOptions: { keyterm: KEYTERMS, ...(diarize ? { diarize: true } : {}) },
-          fallback: 'deepgram/flux-general-multi',
-        }),
-      ),
-    llm: new llm.FallbackAdapter({
-      llms: [
-        watchModel(new inference.LLM({ model: 'google/gemma-4-31b-it' })),
-        watchModel(new inference.LLM({ model: 'openai/gpt-5.4-mini', modelOptions: { reasoning_effort: 'none' } })),
-      ],
-    }),
-    tts: (language: Lang) =>
-      watchModel(new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: VOICES[language], language, fallback: 'assemblyai/assemblyai-tts-1' })),
+    stt: (language: string, diarize = false) => makeSTT({ language, keyterms: KEYTERMS, diarize }),
+    llm: makeLLM(),
+    tts: (language: Lang) => makeTTS({ language, voice: VOICES[language] }).tts,
   };
 }
 
@@ -73,6 +59,7 @@ export default defineAgent({
   // Before any job: the SDK's job span must have a provider to go to (see otel.ts).
   prewarm: async () => {
     initTelemetry('desk-interpreter');
+    console.log(`interpreter models: ${describeModels()}`);
     void packFor().catch(() => {}); // the active pack, fetched before any call needs it
   },
   entry: async (ctx: JobContext) => {

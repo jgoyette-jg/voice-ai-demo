@@ -8,3 +8,5 @@ allowBuilds:
   '@livekit/local-inference': false
 overrides:
   '@opentelemetry/api': '~1.9.0'
+patchedDependencies:
+  '@livekit/agents-plugin-deepgram@1.10.1': patches/@livekit__agents-plugin-deepgram@1.10.1.patch

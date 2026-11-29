@@ -10,7 +10,8 @@
  *   tsx --env-file=.env eval/interp/run.ts
  */
 import { compare, extract } from '@desk/domain';
-import { inference, initializeLogger, llm, stt as sttTypes } from '@livekit/agents';
+import { initializeLogger, llm, stt as sttTypes } from '@livekit/agents';
+import { makeLLM, makeSTT, modelSource } from '../../apps/interpreter/src/models.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
@@ -43,7 +44,9 @@ const VOICE: Record<Lang, Array<{ model: string; voice: string }>> = {
 async function prepare(c: Case, i: number): Promise<Record<'clean' | 'noisy', string>> {
   const base = `${DIR}/${c.id}`;
   if (!existsSync(`${base}-noisy.wav`)) {
-    const v = VOICE[c.lang][i % 2]!;
+    // MODELS=direct has no Cartesia key: Inworld voices only (cached audio from earlier runs is reused either way).
+    const voices = modelSource() === 'direct' ? VOICE[c.lang].filter((x) => x.model.startsWith('inworld/')) : VOICE[c.lang];
+    const v = voices[i % voices.length]!;
     const { samples, rate } = await synth(v.model, v.voice, c.lang, c.text);
     writeWav(`${base}-src.wav`, samples, rate);
     // A second person talking in the background: another case in the same language, quieter.
@@ -73,7 +76,7 @@ async function join(identity: string, kind?: 'sip'): Promise<Room> {
 }
 
 class Listener {
-  private current?: { finals: string[]; stt: inference.STT<any>; stream: ReturnType<inference.STT<any>['stream']> };
+  private current?: { finals: string[]; stt: sttTypes.STT; stream: ReturnType<sttTypes.STT['stream']> };
   constructor(
     readonly room: Room,
     readonly withKrisp: boolean,
@@ -87,7 +90,7 @@ class Listener {
     for await (const f of stream) this.current?.stream.pushFrame(f);
   }
   start(lang: Lang) {
-    const stt = new inference.STT({ model: 'deepgram/nova-3', language: lang, modelOptions: { keyterm: KEYTERMS } });
+    const stt = makeSTT({ language: lang, keyterms: KEYTERMS });
     const stream = stt.stream();
     const finals: string[] = [];
     void (async () => {
@@ -130,7 +133,7 @@ async function play(speaker: Room, path: string) {
 // --- Scoring against the script.
 const to = (l: Lang): Lang => (l === 'es' ? 'en' : 'es');
 const intact = (script: string, from: Lang, other: string, otherLang: Lang) => compare(extract(script, from), extract(other, otherLang)).blocking.length === 0;
-const model = new inference.LLM({ model: 'google/gemma-4-31b-it', inferenceClass: 'low' });
+const model = makeLLM({ low: true });
 const translate = async (text: string, c: Case, correction?: string) => {
   const out = await translateOnce(model as unknown as llm.LLM, { text, from: c.lang, to: to(c.lang), speaker: c.lang === 'es' ? 'patient' : 'staff member', ...(correction ? { correction } : {}) });
   // The SDK ends the stream empty on a rate limit; that is not a translation, and must not count as a guard refusal.

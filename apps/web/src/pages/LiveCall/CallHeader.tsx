@@ -129,7 +129,7 @@ function AudibilityLine({ aud }: { aud: Audibility }) {
   return (
     <p className={['lc-audibility', cut && 'is-refused'].filter(Boolean).join(' ')} aria-live="polite">
       <Icon name={aud.micAudience === 'nobody' || cut ? 'micNobody' : 'micOn'} size={20} />
-      <span>{cut ? 'The caller cannot hear you: the interpreter’s models are refusing requests (credits used up), so nothing is translated.' : aud.sentence}</span>
+      <span>{cut ? 'The caller cannot hear you: the interpreter’s models are refusing requests (out of credits or quota), so nothing is translated.' : aud.sentence}</span>
     </p>
   );
 }

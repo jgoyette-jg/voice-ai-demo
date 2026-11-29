@@ -43,35 +43,70 @@ try {
   warn('operator screen not answering', 'pnpm dev starts it');
 }
 
-// One tiny request: an exhausted credit allowance makes every model refuse, and a live call goes silent.
-console.log('\nModel access (LiveKit Inference):');
+// One tiny request per LLM: an account out of credits makes every request fail, and a live call goes silent.
+const REFUSAL = /credit|quota|resource_exhausted|payment required|\b402\b|billing/i;
+// Tell the desk what the probes saw, so the operator screen shows it (or stops showing it).
+const tell = (status: 'ok' | 'credits_exhausted', detail?: string) =>
+  fetch(`${env.API_URL ?? 'http://127.0.0.1:8787'}/internal/inference`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-internal-token': env.INTERNAL_TOKEN ?? '' },
+    body: JSON.stringify({ status, source: 'preflight', ...(detail ? { detail: detail.slice(0, 120) } : {}) }),
+    signal: AbortSignal.timeout(2000),
+  }).catch(() => undefined);
 try {
   const { inference, initializeLogger, llm } = await import('@livekit/agents');
+  const models = await import('../apps/interpreter/src/models.ts');
   initializeLogger({ pretty: false, level: 'fatal' });
-  const model = new inference.LLM({ model: 'google/gemma-4-31b-it' });
-  let refusal = '';
-  model.on('error', (e: unknown) => (refusal = String((e as { error?: unknown }).error ?? e)));
-  const ctx = new llm.ChatContext();
-  ctx.addMessage({ role: 'user', content: 'Reply with the word ok.' });
-  let out = '';
-  for await (const chunk of model.chat({ chatCtx: ctx })) out += chunk.delta?.content ?? '';
-  // Tell the desk what the probe saw, so the operator screen shows it (or stops showing it).
-  const tell = (status: 'ok' | 'credits_exhausted', detail?: string) =>
-    fetch(`${env.API_URL ?? 'http://127.0.0.1:8787'}/internal/inference`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-internal-token': env.INTERNAL_TOKEN ?? '' },
-      body: JSON.stringify({ status, source: 'preflight', ...(detail ? { detail: detail.slice(0, 120) } : {}) }),
-      signal: AbortSignal.timeout(2000),
-    }).catch(() => undefined);
-  if (out.trim()) {
-    ok('the LLM answers');
-    await tell('ok');
-  } else if (/credit|quota/i.test(refusal)) {
-    warn('Inference credits are used up: every model request is refused, so calls would go silent', 'upgrade the LiveKit plan, or wait for the monthly allowance to reset');
-    await tell('credits_exhausted', refusal);
-  } else warn(`the LLM gave no answer (${refusal.slice(0, 120) || 'no error reported'})`, 'check LIVEKIT_* credentials and the LiveKit dashboard');
+  /** Asks one model for a word: whether it answered, or what refused it. */
+  const probe = async (model: InstanceType<typeof llm.LLM>) => {
+    let refusal = '';
+    model.on('error', (e: unknown) => (refusal = String((e as { error?: unknown }).error ?? e)));
+    const ctx = new llm.ChatContext();
+    ctx.addMessage({ role: 'user', content: 'Reply with the word ok.' });
+    let out = '';
+    try {
+      for await (const chunk of model.chat({ chatCtx: ctx })) out += chunk.delta?.content ?? '';
+    } catch (err) {
+      refusal ||= err instanceof Error ? err.message : String(err);
+    }
+    return { answered: !!out.trim(), refusal };
+  };
+
+  console.log(`\nModels (${models.describeModels()}):`);
+  if (models.modelSource() === 'inference') {
+    const r = await probe(new inference.LLM({ model: 'google/gemma-4-31b-it' }));
+    if (r.answered) {
+      ok('the LLM answers (LiveKit Inference)');
+      await tell('ok');
+    } else if (REFUSAL.test(r.refusal)) {
+      warn('Inference credits are used up: every model request is refused, so calls would go silent', 'upgrade the LiveKit plan, wait for the monthly reset, or switch to MODELS=direct with provider keys');
+      await tell('credits_exhausted', r.refusal);
+    } else warn(`the LLM gave no answer (${r.refusal.slice(0, 120) || 'no error reported'})`, 'check LIVEKIT_* credentials and the LiveKit dashboard');
+  } else {
+    // Speech and voices are checked for keys only here: a probe needs audio and costs a little.
+    env.DEEPGRAM_API_KEY ? ok('DEEPGRAM_API_KEY set (speech-to-text)') : warn('DEEPGRAM_API_KEY missing: no speech-to-text, so no call can be handled', 'add it to .env');
+    if (env.INWORLD_API_KEY) ok('INWORLD_API_KEY set (voices)');
+    else if (env.OPENAI_API_KEY) warn('INWORLD_API_KEY missing: voices fall back to OpenAI', 'add it to .env');
+    else warn('no voice provider: INWORLD_API_KEY and OPENAI_API_KEY both missing', 'add one to .env');
+    const order = models.llmOrder();
+    if (!order.length) warn('no LLM provider: GOOGLE_API_KEY, CEREBRAS_API_KEY and OPENAI_API_KEY all missing', 'add one to .env');
+    let answered = 0;
+    let lastRefusal = '';
+    for (const p of order) {
+      const r = await probe(models.llmFor(p));
+      if (r.answered) {
+        answered++;
+        ok(`${p} LLM answers`);
+      } else {
+        lastRefusal = r.refusal;
+        warn(`${p} LLM gave no answer (${r.refusal.slice(0, 160) || 'no error reported'})`, REFUSAL.test(r.refusal) ? `${p} is out of credits or quota: add billing there, or drop it from LLM_ORDER` : `check the ${p} key`);
+      }
+    }
+    if (answered) await tell('ok');
+    else if (order.length && REFUSAL.test(lastRefusal)) await tell('credits_exhausted', lastRefusal);
+  }
 } catch (err) {
-  warn(`could not reach LiveKit Inference (${err instanceof Error ? err.message : String(err)})`, 'check the network and LIVEKIT_* credentials');
+  warn(`could not check the models (${err instanceof Error ? err.message : String(err)})`, 'check the network and the keys in .env');
 }
 
 console.log(problems ? `\n${problems} thing(s) to fix before a real demo.` : '\nReady for a real demo.');

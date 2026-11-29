@@ -3,7 +3,8 @@
  * runs the real state machine, so tool preconditions and the API's refusals are exercised, not mocked.
  */
 import { type Call, type CallEvent, newCall, transition } from '@desk/domain';
-import { inference, initializeLogger, voice } from '@livekit/agents';
+import { initializeLogger, voice } from '@livekit/agents';
+import { makeLLM } from '@desk/interpreter/models.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IntakeAgent } from '../src/intake.ts';
 import { intakeRegistry } from '../src/tools.ts';
@@ -13,8 +14,8 @@ const CLINIC = BUILT_IN.clinic!;
 
 initializeLogger({ pretty: false, level: 'warn' });
 
-const MODEL = 'google/gemma-4-31b-it';
-const judge = new inference.LLM({ model: MODEL });
+// The same models the intake uses (models.ts: MODELS=inference or direct).
+const judge = makeLLM();
 
 /** The API, reduced to its state machine. `refuse` makes it reject a given event type. */
 function fakeDesk(refuse?: string) {
@@ -54,7 +55,7 @@ afterEach(async () => {
 async function start(api = fakeDesk(), opts: { language?: 'en' | 'es'; phase?: 'intake' | 'waiting' } = {}) {
   const languages: string[] = [];
   const agent = new IntakeAgent(intakeRegistry(CLINIC), { callId: 'c1', desk: api.desk, pack: CLINIC, ...opts, onLanguage: (l) => void languages.push(l) });
-  session = new voice.AgentSession({ llm: new inference.LLM({ model: MODEL }) });
+  session = new voice.AgentSession({ llm: makeLLM() });
   await session.start({ agent });
   return { agent, api, languages, run: (userInput: string) => session!.run({ userInput }).wait() };
 }
