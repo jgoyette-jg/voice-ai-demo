@@ -13,17 +13,36 @@ export const greetingText = (body: PackBody) => body.intake.greeting.map((g) => 
 
 const rendered = new Map<string, Promise<AudioFrame[]>>();
 
-async function render(pack: Pack): Promise<AudioFrame[]> {
+/** One line in one voice, rendered to audio frames. */
+export async function renderLine(text: string, language: string, voice: string): Promise<AudioFrame[]> {
   const frames: AudioFrame[] = [];
-  for (const part of pack.body.intake.greeting) {
-    const { tts } = makeTTS({ language: part.language, voice: pack.body.voices[part.language] });
+  const { tts } = makeTTS({ language, voice });
+  try {
     const stream = tts.stream();
-    stream.pushText(part.text);
+    stream.pushText(text);
     stream.flush();
     stream.endInput();
     for await (const ev of stream) if (typeof ev !== 'symbol') frames.push(ev.frame);
+  } finally {
     await tts.close();
   }
+  if (!frames.length) throw new Error('no audio');
+  return frames;
+}
+
+/** Rendered frames as the audio for `session.say(text, { audio })`. */
+export function asAudio(frames: AudioFrame[]): ReadableStream<AudioFrame> {
+  return new ReadableStream<AudioFrame>({
+    start(controller) {
+      for (const f of frames) controller.enqueue(f);
+      controller.close();
+    },
+  });
+}
+
+async function render(pack: Pack): Promise<AudioFrame[]> {
+  const frames: AudioFrame[] = [];
+  for (const part of pack.body.intake.greeting) frames.push(...(await renderLine(part.text, part.language, pack.body.voices[part.language])));
   return frames;
 }
 
@@ -38,13 +57,7 @@ export function prerender(pack: Pack): void {
 export async function greetingAudio(pack: Pack): Promise<ReadableStream<AudioFrame> | undefined> {
   prerender(pack);
   try {
-    const frames = await rendered.get(`${pack.id}@${pack.version}`)!;
-    return new ReadableStream<AudioFrame>({
-      start(controller) {
-        for (const f of frames) controller.enqueue(f);
-        controller.close();
-      },
-    });
+    return asAudio(await rendered.get(`${pack.id}@${pack.version}`)!);
   } catch (err) {
     rendered.delete(`${pack.id}@${pack.version}`); // try again next call; this one is spoken by the live voice instead
     console.error('could not render the greeting', err);

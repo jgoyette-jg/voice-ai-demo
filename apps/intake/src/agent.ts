@@ -6,7 +6,7 @@ import { onHangup } from '@desk/interpreter/hangup.ts';
 import { initTelemetry, startTelemetry } from '@desk/interpreter/otel.ts';
 import { onPackPublished, packFor } from '@desk/interpreter/packs.ts';
 import { renderOpening, renderPreamble } from '@desk/packs';
-import { greetingAudio, greetingText, prerender } from './greeting.ts';
+import { asAudio, greetingAudio, greetingText, prerender, renderLine } from './greeting.ts';
 import { CALLEE, dialAndDetect, type DialTarget } from './outbound.ts';
 import { IntakeAgent } from './intake.ts';
 import { intakeRegistry, type Lang } from './tools.ts';
@@ -148,6 +148,16 @@ export default defineAgent({
     };
 
 
+    // Outbound: the opening and the voicemail message are known before anyone answers, so they are
+    // rendered while the phone rings. A person hears the agent ~1 s sooner (decisions.md, 17).
+    const ready = (text: string, language: string) => {
+      const frames = renderLine(text, language, VOICES[language as Lang]);
+      frames.catch((err) => console.error('could not prerender', err)); // spoken by the live voice instead
+      return { text, audio: () => frames.then(asAudio, () => undefined) };
+    };
+    const opening = target ? ready(renderOpening(pack.body, target.language, target.label), target.language) : undefined;
+    const voicemail = target ? ready(pack.body.outbound.voicemail[target.language], target.language) : undefined;
+
     if (target) {
       // Outbound: dial, find out who answered, and only talk to a person.
       setVoice(target.language, VOICES[target.language]);
@@ -157,7 +167,7 @@ export default defineAgent({
       await desk.dialOutcome(callId, outcome);
       const present = room.remoteParticipants.has(CALLEE);
       if (outcome === 'voicemail' && present) {
-        await session.say(pack.body.outbound.voicemail[target.language], { allowInterruptions: false }).waitForPlayout();
+        await session.say(voicemail!.text, { audio: await voicemail!.audio(), allowInterruptions: false }).waitForPlayout();
         await desk.event(callId, 'hangup', { type: 'hangup', reason: 'voicemail_left' });
         return ctx.shutdown('voicemail left');
       }
@@ -210,9 +220,10 @@ export default defineAgent({
       await Promise.race([firstBeat, new Promise((r) => setTimeout(r, 2000))]);
       await session.generateReply({ instructions: 'Apologize for the wait and say you are still finding someone. Ask whether they want to keep holding or prefer a callback.' }).waitForPlayout();
     } else if (target) {
-      await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
-      session.say(renderOpening(pack.body, target.language, target.label));
-      agent.openingSaid(); // a "¿Bueno?" before the opening does not count toward offering request_person
+      // Speak first, then record it: the person has just said "¿Bueno?" and is waiting.
+      session.say(opening!.text, { audio: await opening!.audio() });
+      agent.openingSaid();
+      await desk.event(callId, 'ai-joined', { type: 'ai_joined' }); // a "¿Bueno?" before the opening does not count toward offering request_person
     } else {
       await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
       const audio = await greetingAudio(pack);

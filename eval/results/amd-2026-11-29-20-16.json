@@ -1,0 +1,152 @@
+{
+  "models": "direct",
+  "summary": {
+    "people": 16,
+    "calledHuman": 16,
+    "calledUncertain": 0,
+    "calledMachine": 0,
+    "waitMedianMs": 1403,
+    "waitP90Ms": 1520,
+    "waitMaxMs": 1558,
+    "machinesRight": 3,
+    "machines": 3
+  },
+  "results": [
+    {
+      "kind": "person",
+      "text": "¿Bueno?",
+      "jobId": "78501618",
+      "outcome": "human",
+      "waitedMs": 1384
+    },
+    {
+      "kind": "person",
+      "text": "¿Diga?",
+      "jobId": "46366bc9",
+      "outcome": "human",
+      "waitedMs": 1407
+    },
+    {
+      "kind": "person",
+      "text": "¿Aló?",
+      "jobId": "5b226090",
+      "outcome": "human",
+      "waitedMs": 1345
+    },
+    {
+      "kind": "person",
+      "text": "¿Sí?",
+      "jobId": "356937b5",
+      "outcome": "human",
+      "waitedMs": 1385
+    },
+    {
+      "kind": "person",
+      "text": "Hello?",
+      "jobId": "92daa72d",
+      "outcome": "human",
+      "waitedMs": 1497
+    },
+    {
+      "kind": "person",
+      "text": "Hola, buenas tardes.",
+      "jobId": "e0a5591d",
+      "outcome": "human",
+      "waitedMs": 1455
+    },
+    {
+      "kind": "person",
+      "text": "Sí, ¿quién habla?",
+      "jobId": "3d339f02",
+      "outcome": "human",
+      "waitedMs": 1558
+    },
+    {
+      "kind": "person",
+      "text": "Bueno, ¿quién es?",
+      "jobId": "434f69b8",
+      "outcome": "human",
+      "waitedMs": 1520
+    },
+    {
+      "kind": "person",
+      "text": "¿Bueno?",
+      "jobId": "90afab12",
+      "outcome": "human",
+      "waitedMs": 1401
+    },
+    {
+      "kind": "person",
+      "text": "¿Diga?",
+      "jobId": "c5d7104b",
+      "outcome": "human",
+      "waitedMs": 1403
+    },
+    {
+      "kind": "person",
+      "text": "¿Aló?",
+      "jobId": "97d93114",
+      "outcome": "human",
+      "waitedMs": 1516
+    },
+    {
+      "kind": "person",
+      "text": "¿Sí?",
+      "jobId": "7aad0e34",
+      "outcome": "human",
+      "waitedMs": 1506
+    },
+    {
+      "kind": "person",
+      "text": "Hello?",
+      "jobId": "e4dcbb0a",
+      "outcome": "human",
+      "waitedMs": 1369
+    },
+    {
+      "kind": "person",
+      "text": "Hola, buenas tardes.",
+      "jobId": "3fd18a24",
+      "outcome": "human",
+      "waitedMs": 1376
+    },
+    {
+      "kind": "person",
+      "text": "Sí, ¿quién habla?",
+      "jobId": "407b253e",
+      "outcome": "human",
+      "waitedMs": 1343
+    },
+    {
+      "kind": "person",
+      "text": "Bueno, ¿quién es?",
+      "jobId": "0d62c6fb",
+      "outcome": "human",
+      "waitedMs": 1398
+    },
+    {
+      "kind": "machine",
+      "expect": "voicemail",
+      "text": "Hola, ha llamado al buzón de voz de María López. En este momento no puedo atender su llamada. Por favor, deje su mensaje después del tono.",
+      "jobId": "3b5080e5",
+      "outcome": "voicemail",
+      "waitedMs": 1399
+    },
+    {
+      "kind": "machine",
+      "expect": "unavailable",
+      "text": "El buzón de voz del número que usted marcó está lleno y no puede recibir mensajes. Adiós.",
+      "jobId": "fb99c4cc",
+      "outcome": "unavailable",
+      "waitedMs": null
+    },
+    {
+      "kind": "machine",
+      "expect": "ivr",
+      "text": "Gracias por llamar a Farmacia Central. Para español, oprima dos. Para inglés, oprima uno.",
+      "jobId": "d3c99781",
+      "outcome": "ivr",
+      "waitedMs": null
+    }
+  ]
+}

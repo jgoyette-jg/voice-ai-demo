@@ -667,6 +667,9 @@ voicemail, full mailbox and phone menu all classified right.
 always does, and end of speech is decided by hearing the silence after it. `eval/sim/callee.ts` now
 sends low line noise continuously, for every outbound test.
 
-**Not yet done.** Of the ~2 s a person waits, about half is the agent starting to speak after the
-verdict (rendering the opening). The opening is known before the call is answered (name and language),
-so it could be rendered while the phone rings, as the inbound greeting already is.
+**Then the opening.** Of the ~2 s a person waited, about half was the agent starting to speak after
+the verdict: rendering the opening, and first waiting for the API to record "AI joined". The opening
+and the voicemail message are known before anyone answers, so both are now rendered while the phone
+rings, and the agent speaks before the event is recorded. A person now hears the agent 1.34 to 1.56 s
+after they stop speaking (median 1.40 s, was 2.08 s), and the voicemail message starts 1.0 s after the
+beep (was 1.2 s).
