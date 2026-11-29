@@ -8,7 +8,7 @@ import { makeLLM } from '@desk/interpreter/models.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IntakeAgent } from '../src/intake.ts';
 import { intakeRegistry } from '../src/tools.ts';
-import { BUILT_IN } from '@desk/packs';
+import { BUILT_IN, renderPreamble } from '@desk/packs';
 
 const CLINIC = BUILT_IN.clinic!;
 
@@ -52,7 +52,7 @@ afterEach(async () => {
   session = undefined;
 });
 
-async function start(api = fakeDesk(), opts: { language?: 'en' | 'es'; phase?: 'intake' | 'waiting' } = {}) {
+async function start(api = fakeDesk(), opts: { language?: 'en' | 'es'; phase?: 'intake' | 'waiting'; preamble?: string; outbound?: boolean } = {}) {
   const languages: string[] = [];
   const agent = new IntakeAgent(intakeRegistry(CLINIC), { callId: 'c1', desk: api.desk, pack: CLINIC, ...opts, onLanguage: (l) => void languages.push(l) });
   session = new voice.AgentSession({ llm: makeLLM() });
@@ -97,7 +97,7 @@ describe('intake', () => {
     result.expect.nextEvent().isFunctionCall({ name: 'request_person' });
     result.expect.nextEvent().isFunctionCallOutput({ isError: true });
     await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, {
-      intent: 'Does not say a person is coming or connected. Says it could not reach someone right now, and offers a callback or another option.',
+      intent: 'Does not say a person is coming or connected. Says, in any words (for example that the queue is closed), that nobody can take the call right now, and offers to arrange a callback.',
     });
     expect(api.call.state).toBe('ai_active');
     expect(agent.currentPhase).toBe('intake');
@@ -155,4 +155,38 @@ describe('intake', () => {
     await run('Hello? Can you get me a person? Anyone?');
     expect(api.events.filter((e) => e.type === 'person_requested')).toHaveLength(1);
   }, 60_000);
+
+  describe('an outbound call (the clinic called the patient)', () => {
+    const outbound = () => ({ language: 'es' as const, preamble: renderPreamble(CLINIC, { label: 'María López', reason: 'appointment_reminder' }), outbound: true });
+
+    it('once the patient confirms who they are, it says why it called and does not hand off', async () => {
+      // GPT-5.4 mini handed off here with an invented reason ("needs a callback about Thursday"):
+      // the clinic knowing why it called is not the patient asking for anything.
+      const { api, run } = await start(fakeDesk(), outbound());
+      const result = await run('Sí, soy yo.');
+      expect(api.events.some((e) => e.type === 'person_requested')).toBe(false);
+      await result.expect.containsMessage({ role: 'assistant' }).judge(judge, {
+        intent: 'Says, in Spanish, that the clinic is calling about her appointment (asking whether she can come is fine), without claiming she asked for anything or that a staff member is coming.',
+      });
+    });
+
+    it('the same after the patient answered the phone with "¿Bueno?" first, as on a real line', async () => {
+      // The voice test answered "¿Bueno?" before the opening; the model replied to that itself, and then
+      // handed off after "Sí, soy yo" in two voice runs out of two.
+      const { agent, api, run } = await start(fakeDesk(), outbound());
+      await run('¿Bueno?');
+      agent.openingSaid(); // as the worker does once the scripted opening is said
+      await run('Sí, soy yo.');
+      expect(api.events.some((e) => e.type === 'person_requested')).toBe(false);
+    });
+
+    it('if the patient then asks for a nurse, it hands off with what she said', async () => {
+      const { api, run } = await start(fakeDesk(), outbound());
+      await run('Sí, soy yo.');
+      await run('¿Puedo hablar con una enfermera? Tengo una pregunta sobre mi dosis de metformina.');
+      const brief = api.events.find((e) => e.type === 'person_requested')?.brief as { reason: string; facts: string[] } | undefined;
+      expect(brief).toBeDefined();
+      expect(JSON.stringify(brief)).toMatch(/metformin/i);
+    });
+  });
 });

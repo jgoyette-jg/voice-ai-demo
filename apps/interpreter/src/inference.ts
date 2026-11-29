@@ -5,10 +5,18 @@
  */
 /**
  * How each provider says "no money left": LiveKit Inference ("credit quota exceeded"), OpenAI
- * ("insufficient_quota"), Google ("RESOURCE_EXHAUSTED"), and a plain 402 Payment Required from the
- * others. A 429 alone is a rate limit, not this: the fallback adapter rides those out.
+ * ("insufficient_quota"), Google (a 402, "prepayment credits are depleted"), and a plain 402 Payment
+ * Required from the others.
+ *
+ * A rate limit is not this, even when worded the same way: Google answers a per-minute limit with
+ * RESOURCE_EXHAUSTED, "exceeded your current quota" and "check your plan and billing details", exactly
+ * like an empty account. A rate limit clears in seconds and the fallback adapter rides it out; showing
+ * "out of credits" on the call screen for it would be a false alarm. So anything naming a per-minute
+ * limit or a retry delay is a rate limit first.
  */
-const REFUSAL = /credit|quota|resource_exhausted|payment required|\b402\b|billing/i;
+const MONEY = /credit|quota|resource_exhausted|payment required|\b402\b|billing|depleted/i;
+const RATE_LIMIT = /per minute|per min\b|\btpm\b|\brpm\b|rate.?limit|retry in|tokens per|requests per/i;
+export const isCreditsRefusal = (text: string): boolean => MONEY.test(text) && !RATE_LIMIT.test(text);
 const EVERY_MS = 60_000;
 let lastSent = Number.NEGATIVE_INFINITY;
 
@@ -21,7 +29,7 @@ const message = (err: unknown): string => {
 /** True when the error is a credits or quota refusal (and was reported, or recently was). */
 export function reportRefusal(err: unknown, now = Date.now(), base = process.env.API_URL, token = process.env.INTERNAL_TOKEN): boolean {
   const text = message(err);
-  if (!REFUSAL.test(text)) return false;
+  if (!isCreditsRefusal(text)) return false;
   if (!base || !token || now - lastSent < EVERY_MS) return true;
   lastSent = now;
   void fetch(`${base}/internal/inference`, {

@@ -7,6 +7,14 @@ import type { IntakeContext, Lang, Phase } from './tools.ts';
 /**
  * The intake conversation. Phases decide which tools the model is offered: once a person has been
  * asked for, request_person is gone, which keeps the prompt short and makes a second request impossible.
+ *
+ * On an outbound call, request_person refuses until the patient has spoken twice after the opening:
+ * once to confirm who they are, then again after hearing why the clinic called. The clinic knowing why
+ * it called is not the patient asking for anyone, and a prompt alone did not hold that: GPT-5.4 mini
+ * handed off the moment a patient said "Sí, soy yo", with a reason she never gave (decisions.md, 16).
+ * The tool stays offered and refuses with a reason, rather than being hidden: hidden, the model told
+ * the patient "le paso con una enfermera" and hung up. The count comes from the conversation itself,
+ * which a voice call and a text test fill the same way.
  */
 export class IntakeAgent extends voice.Agent {
   readonly context: IntakeContext;
@@ -18,6 +26,9 @@ export class IntakeAgent extends voice.Agent {
   private readonly preamble: string;
   private readonly base: string;
   private readonly waiting: string;
+  /** Outbound only: request_person refuses until the patient has spoken twice after this point. */
+  private readonly outbound: boolean;
+  private openingAt = 0;
 
   constructor(
     private readonly registry: ToolRegistry<IntakeContext>,
@@ -33,6 +44,8 @@ export class IntakeAgent extends voice.Agent {
       preamble?: string;
       /** The call's pack: the instructions and the waiting addendum come from it. */
       pack: PackBody;
+      /** The clinic placed this call: request_person waits for the patient (see the class comment). */
+      outbound?: boolean;
     },
   ) {
     const language = deps.language ?? 'en';
@@ -54,6 +67,7 @@ export class IntakeAgent extends voice.Agent {
         deps.onEnd?.();
       },
       leaving: () => self.agent!.handingOver,
+      handoffRefusal: () => self.agent!.handoffRefusal(),
     };
     const preamble = deps.preamble ?? '';
     const { instructions, waiting } = deps.pack.intake;
@@ -65,6 +79,20 @@ export class IntakeAgent extends voice.Agent {
     this.context = context;
     this.language = language;
     this.phaseNow = phase;
+    this.outbound = !!deps.outbound;
+  }
+
+  /** The scripted opening was said: only what the patient says from here counts. */
+  openingSaid(): void {
+    this.openingAt = this.chatCtx.items.length;
+  }
+
+  /** Why request_person may not run yet, or undefined when it may. */
+  handoffRefusal(): string | undefined {
+    if (!this.outbound) return undefined;
+    const spoke = this.chatCtx.items.slice(this.openingAt).filter((i) => i.type === 'message' && i.role === 'user').length;
+    if (spoke >= 2) return undefined;
+    return 'Not yet: the clinic placed this call, so knowing why is not a reason to hand off. Tell the patient why you are calling and let them answer. Do not say anyone is coming and do not end the call. If they then ask for someone, or raise a dose, result or symptom, call request_person with what they said.';
   }
 
   get currentLanguage(): Lang {

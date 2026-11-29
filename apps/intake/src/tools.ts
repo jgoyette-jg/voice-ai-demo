@@ -24,6 +24,8 @@ export interface IntakeContext {
   requestEnd(): void;
   /** True once the call is being handed to a person: no tool may act after that. */
   leaving(): boolean;
+  /** Why a handoff may not happen yet (an outbound call before the patient has answered), or undefined. */
+  handoffRefusal?(): string | undefined;
 }
 
 /** Short stable id for an event made from the same arguments, so a retry is a duplicate, not a second fact. */
@@ -57,13 +59,17 @@ export const BUILTIN_HANDLERS: Record<string, Handler> = {
     },
   },
   request_person: {
-    precondition: ({ context }) => (context.phase() === 'intake' ? undefined : 'a person has already been asked for'),
+    precondition: ({ context }) => (context.phase() === 'intake' ? context.handoffRefusal?.() : 'a person has already been asked for'),
     execute: async (args, ctx) => {
       const { reason, facts, openQuestions } = args as { reason: string; facts: string[]; openQuestions: string[] };
       // The language is the one code settled on, not one the model restates.
       const brief = Brief.safeParse({ reason, language: ctx.language(), facts, openQuestions });
       if (!brief.success) throw new Error(`the summary was not valid: ${brief.error.issues.map((i) => i.message).join('; ')}`);
-      await report(ctx, `person-requested-${ctx.offerRound()}`, { type: 'person_requested', brief: brief.data });
+      // A failure says what to do next: left to the instructions, GPT-5.4 mini sometimes told the caller
+      // to ring back later instead of offering the callback the clinic would make.
+      await report(ctx, `person-requested-${ctx.offerRound()}`, { type: 'person_requested', brief: brief.data }).catch((err: Error) => {
+        throw new Error(`${err.message}. Tell the caller you could not reach anyone right now, and offer to arrange a callback (schedule_callback); do not say anyone is coming`);
+      });
       ctx.setPhase('waiting');
       return { requested: true, typicalWait: 'a minute or two' };
     },

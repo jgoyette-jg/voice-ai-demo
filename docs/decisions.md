@@ -620,3 +620,26 @@ model's: it now ignores a short list of phrases where a time word is not a quant
 (not models behind one gateway) survives a vendor outage, which the gateway could not. The free tiers
 are not for real patients: Google's free tier may use the data, and the providers' agreements would
 need review before any health data went near them.
+
+**Which LLM first (measured the same day).** Gemma 4 31B on Google is as accurate on the dose eval
+(24/24 with Krisp) but slower: first token 893 ms median against 435 ms for GPT-5.4 mini, about 460 ms
+more on every translated sentence. And Google's Tier 1 limit for Gemma is 16,000 input tokens a minute,
+which a single intake conversation can reach (each turn resends instructions, tools and history). So
+`LLM_ORDER=openai,google`: GPT-5.4 mini first, Gemma as the fallback.
+
+**What GPT-5.4 mini changed in the intake, and the fixes.**
+- On an outbound call it handed off the moment the patient said "Sí, soy yo", writing a reason she never
+  gave ("needs a callback about Thursday"). Rewording the pack did not stop it: it called
+  `request_person` before saying a word, four runs out of four. Code owns it now: on an outbound call
+  `request_person` refuses until the patient has spoken twice after the opening, and the refusal says
+  what to do instead. Hiding the tool was tried first and was worse: the model told the patient
+  "le paso con una enfermera" and hung up. In the voice test the gate refused GPT's attempt and the
+  call went on as it should.
+- When a handoff failed it sometimes told the caller to ring back later instead of offering the
+  callback the clinic would make. The failure now says what to do next.
+- The credits alarm separates a rate limit from an empty account. Google words a per-minute limit like
+  a billing problem (RESOURCE_EXHAUSTED, "check your plan and billing"); counted as credits, it would
+  have put a false "out of credits" band on the call screen during an ordinary burst.
+
+Outbound agent tests now cover the clinic placing the call (`pnpm test:agent`, 11 tests: 11/11 twice on
+GPT-5.4 mini), and the outbound voice test passes 15/15.

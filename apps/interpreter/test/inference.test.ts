@@ -22,6 +22,13 @@ describe('reporting model refusals to the desk', () => {
     }
   });
 
+  it("Google's per-minute limit is a rate limit, though it is worded like an empty account", () => {
+    const google429 = 'Google LLM: API error - 429 RESOURCE_EXHAUSTED: You exceeded your current quota, please check your plan and billing details. Quota exceeded for metric: generate_content_paid_tier_input_token_count, limit: 16000. Generate content input tokens per minute limit exceeded on Tier 1. Please retry in 16.9s.';
+    expect(reportRefusal(new Error(google429), 1_000, 'http://api', 't')).toBe(false);
+    expect(reportRefusal(new Error('Rate limit reached for gpt-5.4-mini on tokens per min (TPM)'), 1_000, 'http://api', 't')).toBe(false);
+    expect(reportRefusal(new Error('402 Your prepayment credits are depleted.'), 1_000, 'http://api', 't')).toBe(true);
+  });
+
   it('a plain rate limit is not a credits refusal', () => {
     expect(reportRefusal(new Error('429 Too Many Requests'), 1_000, 'http://api', 't')).toBe(false);
   });

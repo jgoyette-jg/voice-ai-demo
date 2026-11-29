@@ -108,7 +108,7 @@ export default defineAgent({
       callId,
       desk,
       phase: resume ? 'waiting' : 'intake',
-      ...(target ? { language: target.language, preamble: renderPreamble(pack.body, target) } : {}),
+      ...(target ? { language: target.language, preamble: renderPreamble(pack.body, target), outbound: true } : {}),
       onLanguage: (l) => setVoice(l, VOICES[l]),
       onEnd: () => (ending = true),
     });
@@ -212,6 +212,7 @@ export default defineAgent({
     } else if (target) {
       await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
       session.say(renderOpening(pack.body, target.language, target.label));
+      agent.openingSaid(); // a "¿Bueno?" before the opening does not count toward offering request_person
     } else {
       await desk.event(callId, 'ai-joined', { type: 'ai_joined' });
       const audio = await greetingAudio(pack);

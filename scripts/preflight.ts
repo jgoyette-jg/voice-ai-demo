@@ -44,7 +44,6 @@ try {
 }
 
 // One tiny request per LLM: an account out of credits makes every request fail, and a live call goes silent.
-const REFUSAL = /credit|quota|resource_exhausted|payment required|\b402\b|billing/i;
 // Tell the desk what the probes saw, so the operator screen shows it (or stops showing it).
 const tell = (status: 'ok' | 'credits_exhausted', detail?: string) =>
   fetch(`${env.API_URL ?? 'http://127.0.0.1:8787'}/internal/inference`, {
@@ -56,6 +55,8 @@ const tell = (status: 'ok' | 'credits_exhausted', detail?: string) =>
 try {
   const { inference, initializeLogger, llm } = await import('@livekit/agents');
   const models = await import('../apps/interpreter/src/models.ts');
+  // Out of money, not merely rate-limited: the same test the workers use (inference.ts).
+  const { isCreditsRefusal } = await import('../apps/interpreter/src/inference.ts');
   initializeLogger({ pretty: false, level: 'fatal' });
   /** Asks one model for a word: whether it answered, or what refused it. */
   const probe = async (model: InstanceType<typeof llm.LLM>) => {
@@ -78,7 +79,7 @@ try {
     if (r.answered) {
       ok('the LLM answers (LiveKit Inference)');
       await tell('ok');
-    } else if (REFUSAL.test(r.refusal)) {
+    } else if (isCreditsRefusal(r.refusal)) {
       warn('Inference credits are used up: every model request is refused, so calls would go silent', 'upgrade the LiveKit plan, wait for the monthly reset, or switch to MODELS=direct with provider keys');
       await tell('credits_exhausted', r.refusal);
     } else warn(`the LLM gave no answer (${r.refusal.slice(0, 120) || 'no error reported'})`, 'check LIVEKIT_* credentials and the LiveKit dashboard');
@@ -99,11 +100,11 @@ try {
         ok(`${p} LLM answers`);
       } else {
         lastRefusal = r.refusal;
-        warn(`${p} LLM gave no answer (${r.refusal.slice(0, 160) || 'no error reported'})`, REFUSAL.test(r.refusal) ? `${p} is out of credits or quota: add billing there, or drop it from LLM_ORDER` : `check the ${p} key`);
+        warn(`${p} LLM gave no answer (${r.refusal.slice(0, 160) || 'no error reported'})`, isCreditsRefusal(r.refusal) ? `${p} is out of credits or quota: add billing there, or drop it from LLM_ORDER` : `check the ${p} key`);
       }
     }
     if (answered) await tell('ok');
-    else if (order.length && REFUSAL.test(lastRefusal)) await tell('credits_exhausted', lastRefusal);
+    else if (order.length && isCreditsRefusal(lastRefusal)) await tell('credits_exhausted', lastRefusal);
   }
 } catch (err) {
   warn(`could not check the models (${err instanceof Error ? err.message : String(err)})`, 'check the network and the keys in .env');
