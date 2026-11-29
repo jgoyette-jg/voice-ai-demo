@@ -483,3 +483,20 @@ cascade. No local model work, but base64 framing and resampling cost as much.
 spoken, and these measurements put speech-to-speech's at 3 to 5 in 24 sentences. Speech-to-speech is kept
 behind the same interface for comparison and for low-stakes conversation, where its overlap with the
 speaker and its 13 output languages are worth more than a check before speaking.
+
+## 13. The clinic as a pack: step 1 of making the agents generic
+
+Everything that made the agents a clinic now lives in one typed `DomainPack` (`packages/packs`): the
+intake's instructions, waiting and bridging lines, the bilingual greeting, the outbound preamble,
+opening and voicemail, the voices, the speech-to-text key terms, and how the translation prompt names
+each side. The agents read `activePack()` (`DESK_PACK`, default `clinic`).
+
+No behavior changed, and that is checked rather than assumed: every clinic string was rendered through
+the code before the move and saved (`apps/intake/test/fixtures/clinic-strings.json`); a test renders
+them again through the pack and requires them byte for byte. The intake's real-model tests and the
+conversation, interpretation and outbound simulations all pass unchanged.
+
+Left for later steps, on purpose: the medication glossary is still defined in `@desk/domain` (the entity
+extractor defaults to it everywhere; it moves with the validators, step 2), the `request_person` tool
+description mentions the clinic (tools per pack), the brief schema, the eval sentences, and choosing a
+pack per call from the dialed number.

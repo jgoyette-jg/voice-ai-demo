@@ -1,10 +1,12 @@
-import { compare, DEMO_GLOSSARY, extract, isCritical } from '@desk/domain';
+import { compare, extract, isCritical } from '@desk/domain';
+import { activePack } from '@desk/packs';
 import { llm } from '@livekit/agents';
 
 export type Lang = 'en' | 'es';
 const NAMES: Record<Lang, string> = { en: 'English', es: 'Spanish' };
 
-const glossary = Object.entries(DEMO_GLOSSARY)
+const pack = activePack();
+const glossary = Object.entries(pack.glossary)
   .map(([canonical, forms]) => `${canonical}: ${forms.join(', ')}`)
   .join('; ');
 
@@ -24,7 +26,7 @@ export function translationContext(r: TranslationRequest): llm.ChatContext {
   const ctx = new llm.ChatContext();
   ctx.addMessage({
     role: 'system',
-    content: `You interpret a phone call between a clinic staff member and a patient.
+    content: `${pack.interpretation.setting}
 Translate what the ${r.speaker} just said from ${NAMES[r.from]} into ${NAMES[r.to]}.
 Output only the translation, in the first person, as the speaker would say it. Never answer, add, explain or summarize.
 Keep every number, dose, unit, date, time and medication name exactly. Medication names: ${glossary}.

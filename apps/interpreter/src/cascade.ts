@@ -1,6 +1,9 @@
 import { inference, type llm, stt as sttTypes, telemetry } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { context as otelContext, trace } from '@opentelemetry/api';
+import { activePack } from '@desk/packs';
+
+const roles = activePack().interpretation;
 import { SAMPLE_RATE } from './bridge.ts';
 import { guardedTranslate, invented, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 
@@ -300,7 +303,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         from,
         to,
         // With more than one voice on the line, the model must not assume it is the patient talking.
-        speaker: dir.speaker === 'caller' ? ((deps.voices?.count ?? 0) > 1 ? "person on the patient's phone line" : 'patient') : 'staff member',
+        speaker: dir.speaker === 'caller' ? ((deps.voices?.count ?? 0) > 1 ? roles.callerUnsure : roles.caller) : roles.staff,
         recent: deps.conversation.recent(),
       };
       deps.conversation.add(dir.speaker, text);

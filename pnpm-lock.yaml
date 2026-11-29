@@ -68,6 +68,9 @@ importers:
       '@desk/interpreter':
         specifier: workspace:*
         version: link:../interpreter
+      '@desk/packs':
+        specifier: workspace:*
+        version: link:../../packages/packs
       '@desk/tools':
         specifier: workspace:*
         version: link:../../packages/tools
@@ -89,6 +92,9 @@ importers:
       '@desk/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@desk/packs':
+        specifier: workspace:*
+        version: link:../../packages/packs
       '@livekit/agents':
         specifier: 1.10.1
         version: 1.10.1(@livekit/rtc-node@1.2.3)(@types/node@24.19.2)(typescript@7.0.2)(zod@4.6.7)
@@ -184,6 +190,12 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/packs:
+    dependencies:
+      '@desk/domain':
+        specifier: workspace:*
+        version: link:../domain
 
   packages/tools:
     dependencies:

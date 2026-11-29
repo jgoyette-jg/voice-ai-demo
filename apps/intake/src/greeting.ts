@@ -1,3 +1,4 @@
+import { activePack } from '@desk/packs';
 import { inference } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
 import { ReadableStream } from 'node:stream/web';
@@ -7,11 +8,8 @@ import { ReadableStream } from 'node:stream/web';
  * pronounce "Para español" (speech-to-text heard "Para Esponyol"). Rendered once per worker process
  * and reused, so the greeting also does not wait on text-to-speech.
  */
-const PARTS: Array<{ text: string; voice: string; language: string }> = [
-  { text: 'Thanks for calling Riverside Clinic.', voice: 'Ashley', language: 'en' },
-  { text: 'Para español, hable en español.', voice: 'Diego', language: 'es' },
-  { text: 'How can I help you today?', voice: 'Ashley', language: 'en' },
-];
+const pack = activePack();
+const PARTS: Array<{ text: string; voice: string; language: string }> = pack.intake.greeting.map((g) => ({ ...g, voice: pack.voices[g.language] }));
 export const GREETING_TEXT = PARTS.map((p) => p.text).join(' ');
 
 let rendered: Promise<AudioFrame[]> | undefined;

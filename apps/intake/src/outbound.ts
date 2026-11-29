@@ -1,4 +1,5 @@
 import { normalize } from '@desk/domain';
+import { activePack } from '@desk/packs';
 import { voice } from '@livekit/agents';
 import { type Room, RoomEvent } from '@livekit/rtc-node';
 import { SipClient, TwirpError } from 'livekit-server-sdk';
@@ -18,33 +19,16 @@ export interface DialTarget {
 
 export type DialOutcome = 'human' | 'uncertain' | 'voicemail' | 'ivr' | 'unavailable' | 'no_answer' | 'busy' | 'failed' | 'refused';
 
-/** Why the clinic called. The instructions are English; the agent speaks the patient's language. */
-const REASONS: Record<string, string> = {
-  appointment_reminder: 'a reminder about their appointment on Thursday at 10 am, and to ask whether they can still come',
-  lab_results_ready: 'their lab results being ready to go over with a nurse (you do not know the results; never guess)',
-};
+const pack = activePack();
 
 export function preamble(t: DialTarget): string {
-  const why = REASONS[t.reason] ?? 'a follow-up from the clinic';
-  return `\nThis is an outbound call: the clinic called the patient. You are calling ${t.label} about ${why}.
-- You have already said who you are and asked whether you are speaking with ${t.label}.
-- Until they confirm they are ${t.label}, say nothing about why you called or about anyone's health.
-  If it is someone else, ask when ${t.label} can be reached, offer a callback, say goodbye and call end_call.
-  If you have asked twice and still have no clear yes, do the same: never keep a stranger on the line.
-- Once they confirm, say briefly why you called. If they want to talk to someone, gather the details and
-  call request_person as usual.`;
+  return pack.outbound.preamble(t);
 }
 
-export const OPENING: Record<Lang, (label: string) => string> = {
-  en: (label) => `Hello, this is Riverside Clinic calling. Am I speaking with ${label}?`,
-  es: (label) => `Hola, le llamamos de Riverside Clinic. ¿Hablo con ${label}?`,
-};
+export const OPENING: Record<Lang, (label: string) => string> = pack.outbound.opening;
 
 /** Left on a machine. No name, no reason, nothing about health: anyone may hear a voicemail. */
-export const VOICEMAIL: Record<Lang, string> = {
-  en: 'Hello, this is a message from Riverside Clinic. Please call us back at the number that called you, Monday to Friday, 8 am to 5 pm. Thank you.',
-  es: 'Hola, este es un mensaje de Riverside Clinic. Por favor, devuélvanos la llamada al número que le llamó, de lunes a viernes, de ocho a cinco. Gracias.',
-};
+export const VOICEMAIL: Record<Lang, string> = pack.outbound.voicemail;
 
 /** Numbers this worker will ever dial: checked here as well as in the API's gate. */
 function allowed(phone: string): boolean {

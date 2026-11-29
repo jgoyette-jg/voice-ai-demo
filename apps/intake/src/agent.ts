@@ -4,6 +4,7 @@ import { phoneLeg } from '@desk/interpreter/bridge.ts';
 import { deskClient } from '@desk/interpreter/deskClient.ts';
 import { onHangup } from '@desk/interpreter/hangup.ts';
 import { initTelemetry, startTelemetry } from '@desk/interpreter/otel.ts';
+import { activePack } from '@desk/packs';
 import { greetingAudio, GREETING_TEXT } from './greeting.ts';
 import { CALLEE, dialAndDetect, type DialTarget, OPENING, preamble, VOICEMAIL } from './outbound.ts';
 import { BRIDGING, IntakeAgent } from './intake.ts';
@@ -11,7 +12,7 @@ import { intakeRegistry, type Lang } from './tools.ts';
 
 /** How long a caller waits for a person before the agent offers a callback instead. */
 const OFFER_TIMEOUT_MS = Number(process.env.OFFER_TIMEOUT_MS ?? 90_000);
-const VOICES: Record<Lang, string> = { en: 'Ashley', es: 'Diego' };
+const VOICES: Record<Lang, string> = activePack().voices;
 
 /** Models chosen by measurement: docs/models.md. Each has a fallback. */
 function models() {

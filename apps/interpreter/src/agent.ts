@@ -1,4 +1,4 @@
-import { DEMO_GLOSSARY } from '@desk/domain';
+import { activePack } from '@desk/packs';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -28,8 +28,9 @@ interface Assignment {
 
 type LegProcess = (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
 
-const VOICES: Record<Lang, string> = { en: 'Ashley', es: 'Diego' };
-const KEYTERMS = [...new Set(Object.values(DEMO_GLOSSARY).flat())];
+const pack = activePack();
+const VOICES: Record<Lang, string> = pack.voices;
+const KEYTERMS = [...new Set(Object.values(pack.glossary).flat())];
 
 /** Models chosen by measurement: docs/models.md. */
 function models() {
