@@ -119,6 +119,23 @@ TTS classes emit spans without a session (checked with a local exporter). Plan:
 - Our own histograms for stage latency, end-to-end delay, backlog, guard holds and reconnect gaps.
 - Postgres stays the audit record; traces may be sampled.
 
+**Wiring it up correctly (Day 7).** Three things were wrong until checked against real traffic:
+- The SDK opens each job's root span (`job_entrypoint`) before the entry function runs, so a provider
+  set up in the entry left every agent span pointing at a parent that was never exported. Telemetry is
+  now set up in `prewarm`, once per process, and flushed (never shut down) at the end of a job: the SDK's
+  own last spans end after the job's shutdown callbacks, and it flushes the provider itself.
+- The interpreter's LLM and voice requests were separate traces; each sentence's work now runs inside
+  its span's context, so a sentence is one trace with its requests nested. A whole call is not one
+  trace: the intake's is (about 90 spans), the interpreter's would be thousands, so sentences are joined
+  to their call by a `call.id` attribute on every span.
+- Each call runs in its own process, and every process reported identical metric labels, so Prometheus
+  saw one series whose counts jumped between processes (the guard panel read 0). Each process now has
+  its own `service.instance.id`, and the dashboard sums each series' highest value over the range. Its
+  totals matched the interpreter's log exactly (4 guard decisions, 11 sentences).
+
+The dashboard (`infra/grafana/desk.json`) is provisioned by `compose.yaml`, so it survives the
+container being recreated: http://127.0.0.1:3000/d/call-desk.
+
 ## 5. Control plane: one owner for recovery, fencing for everything else
 
 - **The API is the only thing that dispatches interpreters and deletes rooms.** The SIP dispatch rule

@@ -3,6 +3,7 @@ import { Audience } from '@desk/interpreter/audience.ts';
 import { phoneLeg } from '@desk/interpreter/bridge.ts';
 import { deskClient } from '@desk/interpreter/deskClient.ts';
 import { onHangup } from '@desk/interpreter/hangup.ts';
+import { initTelemetry, startTelemetry } from '@desk/interpreter/otel.ts';
 import { greetingAudio, GREETING_TEXT } from './greeting.ts';
 import { CALLEE, dialAndDetect, type DialTarget, OPENING, preamble, VOICEMAIL } from './outbound.ts';
 import { BRIDGING, IntakeAgent } from './intake.ts';
@@ -32,6 +33,8 @@ function models() {
  * resume a call that has nobody with it.
  */
 export default defineAgent({
+  // Before any job: the SDK's job span must have a provider to go to (see otel.ts).
+  prewarm: async () => void initTelemetry('desk-intake'),
   entry: async (ctx: JobContext) => {
     const room = ctx.room;
     const meta: { callId?: string; outbound?: boolean } = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : {};
@@ -70,6 +73,10 @@ export default defineAgent({
     if (!target) watchHangup();
     // Only the caller hears the intake; the interpreter and operator never do.
     audience.allow([callerIdentity]);
+
+    // The session's turns, LLM, voice and tool spans go to the collector, with conversation text stripped.
+    const otel = startTelemetry('desk-intake', { 'call.id': callId, 'room.name': room.name ?? '', 'call.direction': target ? 'outbound' : 'inbound' });
+    ctx.addShutdownCallback(() => otel.shutdown());
 
     const { stt, llm: model, tts } = models();
     const session = new voice.AgentSession({

@@ -3,7 +3,7 @@ import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent, inference, llm } from '@livekit/agents';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
-import { startTelemetry } from './otel.ts';
+import { initTelemetry, startTelemetry } from './otel.ts';
 import { s2s } from './s2s.ts';
 import type { AudioFrame } from '@livekit/rtc-node';
 import { Audience } from './audience.ts';
@@ -61,6 +61,8 @@ function models() {
  * `to-operator`, and the operator's browser locks its mic to the interpreter.
  */
 export default defineAgent({
+  // Before any job: the SDK's job span must have a provider to go to (see otel.ts).
+  prewarm: async () => void initTelemetry('desk-interpreter'),
   entry: async (ctx: JobContext) => {
     const room = ctx.room;
     const job: Assignment | undefined = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : undefined;

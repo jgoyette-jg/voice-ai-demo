@@ -1,5 +1,6 @@
 import { inference, type llm, stt as sttTypes, telemetry } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
+import { context as otelContext, trace } from '@opentelemetry/api';
 import { SAMPLE_RATE } from './bridge.ts';
 import { guardedTranslate, invented, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 
@@ -304,26 +305,66 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       };
       deps.conversation.add(dir.speaker, text);
       const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
+      // Everything below runs in the sentence's span, so the SDK's LLM and voice spans nest inside it.
+      return otelContext.with(trace.setSpan(otelContext.active(), span), async () => {
 
-      if (needsGuard(text, from)) {
-        // Numbers, doses or medications: the whole translation is checked before a word of it is spoken.
-        span.setAttribute('interp.guarded', true);
-        const verdict = await guardedTranslate((r) => translateOnce(deps.llm, r), request).finally(() => (stamps.firstToken ??= performance.now()));
-        deps.onGuard?.({ direction: dir.speaker, voiced: verdict.voice, retried: verdict.voice && verdict.retried, reasons: verdict.voice ? [] : verdict.reasons });
-        if (!verdict.voice) {
-          span.setAttribute('interp.blocked', true);
-          span.end();
-          deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: `Not spoken: ${verdict.reasons.join('; ')}. Ask them to repeat it, or read it back.`, id });
+        if (needsGuard(text, from)) {
+          // Numbers, doses or medications: the whole translation is checked before a word of it is spoken.
+          span.setAttribute('interp.guarded', true);
+          const verdict = await guardedTranslate((r) => translateOnce(deps.llm, r), request).finally(() => (stamps.firstToken ??= performance.now()));
+          deps.onGuard?.({ direction: dir.speaker, voiced: verdict.voice, retried: verdict.voice && verdict.retried, reasons: verdict.voice ? [] : verdict.reasons });
+          if (!verdict.voice) {
+            span.setAttribute('interp.blocked', true);
+            span.end();
+            deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: `Not spoken: ${verdict.reasons.join('; ')}. Ask them to repeat it, or read it back.`, id });
+            return;
+          }
+          deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: verdict.text, id });
+          if (verdict.advisory.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: verdict.advisory.join('; '), id });
+          deps.conversation.add(`${dir.speaker} (translated)`, verdict.text);
+          const tts = deps.tts(to);
+          const out = tts.stream();
+          out.pushText(verdict.text);
+          out.flush();
+          out.endInput();
+          try {
+            for await (const ev of out) {
+              if (typeof ev === 'symbol') continue;
+              stamps.firstAudio ??= performance.now();
+              for (const r of resample(ev.frame)) ch.push(r);
+            }
+          } finally {
+            span.end();
+            await tts.close().catch(() => {});
+          }
           return;
         }
-        deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: verdict.text, id });
-        if (verdict.advisory.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: verdict.advisory.join('; '), id });
-        deps.conversation.add(`${dir.speaker} (translated)`, verdict.text);
+
+        // No critical details: stream for speed, then check nothing was invented.
+        const ctx = translationContext(request);
         const tts = deps.tts(to);
         const out = tts.stream();
-        out.pushText(verdict.text);
-        out.flush();
-        out.endInput();
+        let translation = '';
+        void (async () => {
+          try {
+            for await (const chunk of deps.llm.chat({ chatCtx: ctx })) {
+              const d = chunk.delta?.content;
+              if (!d) continue;
+              stamps.firstToken ??= performance.now();
+              translation += d;
+              out.pushText(d);
+            }
+          } finally {
+            out.flush();
+            out.endInput();
+            if (!translation.trim()) deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
+            else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
+            const added = invented(text, from, translation, to);
+            if (added.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
+            deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
+          }
+        })().catch(() => {});
+
         try {
           for await (const ev of out) {
             if (typeof ev === 'symbol') continue;
@@ -334,44 +375,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           span.end();
           await tts.close().catch(() => {});
         }
-        return;
-      }
-
-      // No critical details: stream for speed, then check nothing was invented.
-      const ctx = translationContext(request);
-      const tts = deps.tts(to);
-      const out = tts.stream();
-      let translation = '';
-      void (async () => {
-        try {
-          for await (const chunk of deps.llm.chat({ chatCtx: ctx })) {
-            const d = chunk.delta?.content;
-            if (!d) continue;
-            stamps.firstToken ??= performance.now();
-            translation += d;
-            out.pushText(d);
-          }
-        } finally {
-          out.flush();
-          out.endInput();
-          if (!translation.trim()) deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
-          else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
-          const added = invented(text, from, translation, to);
-          if (added.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
-          deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
-        }
-      })().catch(() => {});
-
-      try {
-        for await (const ev of out) {
-          if (typeof ev === 'symbol') continue;
-          stamps.firstAudio ??= performance.now();
-          for (const r of resample(ev.frame)) ch.push(r);
-        }
-      } finally {
-        span.end();
-        await tts.close().catch(() => {});
-      }
+      });
     }
 
     // Play jobs in order. Translation of later sentences runs while earlier ones play.

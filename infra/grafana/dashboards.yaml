@@ -1,0 +1,8 @@
+# Mounted into the otel-lgtm container's Grafana provisioning (compose.yaml).
+apiVersion: 1
+providers:
+  - name: "Call desk"
+    type: file
+    options:
+      path: /otel-lgtm/desk-dashboard.json
+      foldersFromFilesStructure: false

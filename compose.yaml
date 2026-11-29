@@ -15,6 +15,10 @@ services:
   otel:
     image: grafana/otel-lgtm:latest
     ports: ["127.0.0.1:3000:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    # The call desk dashboard, provisioned so it survives the container being recreated.
+    volumes:
+      - ./infra/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/desk.yaml:ro
+      - ./infra/grafana/desk.json:/otel-lgtm/desk-dashboard.json:ro
   # Local SFU for the bridge spike. Phone calls use LiveKit Cloud.
   livekit:
     image: livekit/livekit-server:latest
