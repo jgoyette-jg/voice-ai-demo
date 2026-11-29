@@ -1,0 +1,46 @@
+/**
+ * Before a real demo: development switches off, credentials present, services up. Never prints a value.
+ *   tsx --env-file=.env scripts/preflight.ts
+ */
+const env = process.env;
+let problems = 0;
+const ok = (what: string) => console.log(`  ok    ${what}`);
+const warn = (what: string, fix: string) => {
+  problems++;
+  console.log(`  WARN  ${what}\n        ${fix}`);
+};
+const on = (name: string) => !!env[name] && env[name] !== '0' && env[name] !== 'false';
+
+console.log('Development switches (off for a real demo):');
+const DEV: Array<[string, string]> = [
+  ['SIM_DIAL', 'fictional 555-01xx numbers would be "answered" by a simulation instead of ringing'],
+  ['FAULT_INJECTION', 'interpreters publish their process id so a test can kill one'],
+  ['DEBUG_TRANSCRIPTS', 'the intake logs what callers say; real calls carry health details'],
+  ['INTERPRETER_TEST', 'the interpreter plays test tones instead of interpreting'],
+];
+for (const [name, why] of DEV) on(name) ? warn(`${name} is on: ${why}`, `set ${name}="0" in .env and restart pnpm dev`) : ok(`${name} off`);
+if (env.INTERPRETER_KRISP === '0') warn('INTERPRETER_KRISP=0: noise isolation is off on the phone leg', 'remove it from .env');
+if (env.INTERPRETER_ENGINE === 's2s') warn('INTERPRETER_ENGINE=s2s: every call uses speech-to-speech, which cannot check doses first', 'remove it unless that is the point of the demo');
+
+console.log('\nCredentials and numbers (presence only):');
+for (const name of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'INTERNAL_TOKEN', 'PHONE_NUMBER', 'SIP_OUTBOUND_TRUNK_ID', 'DATABASE_URL', 'REDIS_URL'])
+  env[name] ? ok(`${name} set`) : warn(`${name} missing`, 'see .env.example');
+env.DIAL_ALLOWLIST ? ok(`DIAL_ALLOWLIST has ${env.DIAL_ALLOWLIST.split(',').filter((s) => s.trim()).length} number(s)`) : warn('DIAL_ALLOWLIST is empty: outbound calls can only ring our own number', 'add your test phone(s), comma-separated, to .env');
+env.OPENAI_API_KEY ? ok('OPENAI_API_KEY set (speech-to-speech comparison available)') : ok('OPENAI_API_KEY not set (only needed for the speech-to-speech engine)');
+
+console.log('\nServices:');
+try {
+  const r = await fetch(`${env.API_URL ?? 'http://127.0.0.1:8787'}/api/health`, { signal: AbortSignal.timeout(2000) });
+  r.ok ? ok('desk API answering (pnpm dev is running)') : warn(`desk API answered ${r.status}`, 'check the pnpm dev output');
+} catch {
+  warn('desk API not answering', 'start Docker Desktop, then pnpm db:up, pnpm otel:up and pnpm dev');
+}
+try {
+  const r = await fetch('http://127.0.0.1:5173', { signal: AbortSignal.timeout(2000) });
+  r.ok ? ok('operator screen at http://127.0.0.1:5173') : warn(`operator screen answered ${r.status}`, 'check the pnpm dev output');
+} catch {
+  warn('operator screen not answering', 'pnpm dev starts it');
+}
+
+console.log(problems ? `\n${problems} thing(s) to fix before a real demo.` : '\nReady for a real demo.');
+process.exit(problems ? 1 : 0);

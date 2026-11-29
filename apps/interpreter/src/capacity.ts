@@ -14,7 +14,24 @@ import { deskClient } from './deskClient.ts';
  * LiveKit Cloud agent hosting replaces a custom load function with its CPU default; this is for
  * self-hosting.
  */
-export function capacity({ slots, cpuShare = 0.7 }: { slots: number; cpuShare?: number }) {
+export function capacity({
+  slots,
+  cpuShare = 0.7,
+  warmupMs = Number(process.env.INTERPRETER_WARMUP_MS ?? 15_000),
+  now = () => performance.now(),
+}: {
+  slots: number;
+  cpuShare?: number;
+  /**
+   * Full until its pre-started job processes have loaded. The SDK gives each one at most 10 s
+   * (initializeProcessTimeout) and offers no public "ready" signal; a job sent to a worker 8 s old was
+   * seen to arrive after the 20 s join limit.
+   */
+  warmupMs?: number;
+  now?: () => number;
+}) {
+  const started = now();
+  let warmedUp = warmupMs <= 0;
   const desk = deskClient();
   let me: string | undefined;
   let server: AgentServer | undefined;
@@ -67,6 +84,11 @@ export function capacity({ slots, cpuShare = 0.7 }: { slots: number; cpuShare?: 
       me = worker.id;
       server = worker;
       if (draining) return 1;
+      if (!warmedUp) {
+        if (now() - started < warmupMs) return 1;
+        warmedUp = true;
+        console.log(`worker ${worker.id}: warmed up; taking jobs`);
+      }
       return Math.max(busy() / cpuShare, worker.activeJobs.length / slots);
     },
     request: async (req: JobRequest): Promise<void> => {
