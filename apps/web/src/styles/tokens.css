@@ -1,0 +1,179 @@
+/*
+ * Design tokens from docs/ui-spec.json (visualSystem). Three theme states:
+ *   :root                                   light (default)
+ *   prefers-color-scheme: dark, unless      data-theme="light" is set on <html>
+ *   :root[data-theme="dark"]                dark, whatever the system says
+ * Components use only these variables, never raw colors.
+ */
+:root {
+  color-scheme: light;
+  --bg: #F4F6F8;
+  --surface: #FFFFFF;
+  --surface-2: #EBEEF2;
+  --line: #D5DBE2;
+  --line-strong: #788391;
+  --ink: #111827;
+  --ink-muted: #4B5563;
+  --accent: #0B5CAD;
+  --on-accent: #FFFFFF;
+  --focus: #0B5CAD;
+  --operator-line: #E8F1FB;
+  --live: #0F7B4F;
+  --live-bg: #E3F4EC;
+  --held: #B3261E;
+  --held-bg: #FCE8E6;
+  --alarm-band: #7A1B14;
+  --on-alarm: #FFFFFF;
+  --danger-fill: #B3261E;
+  --on-danger: #FFFFFF;
+  --heard: #9A3412;
+  --heard-bg: #FDEBDD;
+  --check: #8A5300;
+  --check-bg: #FFF3DC;
+  --service: #5B3A99;
+  --service-bg: #F1ECFA;
+  --voice: #0E6E7A;
+  --voice-bg: #E0F2F4;
+  --ai: #475569;
+  --handover: #1D4E89;
+  --blocked-final: #4A4F57;
+  --stale: #6B7280;
+  --new-fact: #0B5CAD;
+  --demo-ribbon-bg: #FDE68A;
+  --demo-ribbon-ink: #3D2E00;
+
+  /* Elevation: dialogs and the drill drawer only. Dark mode swaps it for a border. */
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.18);
+  --overlay-border: 0 solid transparent;
+  --scrim: rgba(17, 24, 39, 0.45);
+
+  /* Typography */
+  --font-ui: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --text-title: 700 20px/28px var(--font-ui);
+  --text-section: 700 13px/18px var(--font-ui);
+  --text-body: 400 15px/22px var(--font-ui);
+  --text-table: 400 14px/20px var(--font-ui);
+  --text-small: 400 13px/18px var(--font-ui);
+  /* The live-call workspace allows nothing under 14px (visualSystem: minimum 13px anywhere, 14px in the workspace). */
+  --text-small-workspace: 400 14px/20px var(--font-ui);
+  --text-section-workspace: 700 14px/20px var(--font-ui);
+  --text-caption-source: 400 16px/24px var(--font-ui);
+  --text-caption-translation: 500 19px/28px var(--font-ui);
+  --text-held-heading: 700 14px/18px var(--font-ui);
+  --text-readback: 600 28px/34px var(--font-mono);
+  --text-timer: 400 15px/20px var(--font-mono);
+  --text-audibility: 500 17px/24px var(--font-ui);
+
+  /* Spacing (4px grid) and radius */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-control: 6px;
+  --radius-chip: 4px;
+  --radius-band: 0;
+  --hit: 40px;
+  --hit-large: 48px;
+
+  /* Shell */
+  --ribbon-h: 28px;
+  --header-h: 56px;
+  --dock-h: 48px;
+  --nav-w: 220px;
+  --nav-w-collapsed: 64px;
+  --drawer-w: 480px;
+
+  /* Motion (prefers-reduced-motion sets these to 0 in base.css) */
+  --motion-caption: 120ms;
+  --motion-attention: 200ms;
+  --motion-flash: 600ms;
+  --motion-tick: 150ms;
+  --motion-band: 150ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1216;
+    --surface: #161B21;
+    --surface-2: #1E252D;
+    --line: #2C343E;
+    --line-strong: #68737F;
+    --ink: #E6EAF0;
+    --ink-muted: #9AA4B2;
+    --accent: #5EA2F0;
+    --on-accent: #0A1A2E;
+    --focus: #8CC0FF;
+    --operator-line: #142538;
+    --live: #4CC38A;
+    --live-bg: #0F2A1E;
+    --held: #FF8A80;
+    --held-bg: #3A1512;
+    --alarm-band: #5C140F;
+    --on-alarm: #FFFFFF;
+    --danger-fill: #D93A30;
+    --on-danger: #FFFFFF;
+    --heard: #FF9F6E;
+    --heard-bg: #361A0C;
+    --check: #F2B44C;
+    --check-bg: #33260C;
+    --service: #B9A2F0;
+    --service-bg: #241A38;
+    --voice: #5CC8D4;
+    --voice-bg: #0D2A2E;
+    --ai: #A3B1C2;
+    --handover: #7FB2F0;
+    --blocked-final: #B5BBC5;
+    --stale: #8B95A3;
+    --new-fact: #5EA2F0;
+    --demo-ribbon-bg: #3D2E00;
+    --demo-ribbon-ink: #FDE68A;
+    --shadow-overlay: none;
+    --overlay-border: 1px solid var(--line);
+    --scrim: rgba(0, 0, 0, 0.6);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1216;
+  --surface: #161B21;
+  --surface-2: #1E252D;
+  --line: #2C343E;
+  --line-strong: #68737F;
+  --ink: #E6EAF0;
+  --ink-muted: #9AA4B2;
+  --accent: #5EA2F0;
+  --on-accent: #0A1A2E;
+  --focus: #8CC0FF;
+  --operator-line: #142538;
+  --live: #4CC38A;
+  --live-bg: #0F2A1E;
+  --held: #FF8A80;
+  --held-bg: #3A1512;
+  --alarm-band: #5C140F;
+  --on-alarm: #FFFFFF;
+  --danger-fill: #D93A30;
+  --on-danger: #FFFFFF;
+  --heard: #FF9F6E;
+  --heard-bg: #361A0C;
+  --check: #F2B44C;
+  --check-bg: #33260C;
+  --service: #B9A2F0;
+  --service-bg: #241A38;
+  --voice: #5CC8D4;
+  --voice-bg: #0D2A2E;
+  --ai: #A3B1C2;
+  --handover: #7FB2F0;
+  --blocked-final: #B5BBC5;
+  --stale: #8B95A3;
+  --new-fact: #5EA2F0;
+  --demo-ribbon-bg: #3D2E00;
+  --demo-ribbon-ink: #FDE68A;
+  --shadow-overlay: none;
+  --overlay-border: 1px solid var(--line);
+  --scrim: rgba(0, 0, 0, 0.6);
+}

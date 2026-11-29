@@ -1,0 +1,446 @@
+/* Reset, typography, focus, the shell layout and utilities. Tokens live in tokens.css. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--text-body);
+  font-family: var(--font-ui);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+code,
+kbd,
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+
+/* 3px focus ring, 2px offset in surface, on every focusable element. */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+}
+.skip-link:focus {
+  top: 8px;
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+.section-label {
+  font: var(--text-section);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.icon {
+  flex: none;
+}
+.icon-filled {
+  fill: currentColor;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- Shell ---- */
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-ribbon {
+  height: var(--ribbon-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  background: var(--demo-ribbon-bg);
+  color: var(--demo-ribbon-ink);
+  font: 500 13px/18px var(--font-ui);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-header {
+  height: var(--header-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+}
+.brand-name {
+  font: 700 17px/24px var(--font-ui);
+}
+.brand-clinic {
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-centre {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.app-nav {
+  width: var(--nav-w);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 8px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  position: sticky;
+  top: var(--header-h);
+  align-self: flex-start;
+  min-height: calc(100vh - var(--header-h) - var(--ribbon-h));
+  max-height: calc(100vh - var(--header-h));
+  overflow-y: auto;
+}
+.app-nav.is-collapsed {
+  width: var(--nav-w-collapsed);
+  padding: 16px 8px;
+}
+.nav-heading {
+  font: var(--text-section);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  padding: 0 8px 4px;
+}
+.nav-rule {
+  margin: 0 4px 8px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--hit);
+  padding: 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+.app-nav.is-collapsed .nav-item {
+  justify-content: center;
+  position: relative;
+}
+.app-nav.is-collapsed .nav-item .count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+a.nav-item:hover {
+  background: var(--surface-2);
+}
+.nav-item.is-current {
+  background: var(--operator-line);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.nav-item.is-planned {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  cursor: not-allowed;
+  margin: 2px 0;
+}
+.nav-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.nav-planned {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.nav-bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.app-nav.is-collapsed .nav-bottom {
+  align-items: center;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+
+.page {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1440px;
+}
+.page-narrow {
+  max-width: 720px;
+}
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.page-title {
+  font: var(--text-title);
+}
+.page-subtitle {
+  color: var(--ink-muted);
+}
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.page-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Phone width: it must not break (not optimised). 16 px gutter, no horizontal scroll. */
+/* The header's Menu button exists only below 768 px. */
+.nav-toggle {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* The nav is reachable from the header's Menu button (WCAG 1.4.10: also desktop at 400% zoom). */
+  .app-nav {
+    display: none;
+  }
+  .nav-toggle {
+    display: inline-flex;
+    flex: none;
+  }
+  .app-nav.is-mobile-open {
+    display: flex;
+    position: fixed;
+    top: calc(var(--ribbon-h) + var(--header-h));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    min-height: 0;
+    max-height: none;
+    z-index: 35;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+    box-shadow: var(--shadow-overlay);
+  }
+  .page {
+    padding: 16px;
+  }
+  .brand-clinic,
+  .name-chip-label {
+    display: none;
+  }
+  /* The header's right side must shrink too, or a long name or freshness text widens the page. */
+  .app-header {
+    gap: 8px;
+  }
+  .brand-name {
+    white-space: nowrap;
+  }
+  .header-right {
+    min-width: 0;
+    gap: 8px;
+  }
+  .conn-chip,
+  .name-chip {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .conn-chip > span,
+  .name-chip .mono {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name-chip .mono {
+    max-width: 12ch;
+  }
+  .demo-ribbon {
+    white-space: normal;
+    height: auto;
+    min-height: var(--ribbon-h);
+    padding: 4px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-caption: 0ms;
+    --motion-attention: 0ms;
+    --motion-flash: 0ms;
+    --motion-tick: 0ms;
+    --motion-band: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}

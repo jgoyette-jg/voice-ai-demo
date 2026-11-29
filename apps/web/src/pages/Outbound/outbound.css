@@ -1,0 +1,320 @@
+/* Outbound area (S10 jobs, S11 new call). Tokens from styles/tokens.css; tone-* sets --tone/--tone-bg. */
+
+/* ---- Jobs list ---- */
+.ob-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.ob-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ob-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: var(--text-small);
+  cursor: pointer;
+}
+.ob-filter:hover {
+  background: var(--surface-2);
+}
+.ob-filter .mono {
+  font-weight: 600;
+}
+.ob-filter.is-zero {
+  color: var(--ink-muted);
+}
+/* Selected: filled plus a thicker border, so it does not rely on color alone. */
+.ob-filter.is-on {
+  background: var(--operator-line);
+  border: 2px solid var(--accent);
+  font-weight: 700;
+}
+.ob-fresh {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: var(--text-small);
+  color: var(--ink-muted);
+}
+.ob-fresh.is-failed {
+  color: var(--check);
+}
+.ob-fresh .btn-link {
+  min-height: auto;
+  padding: 0;
+}
+.ob-label-name {
+  font-weight: 600;
+}
+.ob-next {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ob-next-callee {
+  font-size: 13px;
+}
+.ob-call {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+/* Blocked: never dialed reads grey and final; the slashed circle carries the meaning. */
+.ob-status-blocked {
+  border-style: dashed;
+}
+
+/* ---- Job detail (drawer and page) ---- */
+.ob-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.ob-detail-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.ob-reason {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone, var(--line-strong));
+  border-radius: var(--radius-control);
+  background: var(--tone-bg, var(--surface-2));
+}
+.ob-reason > .icon,
+.ob-reason > svg {
+  flex: none;
+  color: var(--tone, var(--ink));
+  margin-top: 2px;
+}
+.ob-reason p {
+  margin: 0;
+}
+.ob-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px var(--space-4);
+  margin: 0;
+}
+.ob-facts dt {
+  color: var(--ink-muted);
+  font: var(--text-small);
+  padding-top: 2px;
+}
+.ob-facts dd {
+  margin: 0;
+}
+.ob-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ob-rule {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.ob-rule:last-child {
+  border-bottom: 0;
+}
+.ob-rule-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: start;
+  font: var(--text-small);
+  font-weight: 700;
+  color: var(--tone, var(--ink));
+}
+.ob-rule.is-unchecked .ob-rule-verdict,
+.ob-rule.is-unknown .ob-rule-verdict {
+  font-weight: 400;
+}
+.ob-rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ob-rule-name {
+  font-weight: 600;
+}
+.ob-rule-text {
+  font: var(--text-small);
+  color: var(--ink-muted);
+}
+.ob-attempts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ob-attempt {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.ob-attempt.is-latest {
+  border-color: var(--line-strong);
+}
+.ob-attempt-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ob-attempt-n {
+  font-weight: 700;
+}
+.ob-attempt-body,
+.ob-attempt-outcome {
+  margin: 4px 0 0;
+  font: var(--text-small);
+}
+.ob-attempt-outcome {
+  font-weight: 600;
+}
+.ob-planned {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.ob-note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-control);
+  font: var(--text-small);
+}
+.ob-note > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ---- New outbound call ---- */
+.ob-new {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.ob-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--space-4);
+}
+.ob-form-actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.ob-queued {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ob-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  position: sticky;
+  top: var(--space-4);
+}
+.ob-preview p {
+  margin: 0 0 var(--space-2);
+}
+.ob-preview-lede {
+  color: var(--ink-muted);
+  font: var(--text-small);
+}
+.ob-verdict {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone, var(--line-strong));
+  border-radius: var(--radius-control);
+  background: var(--tone-bg, var(--surface-2));
+  font-weight: 700;
+}
+.ob-verdict > svg {
+  flex: none;
+  color: var(--tone, var(--ink));
+  margin-top: 2px;
+}
+.ob-window {
+  margin: var(--space-3) 0;
+}
+.ob-window .section-label {
+  margin: 0 0 var(--space-2);
+}
+.ob-open {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--tone);
+  font-weight: 600;
+}
+.ob-quote {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--line-strong);
+  background: var(--surface-2);
+  font: var(--text-caption-source);
+}
+
+@media (max-width: 960px) {
+  .ob-new {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ob-preview {
+    position: static;
+  }
+}
+@media (max-width: 480px) {
+  .ob-rule {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .ob-facts {
+    grid-template-columns: 1fr;
+  }
+  .ob-facts dd {
+    margin-bottom: var(--space-2);
+  }
+}

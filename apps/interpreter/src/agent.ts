@@ -6,12 +6,13 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
 import { initTelemetry, startTelemetry } from './otel.ts';
 import { s2s } from './s2s.ts';
-import type { AudioFrame } from '@livekit/rtc-node';
+import { type AudioFrame, RoomEvent } from '@livekit/rtc-node';
 import { Audience } from './audience.ts';
 import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
 import { deskClient } from './deskClient.ts';
 import { onHangup } from './hangup.ts';
 import { forceResume, toneSwap } from './selfTest.ts';
+import { type GuardReport, type Playback, sessionInfo, TOPICS } from './topics.ts';
 
 type toneSwapType = typeof toneSwap;
 
@@ -166,31 +167,34 @@ export default defineAgent({
     let toOperator: LegProcess | undefined;
     let toCustomer: LegProcess | toneSwapType | undefined = testing ? toneSwap : undefined;
     const engine = job?.engine ?? (process.env.INTERPRETER_ENGINE === 's2s' ? 's2s' : 'cascade');
+    // Everything for the operator's screen goes to the operator identity only (topics.ts).
+    const sendTo = (topic: string) => (m: object) =>
+      void room.localParticipant!
+        .publishData(new TextEncoder().encode(JSON.stringify(m)), { reliable: true, destination_identities: [OPERATOR], topic })
+        .catch(() => {});
+    const sendCaption: (c: Caption) => void = sendTo(TOPICS.captions);
+    const sendGuard: (g: GuardReport) => void = sendTo(TOPICS.guard);
+    const sendPlayback: (p: Playback) => void = sendTo(TOPICS.playback);
+    // Only an active interpreter speaks for the call: a standby says nothing until it takes over.
+    const sendSession = () => {
+      if (!active) return;
+      const callerLanguage = engine === 's2s' && translating ? (known ?? 'es') : (conversation?.callerLanguage ?? known);
+      sendTo(TOPICS.session)(sessionInfo({ engine, testing, translating, attempt, callerLanguage }));
+    };
     if (translating && engine === 's2s') {
       const key = process.env.OPENAI_API_KEY;
       if (!key) throw new Error('engine s2s needs OPENAI_API_KEY');
-      const sendCaption = (c: Caption) =>
-        void room.localParticipant!
-          .publishData(new TextEncoder().encode(JSON.stringify(c)), { reliable: true, destination_identities: [OPERATOR], topic: 'captions' })
-          .catch(() => {});
       // The caller's language is detected by the service; the reply needs a target, so a call whose
       // language nobody knows yet is assumed Spanish (the only other language this desk serves).
       const callerLanguage: Lang = known ?? 'es';
-      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000 });
-      toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000 });
+      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000, attempt, onGuardReport: sendGuard });
+      toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000, attempt, onGuardReport: sendGuard });
     } else if (translating) {
       const m = models(pack.body);
       conversation = new Conversation(known);
       const talk = conversation;
-      const sendCaption = (c: Caption) =>
-        void room.localParticipant!
-          .publishData(new TextEncoder().encode(JSON.stringify(c)), { reliable: true, destination_identities: [OPERATOR], topic: 'captions' })
-          .catch(() => {});
       // The operator's latency panel: the same numbers as Postgres and the traces, live.
-      const sendMetric = (m: Record<string, unknown>) =>
-        void room.localParticipant!
-          .publishData(new TextEncoder().encode(JSON.stringify(m)), { reliable: true, destination_identities: [OPERATOR], topic: 'metrics' })
-          .catch(() => {});
+      const sendMetric: (m: Record<string, unknown>) => void = sendTo(TOPICS.metrics);
       const onStages = (t: Parameters<typeof otel.recordStages>[0]) => {
         otel.recordStages(t);
         sendMetric({ type: 'stages', ...t });
@@ -202,7 +206,20 @@ export default defineAgent({
         sendMetric({ type: 'guard', direction: g.direction, voiced: g.voiced, retried: g.retried });
         console.log(`guard ${g.direction}: ${g.voiced ? (g.retried ? 'voiced after a retry' : 'voiced') : `NOT voiced (${g.reasons.join('; ')})`}`);
       };
-      const deps = { llm: m.llm, tts: m.tts, conversation: talk, onCaption: sendCaption, onStages, onGuard, activity, pack: pack.body };
+      const deps = {
+        llm: m.llm,
+        tts: m.tts,
+        conversation: talk,
+        onCaption: sendCaption,
+        onStages,
+        onGuard,
+        activity,
+        pack: pack.body,
+        attempt,
+        onGuardReport: sendGuard,
+        onPlayback: sendPlayback,
+        onLanguage: () => sendSession(),
+      };
       toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
         speaker: 'caller',
         from: () => talk.callerLanguage,
@@ -223,6 +240,13 @@ export default defineAgent({
       { identity: caller.identity, tracks: ['to-customer'] },
       { identity: OPERATOR, tracks: ['to-operator'] },
     ]);
+    // Who and what is interpreting, for the operator's screen: now, when this standby becomes active, and
+    // whenever the operator (re)joins the room.
+    sendSession();
+    if (standby) void ready.then(() => sendSession());
+    room.on(RoomEvent.ParticipantConnected, (p) => {
+      if (p.identity === OPERATOR) sendSession();
+    });
     console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}: ${testing ? 'tone test' : translating ? `translating with ${engine} (caller language ${known ?? 'to detect'})` : 'passthrough'}`);
     console.log(`interpreter ${attempt} start-up: process up ${uptime.toFixed(1)} s before the job; connect ${Math.round(connected - entered)} ms; ready to interpret ${Math.round(performance.now() - entered)} ms after the job began`);
     if (callId && !joinedLive) await desk?.event(callId, `bridge-ready-${attempt}`, { type: 'bridge_ready', attempt });

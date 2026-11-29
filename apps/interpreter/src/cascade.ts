@@ -3,7 +3,8 @@ import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { context as otelContext, trace } from '@opentelemetry/api';
 import { BUILT_IN, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
-import { guardedTranslate, invented, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
+import { type GuardReport, type Playback, captionId, reasonsOf } from './topics.ts';
+import { guardedTranslate, invented, inventedFindings, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 
 export type Lang = 'en' | 'es';
 
@@ -91,7 +92,8 @@ export interface Caption {
   kind: 'interim' | 'source' | 'translation' | 'blocked' | 'flag';
   language: string;
   text: string;
-  id: number;
+  /** `${attempt}:${n}` (topics.ts). Lines with the same id belong to one sentence; `${attempt}:0` is the interim. */
+  id: string;
 }
 
 /** Milliseconds for one sentence, each measured from the end of the speaker's speech. */
@@ -135,10 +137,18 @@ export interface CascadeDeps {
   onGuard?: (g: { direction: string; voiced: boolean; retried: boolean; reasons: string[] }) => void;
   /** How long to wait after a final transcript without end punctuation before treating it as a sentence. */
   commitAfterMs?: number;
+  /** This interpreter's attempt, for caption ids. */
+  attempt?: number;
+  /** Every guard decision, structured, for the operator's 'guard' topic. */
+  onGuardReport?: (g: GuardReport) => void;
+  /** A translated sentence queued, starting to play, and played to its end. */
+  onPlayback?: (p: Playback) => void;
+  /** The caller's language, the moment it is detected from their speech. */
+  onLanguage?: (language: Lang) => void;
 }
 
 interface Job {
-  id: number;
+  id: string;
   audio: AsyncIterable<AudioFrame>;
   stamps: { speechEnd: number; final: number; commit: number; firstToken?: number; firstAudio?: number };
 }
@@ -212,8 +222,12 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     const enqueue = (j: Job) => {
       jobs.push(j);
       act?.add(`${dir.speaker}:sentences`, 1);
+      deps.onPlayback?.({ captionId: j.id, phase: 'queued' });
       wake?.();
     };
+    const attempt = deps.attempt ?? 0;
+    const report = (id: string, outcome: GuardReport['outcome'], kind: GuardReport['kind'], reasons: GuardReport['reasons'] = []) =>
+      deps.onGuardReport?.({ captionId: id, attempt, direction: dir.speaker, outcome, kind, reasons });
 
     // Transcripts -> sentences -> translation jobs.
     let pending = '';
@@ -227,7 +241,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       act?.set(`${dir.speaker}:heard`, false);
       if (!text) return;
       pending = '';
-      const id = nextId++;
+      const id = captionId(attempt, nextId++);
       const voice = pendingVoice;
       pendingVoice = undefined;
       const stamps: Job['stamps'] = { speechEnd: pendingEnd, final: pendingFinalAt, commit: performance.now() };
@@ -241,10 +255,11 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         if (!alt?.text.trim()) continue;
         if (ev.type === sttTypes.SpeechEventType.INTERIM_TRANSCRIPT) {
           act?.touch();
-          deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: 0 });
+          deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: captionId(attempt, 0) });
         } else if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT) {
           if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && (alt.language === 'es' || alt.language === 'en')) {
             deps.conversation.callerLanguage = alt.language as Lang; // detected from the caller's own speech
+            deps.onLanguage?.(alt.language as Lang);
           }
           pending = `${pending} ${alt.text.trim()}`;
           pendingVoice = deps.voices?.see(labelOf(alt)) ?? pendingVoice;
@@ -270,13 +285,13 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     }
 
     /** Starts translating now; the audio is buffered until it is this sentence's turn to play. */
-    function translate(text: string, id: number, stamps: Job['stamps']): AsyncIterable<AudioFrame> {
+    function translate(text: string, id: string, stamps: Job['stamps']): AsyncIterable<AudioFrame> {
       const ch = channel<AudioFrame>();
       void produce(text, id, stamps, ch).catch(() => {}).finally(() => ch.close());
       return ch;
     }
 
-    async function produce(text: string, id: number, stamps: Job['stamps'], ch: Channel<AudioFrame>): Promise<void> {
+    async function produce(text: string, id: string, stamps: Job['stamps'], ch: Channel<AudioFrame>): Promise<void> {
       const from = dir.from() ?? 'en';
       const to = dir.to() ?? 'en';
       if (from === to) {
@@ -319,6 +334,12 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           span.setAttribute('interp.guarded', true);
           const verdict = await guardedTranslate((r) => translateOnce(deps.llm, r), request).finally(() => (stamps.firstToken ??= performance.now()));
           deps.onGuard?.({ direction: dir.speaker, voiced: verdict.voice, retried: verdict.voice && verdict.retried, reasons: verdict.voice ? [] : verdict.reasons });
+          report(
+            id,
+            verdict.voice ? (verdict.retried ? 'retried' : 'voiced') : verdict.empty ? 'empty' : 'held',
+            'before',
+            reasonsOf(verdict.found),
+          );
           if (!verdict.voice) {
             span.setAttribute('interp.blocked', true);
             span.end();
@@ -363,10 +384,15 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           } finally {
             out.flush();
             out.endInput();
-            if (!translation.trim()) deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
-            else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
+            if (!translation.trim()) {
+              deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
+              report(id, 'empty', null);
+            } else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
             const added = invented(text, from, translation, to);
-            if (added.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
+            if (added.length) {
+              deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
+              report(id, 'voiced', 'after', reasonsOf(inventedFindings(text, from, translation, to)));
+            }
             deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
           }
         })().catch(() => {});
@@ -402,6 +428,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           for await (const frame of job.audio) {
             if (first) {
               first = false;
+              deps.onPlayback?.({ captionId: job.id, phase: 'playing' });
               const s = job.stamps;
               const playing = performance.now();
               deps.onStages({
@@ -417,6 +444,8 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
             yield frame;
             act?.touch();
           }
+          // Only a sentence that was heard is 'played'; a held one never started.
+          if (!first) deps.onPlayback?.({ captionId: job.id, phase: 'played' });
         } finally {
           act?.add(`${dir.speaker}:sentences`, -1);
         }

@@ -1,4 +1,4 @@
-import { compare, extract, isCritical } from '@desk/domain';
+import { compare, extract, type Finding, isCritical } from '@desk/domain';
 import { BUILT_IN, glossaryText, type PackBody } from '@desk/packs';
 import { llm } from '@livekit/agents';
 
@@ -49,9 +49,10 @@ export async function translateOnce(model: llm.LLM, r: TranslationRequest): Prom
 /** A sentence with a number, dose or medication name in it: it is checked before it is spoken. */
 export const needsGuard = (text: string, from: Lang) => isCritical(extract(text, from));
 
+/** `found`: the structured reasons. Voiced: the advisory ones. Not voiced: the blocking ones of the last try. */
 export type Verdict =
-  | { voice: true; text: string; advisory: string[]; retried: boolean }
-  | { voice: false; reasons: string[]; attempts: string[] };
+  | { voice: true; text: string; advisory: string[]; retried: boolean; found: Finding[] }
+  | { voice: false; reasons: string[]; attempts: string[]; found: Finding[]; empty: boolean };
 
 /**
  * Translates a sentence with critical details, and speaks it only if every number, dose, unit and
@@ -72,15 +73,15 @@ export async function guardedTranslate(
     attempts.push(text);
     // Every model failed (a rate limit ends the SDK's stream empty rather than throwing).
     if (!text) {
-      if (i === 1) return { voice: false, reasons: ['no translation came back (the translation service failed)'], attempts };
+      if (i === 1) return { voice: false, reasons: ['no translation came back (the translation service failed)'], attempts, found: [], empty: true };
       continue;
     }
     const result = compare(source, extract(text, r.to));
-    if (result.blocking.length === 0) return { voice: true, text, advisory: result.advisory, retried: i > 0 };
+    if (result.blocking.length === 0) return { voice: true, text, advisory: result.advisory, retried: i > 0, found: result.found };
     correction = `Your previous translation changed critical details (${result.blocking.join('; ')}). Translate again and keep every number, unit and medication name exactly as in the original.`;
-    if (i === 1) return { voice: false, reasons: result.blocking, attempts };
+    if (i === 1) return { voice: false, reasons: result.blocking, attempts, found: result.found.filter((f) => f.blocking), empty: false };
   }
-  return { voice: false, reasons: ['unreachable'], attempts };
+  return { voice: false, reasons: ['unreachable'], attempts, found: [], empty: false };
 }
 
 /** After a sentence without critical details was spoken: did the translation invent any? */
@@ -89,4 +90,14 @@ export function invented(sourceText: string, from: Lang, translation: string, to
   const t = extract(translation, to);
   const extra = [...t.numbers.filter((n) => !s.numbers.includes(n)), ...t.drugs.filter((d) => !s.drugs.includes(d))];
   return extra.length ? [`translation added ${extra.join(', ')}`] : [];
+}
+
+/** The same check, structured: what was heard and what the translation said, for numbers and medications. */
+export function inventedFindings(sourceText: string, from: Lang, translation: string, to: Lang): Finding[] {
+  const s = extract(sourceText, from);
+  const t = extract(translation, to);
+  const out: Finding[] = [];
+  if (t.numbers.some((n) => !s.numbers.includes(n))) out.push({ kind: 'numbers', heard: s.numbers, translated: t.numbers, blocking: false });
+  if (t.drugs.some((d) => !s.drugs.includes(d))) out.push({ kind: 'medication', heard: s.drugs, translated: t.drugs, blocking: false });
+  return out;
 }

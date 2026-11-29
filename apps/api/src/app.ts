@@ -1,11 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
-import { CallEvent } from '@desk/domain';
+import { CALL_STATES, CallEvent, HELD_BY_ANOTHER } from '@desk/domain';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { CallSummary, Desk } from './desk.ts';
+import { type DeskConfig, deskConfig, health, preflight } from './admin.ts';
+import { BadCursor, type CallSummary, type Desk } from './desk.ts';
 import { DIAL_OUTCOMES } from './outbound.ts';
-import { PackInvalid, PackNotFound } from './packs.ts';
-import { SECRET_NAME, SecretNotFound, SecretsUnavailable } from './secrets.ts';
+import { PackConflict, PackInvalid, PackNotFound } from './packs.ts';
+import { SECRET_NAME, SecretNotFound, SecretPrecondition, SecretsUnavailable, type SetMode } from './secrets.ts';
 import { CallNotFound } from './store.ts';
 
 const OperatorBody = z.object({ operatorId: z.string().regex(/^[\w.-]{1,64}$/) });
@@ -22,30 +23,135 @@ const Stages = z.object({ direction: z.string().max(32) }).catchall(z.number().m
 const Beat = z.object({ role: z.enum(['interpreter', 'intake']), attempt: z.number().int().min(0).default(0), workerId: z.string().max(100).optional() });
 // Workers supply the event id (so retries deduplicate); the API supplies the time.
 const WorkerEvent = z.object({ eventId: z.string().min(1).max(200) }).passthrough();
+/** A call id in a read route: anything that is not a uuid is a call that does not exist. */
+const ReadId = z.object({ id: z.string() }).transform(({ id }, ctx) => {
+  if (!z.uuid().safeParse(id).success) {
+    ctx.addIssue({ code: 'custom', message: 'no such call' });
+    return z.NEVER;
+  }
+  return id;
+});
+
+/** Empty query values (`?state=`) mean "no filter". */
+const blank = (v: unknown) => (v === '' ? undefined : v);
+const History = z.object({
+  include: z.preprocess(blank, z.enum(['ended', 'open']).optional()),
+  state: z.preprocess(blank, z.enum(CALL_STATES).optional()),
+  direction: z.preprocess(blank, z.enum(['inbound', 'outbound']).optional()),
+  operatorId: z.preprocess(blank, z.string().max(64).optional()),
+  endReason: z.preprocess(blank, z.string().max(200).optional()),
+  packId: z.preprocess(blank, z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional()),
+  // "3", or "clinic@3" / "clinic:3" to name the pack too.
+  packVersion: z.preprocess(blank, z.string().regex(/^(?:[a-z][a-z0-9-]{1,40}[@:])?\d{1,6}$/).optional()),
+  from: z.preprocess(blank, z.coerce.date().optional()),
+  to: z.preprocess(blank, z.coerce.date().optional()),
+  cursor: z.preprocess(blank, z.string().max(500).optional()),
+  limit: z.preprocess(blank, z.coerce.number().int().min(1).max(200).optional()),
+});
+
+export interface AppOptions {
+  /** Defaults to process.env. Read for GET /api/config and the admin routes; nothing secret is returned. */
+  env?: NodeJS.ProcessEnv;
+  /** Overrides what GET /api/config reports (tests). */
+  config?: DeskConfig;
+}
 
 /**
  * Operator routes have no authentication: this runs on one machine for a demo, with synthetic data.
  * Worker routes need the shared INTERNAL_TOKEN.
  */
-export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
+export function buildApp(desk: Desk, internalToken: string, options: AppOptions = {}): FastifyInstance {
   const app = Fastify({ logger: false });
   const secret = Buffer.from(internalToken);
+  const env = options.env ?? process.env;
+  // Admin routes need their own token. Unset: they are off. The token is never logged or returned.
+  const adminToken = env.ADMIN_TOKEN ? Buffer.from(env.ADMIN_TOKEN) : undefined;
+  const same = (given: unknown, expected: Buffer) => {
+    const g = Buffer.from(String(given ?? ''));
+    return g.length === expected.length && timingSafeEqual(g, expected);
+  };
 
   app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof z.ZodError) return reply.code(400).send({ error: 'invalid request', issues: err.issues });
+    if (err instanceof z.ZodError) {
+      if (err.issues.some((i) => i.message === 'no such call')) return reply.code(404).send({ error: 'no such call' });
+      return reply.code(400).send({ error: 'invalid request', issues: err.issues });
+    }
     if (err instanceof CallNotFound) return reply.code(404).send({ error: 'no such call' });
+    if (err instanceof BadCursor) return reply.code(400).send({ error: 'invalid cursor' });
     console.error(err);
     return reply.code(500).send({ error: 'internal error' });
   });
 
+  // Decide on the matched route pattern, never the raw URL: the router percent-decodes the path, so
+  // `/%61dmin/health` reaches `/admin/health`. With no matched route (a 404), use the decoded path.
+  const pathOf = (req: { routeOptions: { url?: string | undefined }; url: string }): string => {
+    const route = req.routeOptions.url;
+    if (route) return route;
+    const raw = req.url.split('?')[0] ?? '';
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  };
+
   app.addHook('onRequest', async (req, reply) => {
-    if (!req.url.startsWith('/internal/')) return;
-    const given = Buffer.from(String(req.headers['x-internal-token'] ?? ''));
-    if (given.length !== secret.length || !timingSafeEqual(given, secret)) return reply.code(401).send({ error: 'unauthorized' });
+    const path = pathOf(req);
+    if (path.startsWith('/admin/') || path === '/admin') {
+      if (!adminToken) return reply.code(503).send({ error: 'admin endpoints are off: set ADMIN_TOKEN in .env and restart the API' });
+      if (!same(req.headers['x-admin-token'], adminToken)) return reply.code(401).send({ error: 'unauthorized' });
+      return;
+    }
+    if (!path.startsWith('/internal/') && path !== '/internal') return;
+    if (!same(req.headers['x-internal-token'], secret)) return reply.code(401).send({ error: 'unauthorized' });
   });
 
   app.get('/api/health', async () => ({ ok: true }));
-  app.get('/api/calls', async () => desk.open());
+
+  // What this deployment can do, so screens show a feature only when it exists. Non-secret values only.
+  app.get('/api/config', async () =>
+    options.config ?? deskConfig(env, { outboundConfigured: desk.outboundConfigured, secretsStoreReady: desk.secrets?.ready ?? false }),
+  );
+
+  // No query: the open calls, as an array (the queue). Any query: a page of history, `{ calls, nextCursor }`.
+  app.get('/api/calls', async (req) => {
+    const raw = (req.query ?? {}) as Record<string, unknown>;
+    if (!Object.keys(raw).length) return desk.open();
+    const q = History.parse(raw);
+    const pin = q.packVersion?.match(/^(?:([a-z][a-z0-9-]{1,40})[@:])?(\d+)$/);
+    const packId = pin?.[1] ?? q.packId;
+    return desk.history({
+      includeEnded: q.include === 'ended',
+      ...(q.state ? { state: q.state } : {}),
+      ...(q.direction ? { direction: q.direction } : {}),
+      ...(q.operatorId ? { operatorId: q.operatorId } : {}),
+      ...(q.endReason ? { endReason: q.endReason } : {}),
+      ...(packId ? { packId } : {}),
+      ...(pin ? { packVersion: Number(pin[2]) } : {}),
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      ...(q.cursor ? { cursor: q.cursor } : {}),
+      ...(q.limit ? { limit: q.limit } : {}),
+    });
+  });
+  app.get('/api/calls/:id', async (req) => desk.call(ReadId.parse(req.params)));
+  app.get('/api/calls/:id/events', async (req) => {
+    const { detail } = z.object({ detail: z.enum(['0', '1']).optional() }).parse(req.query);
+    return desk.events(ReadId.parse(req.params), detail === '1');
+  });
+  app.get('/api/calls/:id/tool-calls', async (req) => desk.toolCalls(ReadId.parse(req.params)));
+  app.get('/api/calls/:id/stages', async (req) => desk.stages(ReadId.parse(req.params)));
+
+  // Callback requests for staff: the phone's last four digits only, never the number.
+  app.get('/api/callbacks', async (req) => {
+    const { status } = z.object({ status: z.preprocess(blank, z.enum(['open', 'done']).optional()) }).parse(req.query);
+    return desk.callbacks(status);
+  });
+  app.patch('/api/callbacks/:seq', async (req, reply) => {
+    const { seq } = z.object({ seq: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }).parse(req.params);
+    const { status } = z.object({ status: z.enum(['open', 'done']) }).parse(req.body);
+    return (await desk.markCallback(seq, status)) ?? reply.code(404).send({ error: 'no such callback request' });
+  });
 
   // Live updates: one snapshot, then every change. The browser reconnects on its own.
   app.get('/api/events', async (req, reply: FastifyReply) => {
@@ -53,14 +159,27 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     const res = reply.raw;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    const onCall = (call: CallSummary) => send('call', call);
+    // The id orders updates: a summary with a lower version than one already seen is stale.
+    const write = (call: CallSummary) => res.write(`id: ${call.id}:${call.version}\nevent: call\ndata: ${JSON.stringify(call)}\n\n`);
+    // Changes that arrive while the snapshot is read wait for it, so the browser always gets the snapshot
+    // first; then only those newer than the snapshot's copy of the call are sent.
+    let buffered: CallSummary[] | null = [];
+    const onCall = (call: CallSummary) => (buffered ? buffered.push(call) : write(call));
     desk.changes.on('call', onCall);
     const keepAlive = setInterval(() => res.write(': ping\n\n'), 15_000);
     req.raw.on('close', () => {
       clearInterval(keepAlive);
       desk.changes.off('call', onCall);
     });
-    send('snapshot', await desk.open());
+    const snapshot = await desk.open();
+    send('snapshot', snapshot);
+    const inSnapshot = new Map(snapshot.map((c) => [c.id, c.version]));
+    const pending = buffered;
+    buffered = null;
+    for (const call of pending) {
+      const seen = inSnapshot.get(call.id);
+      if (seen === undefined || call.version > seen) write(call);
+    }
   });
 
   app.post('/api/calls/:id/claim', async (req, reply) => {
@@ -75,10 +194,12 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     return result.status === 'rejected' ? reply.code(409).send({ error: result.reason }) : { ok: true };
   });
 
-  app.post('/api/calls/:id/hangup', async (req) => {
+  app.post('/api/calls/:id/hangup', async (req, reply) => {
     const { id } = Id.parse(req.params);
-    OperatorBody.parse(req.body);
-    await desk.hangup(id, 'operator');
+    const { operatorId } = OperatorBody.parse(req.body);
+    const result = await desk.hangup(id, 'operator', operatorId);
+    // Ending a call that has already ended is fine; ending another operator's is not.
+    if (result.status === 'rejected' && result.reason === HELD_BY_ANOTHER) return reply.code(409).send({ error: HELD_BY_ANOTHER });
     return { ok: true };
   });
 
@@ -119,6 +240,11 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
   });
   app.post('/api/outbound', async (req) => desk.queueOutbound(QueueBody.parse(req.body)));
   app.get('/api/outbound', async () => desk.outboundJobs());
+  app.get('/api/outbound/:jobId', async (req, reply) => {
+    const { jobId } = z.object({ jobId: z.string() }).parse(req.params);
+    const job = z.uuid().safeParse(jobId).success ? await desk.outboundJob(jobId) : null;
+    return job ?? reply.code(404).send({ error: 'no such outbound job' });
+  });
 
   // Draining. On Linux the worker's SIGTERM handler asks for this; anywhere, an operator script can.
   const Worker = z.object({ id: z.string().min(1).max(100) });
@@ -126,7 +252,26 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     await desk.drainWorker(Worker.parse(req.params).id);
     return { ok: true };
   });
-  app.get('/internal/workers/:id', async (req) => ({ draining: await desk.isDraining(Worker.parse(req.params).id) }));
+  // A worker polls this every second; with its role (and capacity), the poll is also its report for operations.
+  app.get('/internal/workers/:id', async (req) => {
+    const { id } = Worker.parse(req.params);
+    const r = z
+      .object({ role: z.string().max(32).optional(), slots: z.coerce.number().min(0).max(10_000).optional(), load: z.coerce.number().min(0).max(100).optional() })
+      .parse(req.query);
+    if (r.role) await desk.reportWorker(id, { role: r.role, slots: r.slots ?? null, load: r.load ?? null });
+    return { draining: await desk.isDraining(id) };
+  });
+
+  // Operations, behind ADMIN_TOKEN (x-admin-token). Counts, states and presence only.
+  app.get('/admin/health', async () => health(desk, env));
+  app.post('/admin/preflight', async () => preflight(desk, env));
+  app.get('/admin/workers', async () => desk.workers());
+  app.post('/admin/workers/:id/drain', async (req) => {
+    const { id } = Worker.parse(req.params);
+    await desk.drainWorker(id);
+    const since = await desk.drainingSince(id);
+    return { workerId: id, drainingSince: since === undefined ? null : new Date(since).toISOString() };
+  });
   app.get('/internal/calls/:id/interpreter', async (req) => (await desk.interpreterOf(Id.parse(req.params).id)) ?? {});
   app.post('/internal/calls/:id/handover-context', async (req) => {
     const { lines } = z.object({ lines: z.array(z.string().max(2000)).max(20) }).parse(req.body);
@@ -148,6 +293,7 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     } catch (err) {
       if (err instanceof PackInvalid) return reply.code(422).send({ error: 'invalid pack', issues: err.issues });
       if (err instanceof PackNotFound) return reply.code(404).send({ error: `no such pack: ${err.message}` });
+      if (err instanceof PackConflict) return reply.code(409).send({ error: err.message, activeVersion: err.activeVersion, latestVersion: err.latestVersion });
       throw err;
     }
   };
@@ -172,6 +318,7 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     } catch (err) {
       if (err instanceof SecretNotFound) return reply.code(404).send({ error: `no such secret: ${err.message}` });
       if (err instanceof SecretsUnavailable) return reply.code(503).send({ error: err.message });
+      if (err instanceof SecretPrecondition) return reply.code(412).send({ error: err.message });
       throw err;
     }
   };
@@ -179,7 +326,12 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
   app.put('/api/secrets/:name', async (req, reply) => {
     const { name } = SecretName.parse(req.params);
     const { value } = z.object({ value: z.string().min(1).max(4096) }).parse(req.body);
-    return secretErrors(reply, async () => (await secrets().set(name, value), { ok: true }));
+    // If-None-Match: * creates only; If-Match: * replaces only. Neither: create or rotate, as before.
+    const create = req.headers['if-none-match'] === '*';
+    const replace = req.headers['if-match'] === '*';
+    if (create && replace) return reply.code(400).send({ error: 'send If-None-Match or If-Match, not both' });
+    const mode: SetMode = create ? 'create' : replace ? 'replace' : 'upsert';
+    return secretErrors(reply, async () => (await secrets().set(name, value, mode), { ok: true }));
   });
   app.delete('/api/secrets/:name', async (req, reply) => {
     const { name } = SecretName.parse(req.params);
@@ -192,12 +344,12 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     return secretErrors(reply, async () => ({ value: await secrets().retrieve(name, q) }));
   });
   app.post('/api/packs/:id', async (req, reply) => {
-    const { body, note } = z.object({ body: z.unknown(), note: z.string().max(200).optional() }).parse(req.body);
-    return packErrors(reply, () => packs().publish(PackId.parse(req.params).id, body, note));
+    const { body, note, baseVersion } = z.object({ body: z.unknown(), note: z.string().max(200).optional(), baseVersion: z.number().int().min(0).optional() }).parse(req.body);
+    return packErrors(reply, () => packs().publish(PackId.parse(req.params).id, body, note, baseVersion));
   });
   app.post('/api/packs/:id/activate', async (req, reply) => {
-    const { version } = z.object({ version: z.number().int().min(1) }).parse(req.body);
-    return packErrors(reply, async () => (await packs().activate(PackId.parse(req.params).id, version), { ok: true }));
+    const { version, force } = z.object({ version: z.number().int().min(1), force: z.boolean().default(false) }).parse(req.body);
+    return packErrors(reply, async () => (await packs().activate(PackId.parse(req.params).id, version, force), { ok: true }));
   });
   app.get('/internal/packs/:id', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
   app.get('/internal/packs/:id/versions/:version', async (req, reply) => {

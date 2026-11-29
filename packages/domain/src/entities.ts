@@ -202,21 +202,34 @@ export interface Comparison {
   blocking: string[];
   /** Show the operator; keep speaking. */
   advisory: string[];
+  /** The same findings, structured: what kind, what was heard, what was translated, and whether it blocks. */
+  found: Finding[];
+}
+
+export interface Finding {
+  kind: 'numbers' | 'medication' | 'units' | 'negation';
+  heard: string[];
+  translated: string[];
+  blocking: boolean;
 }
 
 export function compare(source: Entities, target: Entities): Comparison {
-  const out: Comparison = { blocking: [], advisory: [] };
+  const out: Comparison = { blocking: [], advisory: [], found: [] };
   const differs = (a: string[], b: string[]) => a.join('|') !== b.join('|');
   const say = (what: string, a: string[], b: string[]) =>
     `${what}: heard [${a.join(', ')}], translated [${b.join(', ')}]`;
+  const add = (kind: Finding['kind'], a: string[], b: string[], blocking: boolean) => {
+    (blocking ? out.blocking : out.advisory).push(say(kind, a, b));
+    out.found.push({ kind, heard: [...a], translated: [...b], blocking });
+  };
 
-  if (differs(source.numbers, target.numbers)) out.blocking.push(say('numbers', source.numbers, target.numbers));
-  if (differs(source.drugs, target.drugs)) out.blocking.push(say('medication', source.drugs, target.drugs));
-  if (differs(source.units, target.units)) {
-    const list = source.numbers.length > 0 ? out.blocking : out.advisory;
-    list.push(say('units', source.units, target.units));
-  }
+  if (differs(source.numbers, target.numbers)) add('numbers', source.numbers, target.numbers, true);
+  if (differs(source.drugs, target.drugs)) add('medication', source.drugs, target.drugs, true);
+  if (differs(source.units, target.units)) add('units', source.units, target.units, source.numbers.length > 0);
   // Languages negate differently, so this is a hint and never blocks.
-  if (source.negated !== target.negated) out.advisory.push('negation may differ');
+  if (source.negated !== target.negated) {
+    out.advisory.push('negation may differ');
+    out.found.push({ kind: 'negation', heard: [], translated: [], blocking: false });
+  }
   return out;
 }

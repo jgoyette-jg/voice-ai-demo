@@ -1,5 +1,5 @@
 import seed from '../seed/clinic.json' with { type: 'json' };
-import { type Pack, PackBody } from './schema.ts';
+import { envVar, type Pack, PackBody } from './schema.ts';
 
 export * from './cache.ts';
 export * from './render.ts';
@@ -17,4 +17,4 @@ export function builtIn(id: string): Pack | undefined {
 }
 
 /** The pack a deployment serves when nothing else says (DESK_PACK, default the clinic). */
-export const defaultPackId = () => process.env.DESK_PACK ?? 'clinic';
+export const defaultPackId = () => envVar('DESK_PACK') ?? 'clinic';

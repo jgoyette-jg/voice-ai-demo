@@ -3,6 +3,7 @@ import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import WebSocket from 'ws';
 import { SAMPLE_RATE } from './bridge.ts';
 import type { Caption, Lang } from './cascade.ts';
+import { captionId, type GuardReport, reasonsOf } from './topics.ts';
 
 /**
  * OpenAI's speech-to-speech translation (gpt-realtime-translate), as an alternative engine behind the
@@ -198,10 +199,16 @@ export function s2s(opts: {
   from: () => Lang | undefined;
   to: () => Lang;
   onCaption: (c: Caption) => void;
-  /** Caption ids for this direction start here, apart from the cascade's. */
+  /** Caption ids for this direction start here, apart from the other direction's. */
   idBase: number;
+  /** This interpreter's attempt, for caption ids. */
+  attempt?: number;
   onFirstAudio?: () => void;
+  /** A segment whose numbers differ, found after it was spoken. */
+  onGuardReport?: (g: GuardReport) => void;
 }) {
+  const attempt = opts.attempt ?? 0;
+  const idOf = (i: number) => captionId(attempt, opts.idBase + i);
   return async function* (frames: AsyncIterable<AudioFrame>, signal: AbortSignal): AsyncIterable<AudioFrame> {
     const to = opts.to();
     const sources: string[] = [];
@@ -214,11 +221,12 @@ export function s2s(opts: {
       if (src === undefined || out === undefined || !from) return;
       const r = compare(extract(src, from), extract(out, to));
       if (r.blocking.length) {
-        opts.onCaption({ speaker: opts.speaker, kind: 'flag', language: to, text: `already spoken, not checked first: ${r.blocking.join('; ')}. Read it back.`, id: opts.idBase + i });
+        opts.onCaption({ speaker: opts.speaker, kind: 'flag', language: to, text: `already spoken, not checked first: ${r.blocking.join('; ')}. Read it back.`, id: idOf(i) });
+        opts.onGuardReport?.({ captionId: idOf(i), attempt, direction: opts.speaker, outcome: 'voiced', kind: 's2s', reasons: reasonsOf(r.found.filter((f) => f.blocking)) });
       }
     };
     const input = new Segments((i, text, final) => {
-      opts.onCaption({ speaker: opts.speaker, kind: final ? 'source' : 'interim', language: opts.from() ?? 'und', text, id: final ? opts.idBase + i : 0 });
+      opts.onCaption({ speaker: opts.speaker, kind: final ? 'source' : 'interim', language: opts.from() ?? 'und', text, id: final ? idOf(i) : captionId(attempt, 0) });
       if (final) {
         sources[i] = text;
         check(i);
@@ -227,7 +235,7 @@ export function s2s(opts: {
     const output = new Segments((i, text, final) => {
       if (!final) return;
       targets[i] = text;
-      opts.onCaption({ speaker: opts.speaker, kind: 'translation', language: to, text, id: opts.idBase + i });
+      opts.onCaption({ speaker: opts.speaker, kind: 'translation', language: to, text, id: idOf(i) });
       check(i);
     });
     const session = await TranslationSession.open({

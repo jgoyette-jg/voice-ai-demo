@@ -1,6 +1,6 @@
 import { BUILT_IN, type PackBody } from '@desk/packs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PackInvalid, Packs } from '../src/packs.ts';
+import { PackConflict, PackInvalid, Packs } from '../src/packs.ts';
 import type { Store } from '../src/store.ts';
 import { testStore } from './db.ts';
 
@@ -106,5 +106,36 @@ describe('a call keeps its version', () => {
     expect((await store.get(call.id)).pack).toEqual({ id: 'clinic', version: 2 });
     const next = await store.create('inbound');
     expect(await packs.pin(next.id, 'clinic')).toEqual({ id: 'clinic', version: 3 });
+  });
+});
+
+describe('two editors', () => {
+  it('a publish based on a version that is no longer active is refused with both versions', async () => {
+    const { version } = await packs.publish('editors', clinic());
+    await packs.publish('editors', clinic(), 'first editor', version);
+    const err = await packs.publish('editors', clinic(), 'second editor', version).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PackConflict);
+    expect(err).toMatchObject({ activeVersion: version + 1, latestVersion: version + 1 });
+    expect(await packs.versions('editors')).toHaveLength(2);
+  });
+  it('after a rollback, an edit of the active version publishes', async () => {
+    await packs.activate('editors', 1);
+    expect(await packs.publish('editors', clinic(), 'from v1', 1)).toEqual({ version: 3 });
+  });
+});
+
+describe('activating a version', () => {
+  it('is checked as a publish would be today, unless forced', async () => {
+    const b = clinic();
+    b.tools.push({ name: 'lookup_claim', description: 'Look up the status of an insurance claim by its number.', parameters: { type: 'object', properties: {} }, phases: ['intake'], effect: 'read', enabled: true, handler: { kind: 'webhook', url: 'https://hooks.example.com/c', secret: 'claims-hook', auth: 'bearer' } });
+    await packs.publish('hooked', clinic());
+    await packs.publish('hooked', b); // claims-hook exists here
+    await packs.activate('hooked', 1);
+    // The secret is deleted: going back to version 2 would give calls a tool that cannot work.
+    const strict = new Packs(store.pool, async () => {}, new Set(['hooks.example.com']), async () => new Set());
+    await expect(strict.activate('hooked', 2)).rejects.toThrow(PackInvalid);
+    expect(await strict.active('hooked')).toMatchObject({ version: 1 });
+    await strict.activate('hooked', 2, true);
+    expect(await strict.active('hooked')).toMatchObject({ version: 2 });
   });
 });

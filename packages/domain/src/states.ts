@@ -40,6 +40,9 @@ export type Outcome = { ok: true; call: Call } | { ok: false; reason: string };
 
 const WITH_OPERATOR: readonly CallState[] = ['claimed', 'bridging', 'live', 'degraded'];
 
+/** The refusal for an operator ending a call another operator holds. */
+export const HELD_BY_ANOTHER = 'you do not hold this call';
+
 /** The only place call transitions are defined. Pure: no clock, no I/O. */
 export function transition(call: Call, event: CallEvent): Outcome {
   const to = (patch: Partial<Call>): Outcome => ({ ok: true, call: { ...call, ...patch } });
@@ -50,6 +53,10 @@ export function transition(call: Call, event: CallEvent): Outcome {
 
   switch (event.type) {
     case 'hangup':
+      // From the desk: an operator may end a call nobody holds, or their own, never another operator's.
+      if (event.operatorId && WITH_OPERATOR.includes(call.state) && call.operatorId !== null && call.operatorId !== event.operatorId) {
+        return { ok: false, reason: HELD_BY_ANOTHER };
+      }
       return to({ state: 'ended', endReason: event.reason });
 
     case 'dialing':

@@ -27,8 +27,11 @@ export interface DeskClient {
     /** Lets the API hand this call over when the worker drains. */
     workerId?: string,
   ): () => void;
-  /** Draining: is this worker being drained? Asked by the worker's own process, every second. */
-  workerDraining(workerId: string): Promise<boolean>;
+  /**
+   * Draining: is this worker being drained? Asked by the worker's own process, every second. With a
+   * report, the poll also tells operations the worker's role, call slots and load (no call content).
+   */
+  workerDraining(workerId: string, report?: { role: string; slots: number; load?: number }): Promise<boolean>;
   drainWorker(workerId: string): Promise<void>;
   /** The outgoing interpreter's last lines, for its replacement; read once. */
   stashContext(callId: string, lines: string[]): Promise<void>;
@@ -115,8 +118,11 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
     async toolCall(callId, t) {
       await post(`/internal/calls/${callId}/tool-calls`, t).catch((err: unknown) => console.error('could not audit a tool call', err));
     },
-    async workerDraining(workerId) {
-      const res = await fetch(`${base}/internal/workers/${encodeURIComponent(workerId)}`, { headers: { 'x-internal-token': token }, signal: AbortSignal.timeout(2000) });
+    async workerDraining(workerId, report) {
+      const query = report
+        ? `?${new URLSearchParams({ role: report.role, slots: String(report.slots), ...(report.load !== undefined ? { load: report.load.toFixed(3) } : {}) })}`
+        : '';
+      const res = await fetch(`${base}/internal/workers/${encodeURIComponent(workerId)}${query}`, { headers: { 'x-internal-token': token }, signal: AbortSignal.timeout(2000) });
       return res.ok ? Boolean(((await res.json()) as { draining?: boolean }).draining) : false;
     },
     async drainWorker(workerId) {

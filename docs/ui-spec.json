@@ -1,0 +1,1126 @@
+{
+  "winner": "OPERATOR-FIRST ('Steady hands') is the base. It had the highest score from all three judges (9, 8.5, 8). Grafted onto it: from GUIDED, the AudibilityLine, the NoTranslationBlock, 'Ask to repeat' next to 'Mark read back', a large mono heard-vs-translated rendering, a call dock with no destructive actions, the say-goodbye reminder in the hang-up confirm, 'schedule callback' as a decision when recovery stops, outbound wording that says 'identity not confirmed', the DNC-is-per-contact honesty note, client-side secret references, and render.ts previews. From OPS CONSOLE: the dock turning alarm-tinted on every route, role=log plus an assertive live region for held items, Shift+H arm then 1 s hold, hash routes (no router dependency), dropping stale SSE updates by updatedAt, the 'Changed while not live' list, the DrillDrawer, the grey 'Blocked: never dialed' outbound state, and the 'Conversation text is not stored' card. Every mustFix item is applied.",
+  "rationale": "The product exists for one moment: an English-speaking operator talking to a distressed Spanish caller through a machine interpreter that sometimes holds a sentence back on purpose. The Operator-first direction tests every choice against that moment. The other two directions were tuned for a supervisor scanning many calls, or for a non-engineer reading guided forms. Facts checked in code for this synthesis:\n\n- apps/web/package.json depends only on react 19, react-dom, livekit-client and @desk/domain.\n- GET /api/calls already exists. It returns desk.open(), open calls only (apps/api/src/app.ts:48), so history extends it rather than adding a route.\n- CallSummary (apps/api/src/desk.ts:27 summarize) sends pendingAttempt, but the web Call type (apps/web/src/api.ts:4-16) omits it. lastAttempt is not in CallSummary, so 'attempt N of 20' cannot be shown until it is added.\n- The claim event id is `claim-${operatorId}` (desk.ts:166). Hangup is a fixed 'hangup' id with reason 'operator' only and no ownership check (desk.ts:180, app.ts:78).\n- Callback event ids are `callback-${digits}` (apps/intake/src/tools.ts:85), so raw event ids carry the phone number and are never displayed.\n- The dose guard uses DEMO_GLOSSARY (packages/domain/src/entities.ts:20,144), not the pack glossary. DoseMark therefore highlights only digits, units and DEMO_GLOSSARY terms. Pack-only drug names get a quiet 'not dose-checked' underline.\n\nThe judges' mustFix lists are resolved this way:\n\n- **Band priority.** One primary StateBand plus a secondary chip row, in a fixed order.\n- **Held items.** Full-session retention replaces slice(-12). Held items are visible at every width: the Attention rail at 1280 px and wider, a persistent inline 'Needs read-back (N)' strip below that, never a drawer.\n- **Layout while joined.** The queue pane is hidden and the nav collapses to 64 px, so the conversation is at least 580 px at 1280.\n- **Shortcuts.** No bare-key R or Space. Acknowledgement happens only through explicit buttons. Push-to-talk is off by default and bound to a held F-key, not Space.\n- **Admin writes.** Locked while joined.\n- **Re-claim.** Disabled after the operator's own release, because the client knows it released the call.\n- **Ending other people's calls.** No action to end someone else's call anywhere. History says 'who ended it is not recorded'.\n- **Identity copy.** 'Your name on the desk', never 'Signed in as'.\n- **Callback phones.** Last 4 digits only, with no reveal.\n- **Secrets page.** No key fingerprint shown.\n- **Copy.** It claims only what the data supports: 'Sent to interpreter', not 'Spoken'. No 'typically 8 s'.\n\nWork is split into Phase 1, buildable now with zero new endpoints: sign-in, queue, preview, workspace, wrap-up, outbound list and new, packs, versions, publish, tools, secrets. Phase 2 contains screens gated on named endpoints. Their nav entries show as non-interactive 'Planned' rows until GET /api/config reports the feature. Phase 2 screens are still storyboarded with the data they will show.",
+  "visualSystem": {
+    "colorTokens": [
+      {
+        "name": "bg",
+        "light": "#F4F6F8",
+        "dark": "#0E1216",
+        "use": "App background behind panels"
+      },
+      {
+        "name": "surface",
+        "light": "#FFFFFF",
+        "dark": "#161B21",
+        "use": "Panels, cards, table rows, caller caption lines"
+      },
+      {
+        "name": "surface-2",
+        "light": "#EBEEF2",
+        "dark": "#1E252D",
+        "use": "Inset wells: brief body, table header, interim slots, code/JSON, disabled planned nav rows"
+      },
+      {
+        "name": "line",
+        "light": "#D5DBE2",
+        "dark": "#2C343E",
+        "use": "Hairline borders and dividers"
+      },
+      {
+        "name": "line-strong",
+        "light": "#788391",
+        "dark": "#68737F",
+        "use": "Input borders and focusable control edges (>=3:1 non-text contrast on bg, surface and surface-2). Corrected from #8A95A3 / #5B6675, which measured 2.61 to 3.04:1 (light) and 2.65 to 2.97:1 (dark)."
+      },
+      {
+        "name": "ink",
+        "light": "#111827",
+        "dark": "#E6EAF0",
+        "use": "Primary text"
+      },
+      {
+        "name": "ink-muted",
+        "light": "#4B5563",
+        "dark": "#9AA4B2",
+        "use": "Secondary text, labels, timestamps, caption source lines (>=7:1 on bg light, >=6:1 dark)"
+      },
+      {
+        "name": "accent",
+        "light": "#0B5CAD",
+        "dark": "#5EA2F0",
+        "use": "Primary actions (Claim, Rejoin, Review and publish), links, selected nav, 'Waiting for a person' badge fill"
+      },
+      {
+        "name": "on-accent",
+        "light": "#FFFFFF",
+        "dark": "#0A1A2E",
+        "use": "Text on accent fills"
+      },
+      {
+        "name": "focus",
+        "light": "#0B5CAD",
+        "dark": "#8CC0FF",
+        "use": "3px focus ring, 2px offset in surface, on every focusable element"
+      },
+      {
+        "name": "operator-line",
+        "light": "#E8F1FB",
+        "dark": "#142538",
+        "use": "Background of 'You' caption pairs (also right-aligned and labelled 'You')"
+      },
+      {
+        "name": "live",
+        "light": "#0F7B4F",
+        "dark": "#4CC38A",
+        "use": "Live state, healthy service, gate check passed"
+      },
+      {
+        "name": "live-bg",
+        "light": "#E3F4EC",
+        "dark": "#0F2A1E",
+        "use": "Live badge fill"
+      },
+      {
+        "name": "held",
+        "light": "#B3261E",
+        "dark": "#FF8A80",
+        "use": "NOT SPOKEN text and octagon glyph, destructive text, unread held count"
+      },
+      {
+        "name": "held-bg",
+        "light": "#FCE8E6",
+        "dark": "#3A1512",
+        "use": "HeldCard and its Attention item background (card shape with 4px solid left rule)"
+      },
+      {
+        "name": "alarm-band",
+        "light": "#7A1B14",
+        "dark": "#5C140F",
+        "use": "Full-width structural bands only: degraded, recovery stopped, credits used up, dev switch on; dock when degraded. White text #FFFFFF (10.6:1 / 13.9:1). A darker, flat band shape distinct from the held card"
+      },
+      {
+        "name": "danger-fill",
+        "light": "#B3261E",
+        "dark": "#D93A30",
+        "use": "Hang up button fill and hold-to-confirm ring, white text"
+      },
+      {
+        "name": "heard",
+        "light": "#9A3412",
+        "dark": "#FF9F6E",
+        "use": "'Already heard: check now' flags (solid 2px border, ear-triangle glyph). Default rendering for every flag until flag timing is published"
+      },
+      {
+        "name": "heard-bg",
+        "light": "#FDEBDD",
+        "dark": "#361A0C",
+        "use": "Already-heard flag background"
+      },
+      {
+        "name": "check",
+        "light": "#8A5300",
+        "dark": "#F2B44C",
+        "use": "Advisory checked-before-speaking flags (dashed border), deferred outbound jobs, warnings. Used only once flag kind 'before' is published"
+      },
+      {
+        "name": "check-bg",
+        "light": "#FFF3DC",
+        "dark": "#33260C",
+        "use": "Advisory and warning backgrounds"
+      },
+      {
+        "name": "service",
+        "light": "#5B3A99",
+        "dark": "#B9A2F0",
+        "use": "NoTranslationBlock (translation service did not answer): cloud-off glyph; infrastructure, not a dose mismatch"
+      },
+      {
+        "name": "service-bg",
+        "light": "#F1ECFA",
+        "dark": "#241A38",
+        "use": "NoTranslationBlock background"
+      },
+      {
+        "name": "voice",
+        "light": "#0E6E7A",
+        "dark": "#5CC8D4",
+        "use": "Another-voice band and 'voice N' chips"
+      },
+      {
+        "name": "voice-bg",
+        "light": "#E0F2F4",
+        "dark": "#0D2A2E",
+        "use": "Another-voice band background"
+      },
+      {
+        "name": "ai",
+        "light": "#475569",
+        "dark": "#A3B1C2",
+        "use": "'With AI' state, 'AI summary (not verified)' labels, 2px dotted left rule on model-proposed content"
+      },
+      {
+        "name": "handover",
+        "light": "#1D4E89",
+        "dark": "#7FB2F0",
+        "use": "Planned handover chip (pendingAttempt set)"
+      },
+      {
+        "name": "blocked-final",
+        "light": "#4A4F57",
+        "dark": "#B5BBC5",
+        "use": "Outbound 'Blocked: never dialed' with slashed circle; neutral so it never reads as failed-and-retrying"
+      },
+      {
+        "name": "stale",
+        "light": "#6B7280",
+        "dark": "#8B95A3",
+        "use": "Stale data: 45deg 6px hatching at 10% over lists and the stale glyph. Stale text ('Not live: updated 34 s ago', stale chips) uses ink-muted: #6B7280 is 4.15:1 on surface-2 in light mode, below 4.5:1."
+      },
+      {
+        "name": "new-fact",
+        "light": "#0B5CAD",
+        "dark": "#5EA2F0",
+        "use": "3px left bar and 'New' chip on brief facts added after first view (chip persists until acknowledged; no fading)"
+      },
+      {
+        "name": "demo-ribbon-bg",
+        "light": "#FDE68A",
+        "dark": "#3D2E00",
+        "use": "Permanent demo ribbon background"
+      },
+      {
+        "name": "demo-ribbon-ink",
+        "light": "#3D2E00",
+        "dark": "#FDE68A",
+        "use": "Demo ribbon text"
+      }
+    ],
+    "typography": "Google Fonts: 'Atkinson Hyperlegible Next' (400/500/700) for UI and captions, chosen to disambiguate 1/l/I, 0/O and 5/S. 'IBM Plex Mono' (400/500/600) for numbers, ids, timers, versions, hosts and ms values, with font-variant-numeric: tabular-nums. Load both with one <link> tag and display=swap. Scale (px / line-height / weight):\n- Page title 20/28/700.\n- Section label 13/18/700, letter-spacing .04em.\n- Body 15/22/400. Table 14/20/400.\n- Caption source 16/24/400 in ink-muted, with a language tag.\n- Caption translation 19/28/500 in ink. This is the largest text in the workspace.\n- Held heading 'NOT SPOKEN' 14/18/700, spaced caps.\n- Held read-back block: heard vs translated in Plex Mono 28/34/600.\n- Timers 15/20 mono.\n- Minimum 13px anywhere, 14px in the workspace.\n- DoseMark is a span in Plex Mono 600 with a 1px line-strong underline. It applies only to digits, units and DEMO_GLOSSARY terms (the guard's list, entities.ts). Pack-only glossary terms get a dotted ink-muted underline with the tooltip 'not dose-checked'.",
+    "spacingAndRadius": "4px grid: steps 4, 8, 12, 16, 24, 32. Panel padding 16. Caption pair padding 12/16. Attention item padding 12.\n\nRadius: 6px on controls and cards, 4px on badges and chips, 0 on full-width bands (bands are structural, not cards). This shape difference is how a degraded band stays distinct from a held card.\n\nHit targets: 40px minimum everywhere. 48px for the action bar, Attention item buttons and band actions.\n\nShell: demo ribbon 28, header 56, nav 220 expanded or 64 collapsed (always collapsed while joined).\n\nWorkspace while joined:\n- 1280 px and wider: nav 64, brief 260, conversation fluid (>=580 at 1280), Attention rail 320, 16px gaps.\n- 1024-1279: brief becomes a 56px summary strip above the conversation, which expands inline. Rail 300.\n- 768-1023 (tablet): the rail becomes a persistent 'Needs read-back (N)' strip pinned under the StateBand. It expands inline and pushes content down, never a drawer. The rest of the rail sits in a tab row under the conversation.\n- Below 768: single column with the strip and action bar fixed. It must not break, but is not optimised.\n\nNo shadows except dialogs and DrillDrawer: 0 8px 24px rgba(0,0,0,.18). In dark mode a 1px line border is used instead.",
+    "semanticStates": "Each state is shown by glyph, word, position and shape. Color only reinforces.\n\nCall states:\n- **LIVE:** filled-circle glyph, the word 'Live' and 'Interpreter #3' in mono. No looping animation.\n- **WAITING FOR A PERSON** (offered): accent-filled badge, 'Waiting for a person' and 'open 4:12'. This is total age from createdAt with a tooltip saying 'includes time with the AI'. It shows 'waiting 0:42' only once offeredAt exists. Rows group to the top.\n- **WITH AI:** outline badge, bot glyph, 'With AI'.\n- **HELD BY OTHER:** lock glyph, 'With maria.p', no action button.\n\nCaption outcomes:\n- **HELD BACK** (blocked caption, dose mismatch): card shape with a 4px held left rule, octagon-x glyph and 'NOT SPOKEN'. It carries a direction sentence: 'The caller heard nothing for this. Say it again.' or 'You heard no translation for this. You heard only the original Spanish.' The read-back block shows 'Heard 15 mg · Translated 50 mg' in mono 28. Buttons 'Ask to repeat' and 'Mark read back'. The card is pinned in Attention until one of those is pressed.\n- **NO TRANSLATION CAME BACK:** service-colored card with a cloud-off glyph, 'Translation service did not answer: not spoken. Ask them to repeat it.' Same two buttons. Three in 60 s raises the desk alert 'Translation service failing'.\n- **ALREADY HEARD: CHECK NOW:** ear-triangle glyph and a solid 2px heard border. Every flag uses this until flag kind is published. Under s2s it is always used.\n- **ADVISORY BEFORE SPEAKING:** dashed check border and info glyph. Used only when kind='before' is published.\n- **ANOTHER VOICE:** users glyph, voice-bg band and 'voice 2' chips on every caller line. Copy: 'Voice numbers are hints, not people.' Never 'patient' or 'family'.\n\nInterpreter and room states:\n- **DEGRADED:** full-width alarm-band (flat, square, top of workspace) with an unlink glyph. Copy: 'Interpreter lost. The caller cannot hear you. You are hearing their original voice, untranslated.' Shows the replacement attempt number from bridgeAttempt. Shows 'attempt N of 20' only once lastAttempt is exposed.\n- **RECOVERY STOPPED** (lastAttempt>=20, once exposed): the same band with a second bold line, 'Automatic replacement has stopped. You decide.' Inline buttons 'Return to the AI' and 'Hang up…' (both hold-confirm). 'Schedule callback' is shown disabled as Planned.\n- **HANDOVER:** handover-colored thin band, arrows glyph, 'Switching interpreter #3 to #4 at the next pause (up to 8 s)'.\n\nData freshness:\n- **STALE** (SSE down): hatching over lists and the header chip 'Not live: updated 34 s ago'. Claim becomes 'Claim (may be out of date)' and needs a second press. Ended-during-gap calls go to a 'Changed while not live' list.\n\nAction states:\n- **PENDING:** the button keeps its width and shows a spinner plus a progressive verb ('Claiming…', 'Returning…', 'Ending call…'). Disabled until the response arrives.\n- **ERROR:** circle-x glyph with the server reason inline. A toast is never the only report.\n- **CONFIG MISSING:** lock glyph, plain cause and who fixes it. Neutral surface-2 card, not red.\n- **API MISSING:** lock glyph naming the exact route.\n- **ENDED:** grey 'Ended' badge plus the reason in words: 'Caller hung up', 'Ended from the desk', 'Voicemail left', 'Dial timed out', 'Room closed'.\n\nOutbound job states (grey and amber families, never red-retrying):\n- **Blocked: never dialed** (slashed circle).\n- **Deferred** (moon-clock, check color).\n- **Retry scheduled** (rotate glyph).",
+    "iconography": "lucide-react (new dependency, MIT, pinned exact version) at 1.75 stroke, 18px in admin and 20px in the workspace. In the workspace every icon has a text label. In the collapsed nav, icons are allowed alone with a tooltip and aria-label.\n\nFixed mapping:\n- octagon-x: NOT SPOKEN\n- cloud-off: no translation came back\n- ear plus triangle (custom combined glyph): already heard\n- info: advisory\n- users: another voice\n- unlink: interpreter lost\n- arrow-right-left: handover\n- mic / mic-off / mic with slash-circle: mic on (interpreter hears) / muted / on but nobody hears\n- phone-incoming / phone-outgoing: direction\n- bot: AI\n- lock: held by other, config or API missing, locked admin\n- eye-off: PII masked\n- flask-conical: simulated dialing\n- circle-slash: gate blocked\n- rotate-cw: retry\n- moon: deferred\n- key-round: secrets\n- plug: webhook\n- server: workers\n- activity: latency\n\nNo emoji, no illustrations of people.",
+    "motion": "Motion only signals change.\n- New caption pairs slide 8px over 120ms.\n- A new Attention item expands over 200ms with one 600ms border flash, not looping. The held count in the action bar and dock ticks with a 150ms scale.\n- Band changes cross-fade over 150ms.\n- The ended-call linger shows a visible 8 s countdown with a 'Keep' link.\n- When the operator has scrolled up, the caption list does not auto-scroll. A 'Jump to latest (3 new)' pill appears instead.\n- prefers-reduced-motion makes all of it instant.\n- Optional held-back audio cue: off by default, turned on in Settings, played to the operator's output only.\n\nScreen readers: the caption list is role=log aria-live=polite. Held and no-translation items are announced through a separate assertive live region that includes the direction, e.g. 'Not spoken, your sentence to the caller: numbers differ, 15 versus 50.'"
+  },
+  "navigation": "Routing: hash routes, (#/desk, #/desk/call/:id, …), so the existing location.hash usage in App.tsx and Packs.tsx migrates with no router dependency and no Vite rewrite. A ~60-line useHashRoute hook parses the path. Today's '#packs' redirects to '#/packs/clinic'.\n\nNew dependencies: lucide-react, plus two Google Fonts loaded by <link>. Nothing else.\n\nShell, top to bottom, on every route:\n1. DemoRibbon (28px, cannot be dismissed): 'Demo: synthetic data. No sign-in protects these pages, and anyone can type any name.'\n2. Header (56px):\n   - Product name 'Call desk' and the clinic name from the active pack's body.name ('Riverside Clinic').\n   - ConnectionChip ('Live' / 'Reconnecting: updated 12 s ago' / 'Not live: updated 2 min ago').\n   - DeskAlert slot: credits used up, translation service failing, dev switch on. Each appears only when a signal exists.\n   - The name chip 'Your name on the desk: dana.k' with a menu: Change name, Settings, Theme system/light/dark. Change name is disabled while joined, with the reason shown.\n3. Left nav: 220px, or 64px collapsed, and always collapsed while joined.\n   - DESK: Calls (#/desk, badge = waiting count), History (#/history, Planned until GET /api/calls?include=ended), Callbacks (#/callbacks, Planned).\n   - OUTBOUND: Jobs (#/outbound), New call (#/outbound/new).\n   - CONFIGURE: Packs (#/packs/:id), Tools (#/packs/:id/tools), Secrets (#/secrets).\n   - OPERATIONS: Health (#/ops, Planned), Workers (#/ops/workers, Planned), Quality (#/ops/quality, Planned).\n   - Settings (#/settings) at the bottom.\n   - Planned rows are visible but not interactive. They are surface-2 with a lock and 'Planned: needs <route>'. They become links once GET /api/config lists the feature.\n\nThe live call stays reachable everywhere:\n- CallSessionProvider sits above the router and owns the LiveKit room (moved out of ActiveCall). It keeps useCallRoom's deny-by-default setTrackSubscriptionPermissions(false, []) before publish, the regrant-on-every-event logic and the double-mount disconnect suppression. This is its own reviewed step with a test.\n- While the operator is joined, CallDock (48px) replaces the header centre on non-call routes. It shows the state glyph and word, 'ES to EN', elapsed time, the held count (octagon + N), the mic toggle with its audience label, and 'Back to call'.\n- The dock never carries Return to queue or Hang up.\n- On degraded or recovery stopped, the whole dock turns alarm-band.\n- A new held or no-translation item, or a transition to degraded or recovery stopped, on any route raises a non-dismissible strip under the dock with the band text and 'Go to call'.\n- Admin write actions (publish, activate, save tool, secret set/replace/remove, outbound queue) render disabled while joined, with 'You are on a call. Finish it to change settings.' Reading stays allowed. This extends the App.tsx:57 Packs lock.\n\nKeyboard (phase 1, kept small, and disabled while focus is in a text field or on a button that Space or Enter would activate):\n- Queue: J/K move, Enter opens preview, C claims / takes over / rejoins the focused row (each opening its confirm where one applies), Esc closes.\n- Workspace: M toggles mute. L jumps to the latest caption. A moves focus to the first Attention item. Acknowledgement is only by pressing its 'Mark read back' or 'Ask to repeat' button. There is no bare R.\n- Shift+Q opens the Return confirm. Shift+H arms hang up, then holding H for 1 s with a filling ring ends the call. Releasing early cancels.\n- Push-to-talk is off by default. When enabled in Settings it is hold F2, never Space.\n- '?' opens the shortcut sheet. No G-chords in phase 1.\n\nDrillDrawer: a call id in any table opens a 480px right drawer with SSE data now, and Timeline once the events route exists. 'Open full record' goes to #/history/:id.",
+  "screens": [
+    {
+      "id": "S01",
+      "name": "Choose your name (demo identity)",
+      "route": "#/sign-in",
+      "purpose": "Pick the free-text operatorId used for claims, and make the absence of authentication unmistakable.",
+      "layout": "A centered 420px card on bg, below the ribbon.\n- Title 'Call desk', with the clinic name under it.\n- Field 'Your name on the desk' (pattern ^[\\w.-]{1,64}$, same as app.ts OperatorBody), in mono, with helper 'Letters, digits, dot, dash, underscore'.\n- 'Used on this browser' chips (localStorage, try/catch).\n- A warning panel with a lock glyph: 'There is no sign-in. Anyone using the same name acts as you. All operators join the call room under one shared identity, so a second browser on the same call pushes the first one out.'\n- Primary button 'Use this name'. Footer: 'Synthetic data only. Not a clinical system.'",
+      "states": [
+        "Empty (button disabled)",
+        "Invalid characters (inline error under field, aria-describedby)",
+        "Valid",
+        "Name currently holds a call, derived from the SSE snapshot operatorId: 'dana.k holds 1 open call. If that is you in another tab, continue to rejoin it.'",
+        "localStorage unavailable: 'This browser will not remember your name.'",
+        "API unreachable: still allowed, with a note that the queue will show 'Not live'"
+      ],
+      "keyInteractions": [
+        "Enter submits",
+        "Choose a recent name chip",
+        "Stores localStorage 'operatorId' (unchanged contract), then goes to #/desk"
+      ],
+      "dataNeeded": [
+        "localStorage operatorId (exists)",
+        "SSE snapshot operatorId values (exists, GET /api/events)"
+      ]
+    },
+    {
+      "id": "S02",
+      "name": "Calls queue with preview",
+      "route": "#/desk (preview: #/desk?preview=:id)",
+      "purpose": "See every open call, who holds it and how long it has been open, read the AI brief, and act on the right call without acting on stale or someone else's data.",
+      "layout": "Left list (fluid, min 560) and right Preview panel (380px).\n\nList:\n- Filter chips at the top: All / Waiting / Mine / Outbound, with counts.\n- Groups with sticky headers and counts, in fixed order: 'Waiting for a person', 'Mine', 'With AI', 'With other operators', 'Dialing out', 'Recently ended' (8 s countdown with 'Keep').\n- Each 72px row shows: direction glyph and word; StateBadge; LanguageChip ('ES' / 'EN' / 'Language unknown'); 'open 4:12' in mono; 'AI summary:' plus the one-line reason; facts count with a 'New 2' chip; HolderChip; pack pin 'clinic v3' in mono; 'Interpreter #3' when bridgeAttempt>1; 'handing over' chip when pendingAttempt is set.\n- One action per row: Claim (accent fill, offered only), Take over (outline, ai_active), Rejoin (accent, mine in claimed/bridging/live/degraded), or nothing.\n\nPreview: StateBadge, direction, LanguageChip with the sentence 'Spanish: the interpreter translates to English' or 'Language unknown: the interpreter will try to detect it'. BriefPanel (S03 content). The action at the bottom.\n\nTablet: the preview becomes an inline expansion under the row.",
+      "states": [
+        "Loading: 5 skeleton rows",
+        "Empty: 'No open calls. New calls appear here the moment the AI asks for a person.'",
+        "Live",
+        "Stale: hatch overlay, 'Not live: updated 34 s ago'. Claim needs a second press.",
+        "Resynced after stale: 'Changed while not live: 2 calls ended' strip with links",
+        "Claim pending ('Claiming…', row locked)",
+        "Claim 409: inline on the row 'maria.p has this call.' The row updates to their holder chip.",
+        "Claim 404: 'This call has already ended.'",
+        "Claim 400: 'Choose your name again.'",
+        "Released by me earlier in this browser: Claim disabled with 'You returned this call earlier. Claiming it again does not work yet; ask a colleague to take it.' Tracked in sessionStorage until the claim event-id fix lands.",
+        "Take over (ai_active): confirm 'The AI is still talking. You will join without a summary or a known language.'",
+        "Outbound take over: the confirm adds 'Identity not confirmed. Do not say why the clinic called until they confirm who they are.'",
+        "Degraded row with someone else: 'Interpreter lost' badge, no action",
+        "Many calls: a group collapses past 6 rows, 'Show 4 more'",
+        "Desk alert active: band above the groups"
+      ],
+      "keyInteractions": [
+        "J/K, Enter, C, Esc",
+        "Claim calls POST /api/calls/:id/claim. On ok, CallSessionProvider joins and the route goes to #/desk/call/:id.",
+        "Rows reorder only on a group change, never while hovered or focused",
+        "Incoming SSE 'call' events whose updatedAt is older than the stored one for that id are dropped",
+        "When an ended event arrives, the row moves to 'Recently ended' with its reason"
+      ],
+      "dataNeeded": [
+        "GET /api/events SSE snapshot + call (exists)",
+        "CallSummary.pendingAttempt (exists; add to the web Call type in api.ts)",
+        "updatedAt ordering (exists)",
+        "offeredAt, offerRound, outbound job label/reason/attempt, identityConfirmed (Phase 2 CallSummary fields; until then hidden, not faked)"
+      ]
+    },
+    {
+      "id": "S03",
+      "name": "BriefPanel (preview and in-call)",
+      "route": "component of #/desk and #/desk/call/:id",
+      "purpose": "Present the model-proposed summary as unverified, with new facts and open questions impossible to miss.",
+      "layout": "Label 'AI summary (not verified)' in ai color with a dotted left rule.\n- Reason paragraph.\n- 'What the caller said' facts list with DoseMark. A fact first seen after the panel was shown gets a new-fact bar and a 'New' chip, which stay until 'Mark seen' or until the panel has been focused for 3 s.\n- 'The AI could not establish' list (brief.openQuestions, never rendered today). In-call these are checkboxes, local only, labelled 'Your notes, not saved'.\n- At 20 facts: 'The brief is full (20 facts). Later details were not recorded: ask the caller.'\n- Footer: 'Confirm doses and medications by reading them back.'",
+      "states": [
+        "No brief: 'The AI has not summarized this call yet.'",
+        "Brief present",
+        "Brief growing (New chips)",
+        "Full at 20",
+        "Language und / other: 'Language unknown'",
+        "Held by someone else (read-only)",
+        "Ended while open: greyed, with the end reason"
+      ],
+      "keyInteractions": [
+        "Mark seen button",
+        "Tick open questions (local only)"
+      ],
+      "dataNeeded": [
+        "CallSummary.brief incl. openQuestions (exists)",
+        "Client-side diff of facts between SSE updates to mark 'New' (no API needed)"
+      ]
+    },
+    {
+      "id": "S04",
+      "name": "Live call workspace",
+      "route": "#/desk/call/:id",
+      "purpose": "Talk through the interpreter, always knowing what each side heard, never missing a held dose or a second voice, with protected actions.",
+      "layout": "CallHeader (64px):\n- Direction and 'Caller', 'Spanish to English', StateBadge, elapsed (mono).\n- InterpreterChip: 'Interpreter #3'; '#3 to #4 at next pause' when pendingAttempt is set; 'engine not reported' until the session topic exists; a held-color 'Speech-to-speech: not checked before speaking' when engine=s2s; 'English call: no interpretation' when passthrough.\n- Pack pin 'clinic v3' and the room connection chip.\n\nAudibilityLine directly under the header (always present, 17px). One state-derived sentence from deriveAudibility(state, interpreterPresent, mode):\n- Live: 'The caller hears you in Spanish through the interpreter.'\n- Claimed: 'The caller still hears the AI. They cannot hear you yet.'\n- Bridging: 'The caller hears the connecting message. They cannot hear you yet.'\n- Degraded: 'The caller cannot hear you: the interpreter was lost.'\n\nStateBand slot: one primary band, then a compact chip row for the others. Priority: recovery stopped > degraded > room disconnected > audio blocked > another voice > handover > s2s/passthrough notice.\n\nColumns:\n- LEFT, BriefPanel compact (260px).\n- CENTER, Conversation: role=log. CaptionPairs keyed by `${bridgeAttempt at receipt}:${id}` with full-session retention. Caller pairs are left on surface ('Caller' / 'Caller · voice 2'); 'You' pairs are right on operator-line. Each pair is source 16 muted with language tag, then translation 19/500, then a status row: 'Sent to interpreter' (clock) until playback lifecycle exists, or an inline HeldCard / NoTranslationBlock / FlagCard. Two InterimSlots at the bottom (Caller / You), each with a 3-dot listening indicator. 'Jump to latest' pill.\n- RIGHT, AttentionRail (320px, sticky, scrolls independently):\n  (1) 'Needs read-back' list, newest first, uncapped, mirroring the inline cards from the same store (acknowledging either clears both). Each item shows direction, reason chips, time, and 'Ask to repeat' / 'Mark read back' (48px). There is also a 'Done (3)' list.\n  (2) Voices: 'One voice on the caller's line' / '2 voices: confirm who is speaking.'\n  (3) Audio path: 'You hear: interpretation (full) + caller original (30%)'; 'Caller hears: …' (same derivation).\n  (4) Dose checks per direction from the guard metrics: 'Caller to you (ES to EN): 6 spoken, 1 after a retry, 1 held'. Footnote: 'The check compares the transcript with the translation. It cannot catch a misheard number. Read doses back.'\n  (5) Latency, collapsed: medians per direction and the last 8 stage bars.\n\nActionBar (72px, fixed under the centre):\n- MicButton with level meter and an audience label from the state: 'Mic on: the interpreter hears you' / 'Mic on: nobody hears you' / 'Muted'.\n- Unread held count.\n- Right-aligned: 'Return to queue' (outline), then a 24px gap and a divider, then 'Hang up' (danger-fill, hold-confirm).",
+      "states": [
+        "Joining: 'Connecting you to the call…'. Audibility 'Nobody can hear you yet'.",
+        "Claimed: band 'Waiting for the interpreter'; mic 'nobody hears you'",
+        "Bridging: 'Connecting interpreter #1 · 0:04'; after 20 s 'Taking longer than usual'",
+        "Live cascade",
+        "Live s2s: persistent header chip; every flag is already-heard",
+        "Live English passthrough: no captions; card 'English call: you talk to the caller directly. No captions or dose checks.'",
+        "Live with handover: handover band",
+        "Another voice: band, or a chip when a higher-priority band is showing; voice chips on lines",
+        "Held arrives: inline card, Attention item, count, assertive announcement",
+        "No translation came back: service card; desk alert after 3 in 60 s",
+        "Degraded: alarm-band; mic 'nobody hears you'",
+        "Recovery stopped (once lastAttempt is exposed): band with decision buttons",
+        "Room reconnecting: chip with seconds",
+        "Room disconnected: band 'You left the call room. The call returns to the queue in 0:11 unless you rejoin.' 15 s countdown from operatorGraceMs, with Rejoin (re-claim).",
+        "Audio blocked: band with 'Enable audio', focused first",
+        "Mic permission denied: band with steps",
+        "Connect error: message plus Rejoin",
+        "Reload: note 'Captions from before 10:42 were not kept.'",
+        "SSE stale: StateBadge reads 'State may be out of date'",
+        "Release or hangup pending; 409 from release shown inline ('You no longer hold this call.')"
+      ],
+      "keyInteractions": [
+        "M mute",
+        "L latest",
+        "A focus Attention",
+        "Buttons only for Mark read back / Ask to repeat. Acknowledgements are local only, labelled 'Kept in this browser only; not recorded on the call'.",
+        "Clicking an Attention item scrolls to its caption",
+        "Shift+Q opens S05 Return",
+        "Shift+H then hold H 1 s, or press and hold the Hang up button, opens and confirms S05",
+        "No control ever publishes operator audio to the phone leg"
+      ],
+      "dataNeeded": [
+        "Claim {url, token} (exists)",
+        "LiveKit 'captions' and 'metrics' topics (exist)",
+        "RoomStatus (exists)",
+        "CallSummary state, bridgeAttempt, pendingAttempt (exist)",
+        "Phase 2: 'guard' and 'session' data-topic messages, playback lifecycle, lastAttempt in CallSummary. Fallbacks: parse 'Not spoken:' text into one reason chip and heard/translated where the 'numbers: heard [..], translated [..]' pattern matches; text containing 'no translation came back' maps to NoTranslationBlock."
+      ]
+    },
+    {
+      "id": "S05",
+      "name": "Return to queue and Hang up confirms",
+      "route": "modal over #/desk/call/:id (also from the recovery-stopped band)",
+      "purpose": "Make the two exits deliberate and unmistakably different.",
+      "layout": "Return: a neutral dialog titled 'Return the caller to the AI?'.\n- Body: 'The AI apologizes for the wait and keeps them on the line until someone claims it. The caller may hear a few seconds of silence first. You cannot claim this same call again yourself yet.'\n- Buttons: 'Stay on call' (default focus) and 'Return to queue' (outline).\n\nHang up: a dialog with a danger strip, titled 'End this call for the caller?'.\n- Body: 'The caller is disconnected and the call cannot be resumed. Say goodbye through the interpreter first: they speak Spanish.'\n- Outbound in claimed/bridging/degraded adds: 'The outbound job will be marked failed.'\n- Buttons: 'Cancel' (default focus) and 'Hold to hang up', a press-and-hold of 1 s with a filling ring. Releasing early cancels.\n- No other path to hang up exists.",
+      "states": [
+        "Default",
+        "Pending ('Returning…' / 'Ending call…')",
+        "Release 409: 'You no longer hold this call.'",
+        "Error with reason",
+        "Call ended meanwhile: closes into S06"
+      ],
+      "keyInteractions": [
+        "Esc cancels",
+        "Tab order puts the safe button first",
+        "Hold via pointer or held H after Shift+H"
+      ],
+      "dataNeeded": [
+        "POST /api/calls/:id/release (exists)",
+        "POST /api/calls/:id/hangup (exists; Phase 2 ownership check and actor)"
+      ]
+    },
+    {
+      "id": "S06",
+      "name": "Wrap-up",
+      "route": "#/desk/call/:id/wrap-up",
+      "purpose": "Say why the operator left and what is unresolved.",
+      "layout": "A centre card with a headline by cause:\n- 'Call ended: the caller hung up' ('caller')\n- 'Call ended from the desk' ('operator'; who is not recorded)\n- 'The AI ended the call' ('agent_ended')\n- 'Voicemail left'\n- 'Room closed' ('room_gone')\n- 'Returned to queue by you'\n- 'Returned to queue: you were away for 15 s'\n\nThe card also shows duration, interpreter attempts (bridgeAttempt) and 'Held sentences: 2, marked read back 1'. Any unacknowledged held item gets a warning. Unticked open questions are listed. Note: 'Captions are not kept after the call, by design.' Buttons 'Back to queue (2 waiting)' and 'Open record' (Planned until history).",
+      "states": [
+        "Each end reason",
+        "Released by me",
+        "Released by the reconciler (state became offered with no local release)",
+        "Unacknowledged held items"
+      ],
+      "keyInteractions": [
+        "Enter goes back to queue"
+      ],
+      "dataNeeded": [
+        "CallSummary.endReason (exists, never shown today)",
+        "Session-local captions and acknowledgements (client)"
+      ]
+    },
+    {
+      "id": "S07",
+      "name": "Call history",
+      "route": "#/history",
+      "purpose": "Find any past or open call and its outcome (Phase 2).",
+      "layout": "Filter bar, reflected in the hash: date range, direction, end reason, operator, pack version.\n\nTable: started (API clock, local time), short id (first 8, mono), direction, language, end reason in words, operator, duration, interpreter attempts, pack pin, and a flags column with refused-events count and degraded glyph. No phone column.\n\nRows open the DrillDrawer, and Shift+Enter opens S08. Cursor pagination.",
+      "states": [
+        "Planned (nav locked) until the extended GET /api/calls exists",
+        "Loading",
+        "Empty: 'No calls in this range.'",
+        "Filtered empty: 'Clear filters'",
+        "Error with Retry"
+      ],
+      "keyInteractions": [
+        "J/K, Enter drawer, Shift+Enter record"
+      ],
+      "dataNeeded": [
+        "GET /api/calls?include=ended&… (Phase 2 extension of the existing route)"
+      ]
+    },
+    {
+      "id": "S08",
+      "name": "Call record and audit",
+      "route": "#/history/:callId?tab=summary|timeline|tools|latency|outbound",
+      "purpose": "Audit one call: what happened, what was refused, tools, latency, pack (Phase 2).",
+      "layout": "Header: short id with copy (the call uuid only), direction, end reason, operator, start and end, pack pin linking to that version, and 'Room name is random and not identifying'.\n\nTabs:\n- **Summary:** final brief (AI summary label), open questions, callback requested shown as 'Callback requested · phone ending 0142 · when: \"mañana por la tarde\" (as said to the AI)' with no reveal, and an attempts strip ('#1 → lost → #2 → handover → #3').\n- **Timeline:** call_events by seq. Each row shows time, the type in words ('Interpreter #2 ready'), and a display label built from type and seq. The raw event_id is never shown or copied. Accepted rows get a tick. Refused rows are muted, not red, with the reason ('Refused: bridge_ready is not allowed while live'). Legend: 'Refused events are normal. They show what the system declined to do.' Payload fields are structured, with brief/facts/phone behind 'Contains health details', which stays collapsed.\n- **Tools:** tool, argument names as chips ('Argument values are never stored'), ok/failed with reason, duration.\n- **Latency:** p50/p95 per stage for 'Caller to you (ES to EN)' and 'You to caller (EN to ES)'.\n- **Outbound:** job link and latest outcome.\n\nPermanent card: 'Conversation text is not stored (by design).'",
+      "states": [
+        "Loading per tab",
+        "Call still open: banner and link to the queue",
+        "No events",
+        "No tools: 'The AI used no tools on this call.'",
+        "No stages: 'No latency data: English passthrough and speech-to-speech calls record none.'",
+        "404",
+        "Tab API missing: lock card naming the route"
+      ],
+      "keyInteractions": [
+        "1-5 switch tabs",
+        "Toggle 'Show refused events'"
+      ],
+      "dataNeeded": [
+        "GET /api/calls/:id, /events, /tool-calls, /stages (Phase 2)"
+      ]
+    },
+    {
+      "id": "S09",
+      "name": "Callbacks",
+      "route": "#/callbacks",
+      "purpose": "Show staff the callback requests the AI recorded (Phase 2).",
+      "layout": "Open/Done tabs. Each card shows requested at, the 'when' text as said to the AI, language, a source call link, the phone as 'ending 0142' with eye-off and no reveal, and 'Mark done'. Note: 'Check the number with the caller when you call.' 'Start outbound reminder' prefills label and language only. Staff type the phone.",
+      "states": [
+        "Planned until GET /api/callbacks exists",
+        "Loading",
+        "Empty: 'No callback requests.'",
+        "Done list"
+      ],
+      "keyInteractions": [
+        "Mark done / reopen"
+      ],
+      "dataNeeded": [
+        "GET /api/callbacks, PATCH /api/callbacks/:seq (Phase 2)"
+      ]
+    },
+    {
+      "id": "S10",
+      "name": "Outbound jobs",
+      "route": "#/outbound (job drawer: #/outbound?job=:id)",
+      "purpose": "See every reminder or lab-results job with blocked, deferred and retry-scheduled kept apart.",
+      "layout": "Header:\n- Status counts: Calling, Due, Deferred, Retry scheduled, Done, Failed, Blocked.\n- Mode chip: 'Simulated dialing' (flask) or 'Real phone line: only allowlisted numbers can ring'. Shows 'Dialing mode not reported' until GET /api/config.\n- 'New outbound call' button.\n\nTable: label with '(synthetic)'; derived status from deriveOutboundStatus(status, outcome, attempts, notBefore); attempts 'n of 3'; next try in the operator's time (plus the callee zone once us_state is returned); last outcome in words; linked call state and short id.\n\nOutcome wording:\n- 'No answer'\n- 'Voicemail left: clinic name and call-back hours only'\n- 'A person answered: identity not confirmed' (for human/uncertain)\n- 'Blocked: on the do-not-call list'\n- 'Deferred: outside the calling window in TX'\n- 'Could not start; retrying' (dispatch_failed)\n\nThe phone column never exists. Footer: 'Showing the 50 most recently updated (API limit).' Drawer: latest attempt, the gate reason, and Cancel / Retry now disabled as Planned. Note: 'Do-not-call is stored per queued call today: marking one does not protect another call to the same number.'",
+      "states": [
+        "Loading",
+        "Empty: 'No outbound calls yet. Queue one to a simulated 212-555-01xx number.'",
+        "Polling every 5 s while visible: 'Updated 3 s ago'",
+        "Poll failed or stale",
+        "Not configured: GET returns [], and POST 500 shows as the config card 'Outbound calling is not set up on this API.'",
+        "Each derived status"
+      ],
+      "keyInteractions": [
+        "Filter by status chip",
+        "Row opens the drawer",
+        "Linked call opens the DrillDrawer"
+      ],
+      "dataNeeded": [
+        "GET /api/outbound (exists: id, label, status, attempts, outcome, callId, room, callState, endReason, notBefore)",
+        "Phase 2 fields: reason, language, maxAttempts, usState, statusCode"
+      ]
+    },
+    {
+      "id": "S11",
+      "name": "New outbound call",
+      "route": "#/outbound/new",
+      "purpose": "Queue a call with explicit consent and a predictable gate outcome.",
+      "layout": "A 560px form:\n- Patient label (1-80, counter, 'Use synthetic names').\n- Phone (type=tel, autocomplete=off, cleared after submit, never echoed; 'Only allowlisted numbers can ring').\n- Language segmented EN/ES.\n- US state select (helper: 'If empty we guess from the area code; unknown means blocked').\n- Reason radio: Appointment reminder / Lab results ready.\n- Consent checkbox, unchecked by default: 'The patient agreed to be called by the clinic'.\n- Do-not-call checkbox.\n\nRight preview card:\n- 'Estimate: the gate checks again when the call is due', with the calling window computed client-side from gate.ts exports, e.g. 'Texas: 08:00-21:00 in both Central and Mountain time. Open now.'\n- The rendered opening from the pack via renderOpening: 'Am I speaking with Marisol Ortega?'\n- Note: 'Nothing about the reason is said until they confirm who they are.'\n- Voicemail text, with 'Plays to anyone: no name or reason'.\n\nSubmit 'Queue call'.",
+      "states": [
+        "Pristine",
+        "Field errors mapped from 400 zod issues",
+        "Consent unchecked: preview 'Will be blocked: no consent'. Submit is disabled with the reason.",
+        "Do-not-call checked: 'Will be blocked: never dialed'",
+        "Unknown time zone: 'Will be blocked: choose a state'",
+        "Locked while on a call",
+        "Submitting",
+        "Queued: link to the job, phone cleared",
+        "Not configured (500)"
+      ],
+      "keyInteractions": [
+        "Enter submits from the button only",
+        "Changing the language updates the preview"
+      ],
+      "dataNeeded": [
+        "POST /api/outbound (exists)",
+        "GET /api/packs/:id + packages/packs render.ts (exist)",
+        "gate.ts stateOf/STATE_ZONES (exported; STATE_END_HOUR needs exporting)"
+      ]
+    },
+    {
+      "id": "S12",
+      "name": "Pack overview and versions",
+      "route": "#/packs/:id and #/packs/:id/versions (#/packs/:id/versions/:v read-only)",
+      "purpose": "Know what is live, which open calls are on which version, and roll back safely.",
+      "layout": "Header: 'Riverside Clinic', id 'clinic' in mono, 'v7 live'.\n\nCards:\n- Greeting parts with EN/ES tags.\n- Voices.\n- Tools enabled/disabled.\n- Webhook recipients, with hosts in large mono.\n- 'Open calls: 2 on v6, 1 on v7', counted from the SSE snapshot.\n\nVersions table: version, note, created, live marker, and actions View, Compare with live, Make live.\n\nMake live opens a review that first runs POST /validate on that version's body and checks the secret names it uses against GET /api/secrets (secretsUsed). It lists issues and requires a tick for each one. Copy: 'New calls use v5 immediately. Calls in progress keep their version.'",
+      "states": [
+        "Loading",
+        "Single built-in v1",
+        "Viewing non-live: 'Viewing v5. v7 is live.'",
+        "Rollback target has issues: 'v5 names secret claims-hook, which no longer exists. Its webhook tool will fail on every call.'",
+        "Activating",
+        "Activated",
+        "Activate 404 / failed",
+        "Packs not configured (500)",
+        "Locked on call"
+      ],
+      "keyInteractions": [
+        "Compare opens S14 in compare mode",
+        "Make live with the validated confirm",
+        "'Edit from this version'"
+      ],
+      "dataNeeded": [
+        "GET /api/packs, /:id, /versions, /versions/:v; POST /validate, /activate; GET /api/secrets (all exist)"
+      ]
+    },
+    {
+      "id": "S13",
+      "name": "Pack editor (structured)",
+      "route": "#/packs/:id/edit/:section (identity|intake|interpretation|glossary|outbound|advanced)",
+      "purpose": "Change what the AI says without hand-editing JSON, with every caller-facing string previewed.",
+      "layout": "Section nav on the left with issue counts. The form in the centre, with a CharCounter at every limit: instructions 8000, preamble 4000, waiting 2000, setting 500, greeting part 300, caller/staff 80, callerUnsure 120.\n\nSections:\n- **Identity:** name 1-80; voices en/es as text.\n- **Greeting:** ordered parts with a language select; Alt+Up/Down reorders; minimum 1.\n- **Instructions:** lines matching known safety rules are tagged 'Safety rule'. Tool names that are disabled are warned about inline.\n- **Glossary:** table of term to spoken-form chips, with a permanent note 'Helps recognition and translation. It does NOT add the drug to the dose check, which uses a fixed list in code.'\n- **Outbound:** marked 'Privacy-sensitive'. Placeholder chips {label}/{why}. The voicemail field warns on names or reasons.\n- **Advanced:** raw JSON.\n\nRight preview: every caller-facing string rendered through render.ts. Any leftover {brace} is highlighted in held color with 'Will be spoken literally'.\n\nSticky footer: 'Unsaved changes · Based on v7', 'Check', 'Review and publish'.",
+      "states": [
+        "Pristine",
+        "Dirty, with a leave guard",
+        "Over limit: 'Over by 12 characters'",
+        "Checking",
+        "Check ok: 'No problems found at 10:42', which becomes 'Changed since last check'",
+        "Issues mapped to fields, with 'Fix the shape first: more checks run after' when zod fails",
+        "Editing from an old version: 'Publishing creates v8 from v5's content'",
+        "Base stale: v8 detected on reload of versions, conflict banner with Compare",
+        "Locked on call: read-only with the reason"
+      ],
+      "keyInteractions": [
+        "Ctrl/Cmd+S runs Check, never publish",
+        "Insert placeholder chip"
+      ],
+      "dataNeeded": [
+        "PackBody schema (packages/packs/src/schema.ts), render.ts, POST /validate (exist)",
+        "Local unsent draft in localStorage per pack (convenience only, try/catch)"
+      ]
+    },
+    {
+      "id": "S14",
+      "name": "Review and publish / compare",
+      "route": "#/packs/:id/review (compare: #/packs/:id/compare?from=&to=)",
+      "purpose": "Show exactly what changes for callers before going live.",
+      "layout": "Field-level diff with caller-facing strings first. Removed text is struck through and labelled 'Removed'; added text is underlined and labelled 'Added'.\n\nCallouts on top:\n- Safety rule removed.\n- request_person / end_call disabled.\n- New webhook recipient: 'Adds a recipient of patient data: hooks.riverside-demo.test', with a required checkbox.\n- Voicemail/preamble changed.\n- Secrets needed.\n\nNote field (200 max with counter). Confirm button: 'Publish v8 live'. Copy: 'New calls use it immediately. 3 calls in progress keep their version.'",
+      "states": [
+        "No changes",
+        "Issues block publish",
+        "Publishing",
+        "Published: 'v8 is live for new calls. Workers pick it up within about 30 s; we cannot confirm each worker.'",
+        "422 issues mapped back",
+        "Network error, draft kept"
+      ],
+      "keyInteractions": [
+        "Publish",
+        "Back to the field"
+      ],
+      "dataNeeded": [
+        "Two version bodies (exist), client diff; POST /api/packs/:id (exists)"
+      ]
+    },
+    {
+      "id": "S15",
+      "name": "Tools list and tool editor",
+      "route": "#/packs/:id/tools and #/packs/:id/tools/:name",
+      "purpose": "Manage what the AI can do: built-ins with locked contracts, webhooks as explicit patient-data recipients.",
+      "layout": "List rows: name in mono, Built-in or Webhook, phase chips (Intake / Waiting), effect (Reads / Changes / Hands off), enabled switch (a draft change), and the webhook host.\n\nEditor:\n- Name (snake_case mask).\n- Description 20-1000 with counter ('The AI chooses tools by this text').\n- Phases (min 1).\n- Effect.\n- Timeout 100-30000 ms, with a warning over 8000: 'The caller hears silence that long.'\n- Parameters table. BUILTIN_CONTRACTS fields are locked rows with a lock and 'Required by the built-in handler'.\n\nWebhook:\n- URL with the parsed host shown large.\n- Auth: HMAC (recommended) / Bearer ('sends the secret itself').\n- Secret picker from GET /api/secrets with existence status.\n- 'Development only' chip for http://localhost.\n- 'What your endpoint receives' panel: payload shape {tool, arguments, call{id, language, phase}, pack{id, version}} and the headers x-desk-timestamp / x-desk-signature, placeholders only.\n\nEnabling or adding a webhook needs the acknowledgement 'hooks.riverside-demo.test will receive what callers say (health information)'.",
+      "states": [
+        "Built-in locked",
+        "Webhook ok",
+        "Host refused by Check (from validate issues)",
+        "Secret missing: 'Add claims-hook under Secrets before publishing'",
+        "Secrets store unavailable (503)",
+        "Disabling request_person / end_call: guard dialog",
+        "Health: 'Tool history appears once tool-call history is available' (Planned)",
+        "Test request: Planned, disabled",
+        "Locked on call"
+      ],
+      "keyInteractions": [
+        "Toggle enabled",
+        "Edit, then Check from the footer"
+      ],
+      "dataNeeded": [
+        "PackBody.tools (exists)",
+        "BUILTIN_CONTRACTS imported client-side from @packs schema",
+        "GET /api/secrets (exists)"
+      ]
+    },
+    {
+      "id": "S16",
+      "name": "Secrets",
+      "route": "#/secrets",
+      "purpose": "Store, replace and remove webhook secrets without ever showing a value.",
+      "layout": "Store status card: 'Encrypted store ready', or the config card 'SECRETS_KEY is not set on the API: secrets cannot be stored or read. Set it and restart the API.' No key fingerprint.\n\nTable: name in mono, created, last replaced, 'Used 14 times in 24 h (workers cache values for 5 min, so real use may be higher)', and 'Used by: check_appointment (v7 live), v5'. References are computed client-side over pack versions with secretsUsed.\n\nAdd form: name ^[a-z][a-z0-9-]{2,63}$ with its own mask; value as a password input, autocomplete=off, no reveal, cleared after submit and never stored. Typing an existing name switches the button to 'Replace value of claims-hook…', which opens a confirm listing its users.\n\nRemove: a simple confirm when unreferenced. When the live version references it, the user must type the name: 'Tools that name it stop working on their next call.'",
+      "states": [
+        "Loading",
+        "Empty: 'No secrets yet. Webhook tools name one to sign their requests.'",
+        "503 store unavailable (list visible, writes disabled)",
+        "Saving",
+        "Saved: 'Tools pick it up on their next call.'",
+        "Error",
+        "404 already removed",
+        "Locked on call"
+      ],
+      "keyInteractions": [
+        "Add, Replace with confirm, Remove with typed confirm when referenced"
+      ],
+      "dataNeeded": [
+        "GET/PUT/DELETE /api/secrets (exist)",
+        "GET /api/packs/:id/versions/:v bodies for references (exist)"
+      ]
+    },
+    {
+      "id": "S17",
+      "name": "Operations health",
+      "route": "#/ops",
+      "purpose": "Answer 'is the desk safe to run right now', with counts and states only (Phase 2, behind admin auth).",
+      "layout": "Readiness checklist (preflight as a page):\n- Dev switches (SIM_DIAL, FAULT_INJECTION, DEBUG_TRANSCRIPTS, INTERPRETER_TEST) as blocking.\n- Krisp off and s2s as safety downgrades.\n- Credential presence only.\n- Services: Postgres, Redis, LiveKit, telemetry.\n- Inference probe with last result and time, and 'Run probe (spends one request)'.\n\nTiles: open calls by state, degraded now (from SSE, available in Phase 1 as a count on the Calls page), unanswered rooms, Inference refusals.\n\nWorkers table and Drain dialog. The dialog lists affected calls, warns about draining the last worker, and says 'No undo; the drain lasts 1 hour'. The worker id must be typed.\n\nCard: 'No conversation content is shown here.' Grafana link.",
+      "states": [
+        "Planned until /admin/health exists",
+        "Ready",
+        "Warnings",
+        "Blocking",
+        "Credits used up: desk-wide alarm-band on every route, including the dock",
+        "Telemetry off: 'No metrics because telemetry is off: this is not zero traffic'",
+        "Unknown: hatched, never green"
+      ],
+      "keyInteractions": [
+        "Run probe",
+        "Drain (typed id)"
+      ],
+      "dataNeeded": [
+        "GET /admin/health, POST /admin/preflight, GET /admin/workers, POST /admin/workers/:id/drain (Phase 2)"
+      ]
+    },
+    {
+      "id": "S18",
+      "name": "Settings",
+      "route": "#/settings",
+      "purpose": "Per-browser conveniences.",
+      "layout": "Sections:\n- Theme: system/light/dark (data-theme on :root).\n- Microphone and output pickers with a level meter. Switching keeps the interpreter-only lock before publish.\n- Original-voice volume, default 30%, client only.\n- Held-back audio cue off/on.\n- Push-to-talk off/on (F2).\n- Shortcut reference.\n\nStored in localStorage with try/catch.",
+      "states": [
+        "Default",
+        "Mic permission denied",
+        "Device unplugged mid-call: falls back, shown as a chip in the workspace",
+        "Storage unavailable: 'Preferences will not be remembered'"
+      ],
+      "keyInteractions": [
+        "Changes apply immediately"
+      ],
+      "dataNeeded": [
+        "navigator.mediaDevices, localStorage (client only)"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "name": "DemoRibbon",
+      "spec": "28px, demo-ribbon tokens, always rendered, role=note. Text: 'Demo: synthetic data. No sign-in protects these pages, and anyone can type any name.'"
+    },
+    {
+      "name": "AppShell",
+      "spec": "Ribbon, header, NavRail (220/64, collapsed while joined), DeskAlertSlot, content. Hash router via useHashRoute(): parse '#/a/b?x=y' into {path, params}; '#packs' redirects."
+    },
+    {
+      "name": "CallSessionProvider",
+      "spec": "Context above the router that owns useCallRoom. It exposes join(url, token), leave(), status, captions store (Map keyed `${attempt}:${id}`, full session), attention store, interim {caller, operator}, guard counts per direction, timings. It keeps setTrackSubscriptionPermissions(false, []) before publish, regrant on every participant/track/attribute/reconnect event, and double-mount suppression. Unit-tested with a fake Room."
+    },
+    {
+      "name": "derive.ts (pure module, tested)",
+      "spec": "deriveAudibility(state, interpreterPresent, mode) gives {callerHears, micAudience}. deriveBand(state, room, voices, pendingAttempt, mode, lastAttempt?) gives {primary, secondary[]} in priority order. deriveOutboundStatus(job) gives one of Due|Deferred|Retry|DispatchRetrying|Calling|Done(outcome)|Failed|Blocked. parseHeld(text) gives {kind: dose|service, reasons[], heard?, translated?}. endReasonWords(reason). languageLabel(code). All copy lives here, not in components."
+    },
+    {
+      "name": "ConnectionChip",
+      "spec": "Live (filled dot) / Reconnecting (seconds since last message, including ': ping') / Not live after 30 s. Drives StaleOverlay on lists."
+    },
+    {
+      "name": "StaleOverlay",
+      "spec": "Hatch pattern over a list plus a text line. Sets a context flag so ClaimButton needs a second press."
+    },
+    {
+      "name": "DeskAlertBanner",
+      "spec": "alarm-band on every route, including above the workspace band. Variants: credits used up, translation service failing (3 no-translation items in 60 s, client-derived), dev switch on (Phase 2)."
+    },
+    {
+      "name": "CallDock",
+      "spec": "48px. Shows state glyph and word, 'ES to EN', elapsed, held count, MicButton (compact), Back to call. Turns alarm-band when degraded or recovery stopped. Never includes Return or Hang up. A 'Go to call' strip appears under it on new held, no-translation, degraded or recovery-stopped events."
+    },
+    {
+      "name": "StateBadge",
+      "spec": "All 9 states plus Ending, Recovery stopped and State may be out of date. Glyph + word + token; 4px radius."
+    },
+    {
+      "name": "LanguageChip",
+      "spec": "'ES', 'EN', or 'Language unknown' in the check color for 'und' or any other code. Includes the interpreter-direction sentence in long form."
+    },
+    {
+      "name": "HolderChip",
+      "spec": "'With you' (accent outline) / 'With maria.p' (lock, neutral)."
+    },
+    {
+      "name": "OpenTimer",
+      "spec": "Mono. Counts from createdAt with a server-time offset taken from the claim response Date header or the latest updatedAt. Labelled 'open'. Becomes 'waiting' only when offeredAt exists."
+    },
+    {
+      "name": "QueueGroup / CallRow",
+      "spec": "Sticky group header with count. The row has a single action slot, holds its order while hovered or focused, and flashes for 150ms on change."
+    },
+    {
+      "name": "ClaimButton",
+      "spec": "Variants Claim / Take over / Rejoin. States: idle, pending ('Claiming…'), stale (second press), released-by-me (disabled with reason, from sessionStorage), conflict and 404 inline. Take over opens a confirm, with the outbound identity warning when applicable."
+    },
+    {
+      "name": "BriefPanel",
+      "spec": "Shows the AI summary label, reason, facts with DoseMark and NewFactChip, OpenQuestions (with local checkboxes in-call), FullBriefNote, and the read-back footer."
+    },
+    {
+      "name": "DoseMark",
+      "spec": "Span over digits, units and DEMO_GLOSSARY terms, imported from @desk/domain: mono 600 with an underline. Pack-only glossary terms get a dotted muted underline with the tooltip 'not dose-checked'."
+    },
+    {
+      "name": "CallHeader + InterpreterChip",
+      "spec": "Direction, language pair, state, elapsed, pack pin, room chip. InterpreterChip shows '#N', the handover sub-state when pendingAttempt is set, 'engine not reported' / s2s held-color chip / passthrough."
+    },
+    {
+      "name": "AudibilityLine",
+      "spec": "17px sentence from deriveAudibility, always present under the header, aria-live polite on change."
+    },
+    {
+      "name": "StateBand",
+      "spec": "One primary full-width band (0 radius) plus a secondary chip row. Variants: recovery stopped, degraded, room disconnected (15 s countdown + Rejoin), audio blocked (Enable audio), another voice, handover, s2s, passthrough, claimed, bridging. Band actions are 48px. Hang up inside a band uses HoldToConfirm."
+    },
+    {
+      "name": "CaptionPair",
+      "spec": "Speaker label (Caller / Caller · voice N / You), source 16 muted with language tag, translation 19/500, then a status row ('Sent to interpreter') or an outcome card. Keyed by attempt and id."
+    },
+    {
+      "name": "InterimSlots",
+      "spec": "Two slots, Caller and You, in italic surface-2 with a listening indicator. A final from one speaker clears only that speaker's slot."
+    },
+    {
+      "name": "HeldCard",
+      "spec": "Octagon and 'NOT SPOKEN', direction sentence, ReasonChips, mono 28 read-back block, 'Ask to repeat' and 'Mark read back' buttons. Shares one store entry with its AttentionItem."
+    },
+    {
+      "name": "NoTranslationBlock",
+      "spec": "Service colors, cloud-off glyph, 'Translation service did not answer: not spoken. Ask them to repeat it.' with the same two buttons."
+    },
+    {
+      "name": "FlagCard",
+      "spec": "Variants: already-heard (solid border, default) and advisory-before (dashed, only when kind='before' is published)."
+    },
+    {
+      "name": "AttentionRail / AttentionStrip",
+      "spec": "Rail at 1280 px and wider. Below that, a persistent strip 'Needs read-back (N)' that expands inline. Sections: Needs read-back, Done, Voices, AudioPathSummary, DoseCheckSummary, LatencyPanel (collapsed). Acknowledgements are local, under sessionStorage key 'desk.ack.v0.<callId>' (temporary), with the label 'not recorded on the call'."
+    },
+    {
+      "name": "MicButton + InputLevelMeter",
+      "spec": "Three labels: 'Mic on: the interpreter hears you', 'Mic on: nobody hears you', 'Muted'. 48px."
+    },
+    {
+      "name": "ActionBar",
+      "spec": "Mic, held count, Return to queue (outline), 24px gap and divider, Hang up (danger-fill HoldToConfirm)."
+    },
+    {
+      "name": "HoldToConfirm",
+      "spec": "Press and hold 1000ms with a filling ring. Shift+H arms the keyboard version, then hold H. Releasing early cancels. aria-describedby gives the instructions. Used for every hang-up entry point."
+    },
+    {
+      "name": "ConfirmDialog",
+      "spec": "Neutral and destructive variants. The safe button gets initial focus. Inline pending and error. Esc cancels."
+    },
+    {
+      "name": "WrapUpPanel",
+      "spec": "Headline by cause from endReasonWords, counts, unacknowledged warning, next actions."
+    },
+    {
+      "name": "DrillDrawer",
+      "spec": "480px right drawer. Tabs Brief (SSE) and Timeline (Phase 2). [ and ] step through rows. 'Open full record'."
+    },
+    {
+      "name": "DataTable",
+      "spec": "Sticky header, J/K row cursor, skeleton, empty, error, ApiMissing slots, cursor pagination, hash-synced filters."
+    },
+    {
+      "name": "ApiMissingState / ConfigMissingState",
+      "spec": "Lock glyph, the exact route or env var, what is unavailable, and who fixes it. Neutral surface-2, never red."
+    },
+    {
+      "name": "PlannedNavItem",
+      "spec": "Non-interactive nav row with lock and 'Planned: needs GET /api/callbacks'. Becomes a link when /api/config lists the feature."
+    },
+    {
+      "name": "EventTimeline",
+      "spec": "Rows by seq. The display label comes from type and seq, never the raw event_id. Refused rows muted with the reason. Payload fields redacted under 'Contains health details'."
+    },
+    {
+      "name": "ToolCallTable",
+      "spec": "Argument names as chips only, ok/failed with reason, duration ms."
+    },
+    {
+      "name": "LatencyChart",
+      "spec": "Stacked stage bars (stt, commit, llm, tts, queue) with patterns as well as color. Labelled 'Caller to you (ES to EN)' and 'You to caller (EN to ES)'. NoDataReason when empty."
+    },
+    {
+      "name": "OutboundStatusBadge",
+      "spec": "Values: Due, Deferred (moon, check color), Retry scheduled (rotate), Could not start, Calling, Done with outcome words, Failed (not reached after 3 tries), Blocked: never dialed (circle-slash, blocked-final)."
+    },
+    {
+      "name": "CallingWindowPreview",
+      "spec": "Uses gate.ts tables client-side. Shows every zone of the state, the 20:00 end for FL/OK/MD, open now or the next opening, labelled 'Estimate'."
+    },
+    {
+      "name": "SimModeChip",
+      "spec": "Simulated dialing (flask) / Real phone line / Not reported."
+    },
+    {
+      "name": "PiiMask",
+      "spec": "'ending 0142' with eye-off. No reveal control exists."
+    },
+    {
+      "name": "PackFormSection + CharCounter + FieldIssue",
+      "spec": "Maps validate issue paths (e.g. 'outbound.preamble: …', 'tools.3 (x).handler.url: …') to fields. The counter turns held-colored with text when over the limit."
+    },
+    {
+      "name": "TemplatePreview",
+      "spec": "Renders through render.ts. Leftover {brace} spans are held-colored with 'Will be spoken literally'."
+    },
+    {
+      "name": "GreetingPartsEditor / GlossaryTable",
+      "spec": "Reorderable parts with language select, minimum 1. Glossary rows of term and form chips, with the DoseCheckDisclaimer."
+    },
+    {
+      "name": "FieldDiff + RecipientCallout + SafetyCallout",
+      "spec": "Word diff labelled Added/Removed. A new webhook host needs a checkbox. Removed safety rules and disabled handoff/hangup tools appear first."
+    },
+    {
+      "name": "ToolEditor + LockedContractField",
+      "spec": "Form for ToolSpec. Locked rows for BUILTIN_CONTRACTS fields. Webhook fields show the host large."
+    },
+    {
+      "name": "SecretForm + ReferenceList",
+      "spec": "Write-only password input cleared on submit. Create vs Replace mode when the typed name exists. References are computed client-side."
+    },
+    {
+      "name": "ThemeProvider",
+      "spec": "Tokens on :root. Dark under @media (prefers-color-scheme: dark) :root:not([data-theme=light]) and under :root[data-theme=dark]. body background set explicitly."
+    },
+    {
+      "name": "ShortcutSheet",
+      "spec": "'?' overlay listing the phase-1 keys only."
+    }
+  ],
+  "newApi": [
+    {
+      "method": "GET",
+      "path": "/api/events and /api/calls (CallSummary field additions)",
+      "returns": "Adds lastAttempt:number, offeredAt:string|null (occurred_at of the latest accepted person_requested), offerRound:number, and for outbound outbound:{jobId,label,reason,language,attempt,maxAttempts}|null. SSE also gets an 'id:' line of `${callId}:${version}` so clients can order updates.",
+      "source": "apps/api/src/desk.ts summarize; calls.last_attempt and calls.version; call_events (type person_requested); outbound_jobs JOIN contacts (label, language) on call_id"
+    },
+    {
+      "method": "POST",
+      "path": "/api/calls/:id/claim (event-id fix)",
+      "returns": "Same response. The event id becomes claim-{operatorId}-{offerRound}-{bridgeAttempt}, so a re-claim after a release applies instead of returning duplicate. Removes the 'released by me' UI lock.",
+      "source": "apps/api/src/desk.ts:166; call_events"
+    },
+    {
+      "method": "POST",
+      "path": "/api/calls/:id/hangup (ownership + actor)",
+      "returns": "200 {ok:true}, or 409 {error:'you do not hold this call'} when the call is held by another operator. The payload records {reason:'operator', operatorId}.",
+      "source": "apps/api/src/app.ts:78, desk.ts:180; call_events.payload"
+    },
+    {
+      "method": "GET",
+      "path": "/api/calls?include=ended&state=&direction=&operatorId=&endReason=&packVersion=&from=&to=&cursor=",
+      "returns": "{calls: CallSummary[] with endedAt, durationMs, nextCursor}. Extends the existing route, which returns open calls only today.",
+      "source": "calls table (all rows kept), store.ts open() generalised"
+    },
+    {
+      "method": "GET",
+      "path": "/api/calls/:id",
+      "returns": "CallSummary for any state, including ended, or 404.",
+      "source": "Store.get (exists), calls table"
+    },
+    {
+      "method": "GET",
+      "path": "/api/calls/:id/events",
+      "returns": "[{seq, type, accepted, rejectReason, occurredAt, recordedAt, fields}], with no raw event_id. A displayId is derived from type and seq. brief/facts are omitted unless ?detail=1. callback phone is reduced to its last 4 digits.",
+      "source": "call_events (seq, event_id, type, payload, accepted, reject_reason, occurred_at, recorded_at)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/calls/:id/tool-calls",
+      "returns": "[{tool, argNames[], ok, reason, durationMs, recordedAt}]",
+      "source": "tool_calls (003_tool_calls.sql)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/calls/:id/stages",
+      "returns": "{rows:[{direction, stage, ms, recordedAt}], medians:{caller:{stt,commit,llm,tts,queue,total}, operator:{…}}, p95}",
+      "source": "stage_metrics"
+    },
+    {
+      "method": "GET",
+      "path": "/api/callbacks?status=open|done",
+      "returns": "[{seq, callId, requestedAt, when, language, phoneLast4, status, doneAt}]. The full phone is never returned.",
+      "source": "call_events where type='callback_requested' (payload phone, when); calls.brief.language; new table callback_status(call_event_seq, done_at)"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/callbacks/:seq",
+      "returns": "{status:'done'|'open', doneAt}",
+      "source": "new callback_status table keyed by call_events.seq"
+    },
+    {
+      "method": "GET",
+      "path": "/api/outbound (field additions)",
+      "returns": "Adds reason, language, usState, maxAttempts, dialedAt, and statusCode: due|deferred|retry_scheduled|dispatch_retrying|calling|done|failed|blocked. Still no phone.",
+      "source": "apps/api/src/outbound.ts:169 SELECT; outbound_jobs + contacts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/outbound/:jobId",
+      "returns": "The job fields above, plus a gate verdict per rule {allowlist, dnc, consent, timezone, window}: pass|block|defer|unchecked, plus calls whose room is call-out-* for this job when attempt history exists.",
+      "source": "outbound_jobs, contacts (no phone), calls; packages/domain/src/gate.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config",
+      "returns": "{deskPack, simDial:boolean, outboundConfigured:boolean, allowlistCount:number, webhookHosts:string[], secretsStoreReady:boolean, features:{history, callbacks, ops}}. Non-secret values only, with no key fingerprint.",
+      "source": "env read in apps/api/src/main.ts (DESK_PACK, SIM_DIAL, DIAL_ALLOWLIST, WEBHOOK_ALLOWED_HOSTS, SECRETS_KEY presence)"
+    },
+    {
+      "method": "POST",
+      "path": "/api/packs/:id (baseVersion)",
+      "returns": "Accepts baseVersion. Returns 409 {activeVersion, latestVersion} when either has moved since baseVersion.",
+      "source": "apps/api/src/packs.ts publish; packs, pack_versions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/packs/:id/activate (validated)",
+      "returns": "Runs Packs.check on the target body. Returns 422 {issues} unless {force:true}.",
+      "source": "apps/api/src/packs.ts:130 activate + check"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/secrets/:name (If-None-Match / If-Match)",
+      "returns": "412 when a create (If-None-Match:*) hits an existing name, or when a replace targets a missing one. Prevents silent rotation.",
+      "source": "apps/api/src/secrets.ts set; secrets table"
+    },
+    {
+      "method": "DATA TOPIC",
+      "path": "LiveKit topic 'guard' (to identity 'operator')",
+      "returns": "{captionId, attempt, direction:'caller'|'operator', outcome:'voiced'|'retried'|'held'|'empty', kind:'before'|'after'|'s2s'|null, reasons:[{kind:'numbers'|'medication'|'units'|'negation', heard:[], translated:[]}]}",
+      "source": "apps/interpreter/src/cascade.ts (produce/guard path), s2s.ts, agent.ts sendCaption; packages/domain/src/entities.ts compare()"
+    },
+    {
+      "method": "DATA TOPIC",
+      "path": "LiveKit topic 'session' and caption id namespacing",
+      "returns": "{engine:'cascade'|'s2s', mode:'translating'|'passthrough'|'tone', attempt, callerLanguage, guard:boolean, diarize:boolean}, sent on join and on language detection. Caption ids become `${attempt}:${n}`. A 'playback' topic {captionId, phase:'queued'|'playing'|'played'} lets the UI say 'Spoken'.",
+      "source": "apps/interpreter/src/agent.ts, cascade.ts:407 nextId"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/health, POST /admin/preflight, GET /admin/workers, POST /admin/workers/:id/drain (behind admin auth, not /api)",
+      "returns": "Deep service status; preflight checks against the running processes (presence only); workers {id, role, slots, load, drainingSince, calls[]}; drain returns drainingSince.",
+      "source": "scripts/preflight.ts logic, Redis desk:beat:*/desk:drain:* (apps/api/src/shared.ts), Desk.drainWorker, Postgres/Redis/LiveKit probes"
+    }
+  ],
+  "storyboard": [
+    {
+      "file": "Main.dc.html",
+      "title": "Calls queue, live, with preview",
+      "screenId": "S02",
+      "state": "Live stream, 6 open calls, one focused with preview",
+      "contents": "Nav expanded, header 'Call desk · Riverside Clinic', chip 'Live', name chip 'dana.k'.\n\nGroups:\n- **Waiting for a person (2):**\n  - Inbound, ES, open 4:12, 'AI summary: Asking about her metformin dose after a new prescription', facts 5 with 'New 1', clinic v7, Claim.\n  - Outbound, EN, open 2:05, 'AI summary: Wants to move Thursday 10 am appointment', clinic v7, Claim.\n- **Mine (0).**\n- **With AI (2):** inbound ES, open 0:48, 'No summary yet', Take over; outbound ES 'With AI', Take over.\n- **With other operators (1):** 'With maria.p', Live, Interpreter #2, clinic v6, lock.\n- **Dialing out (1):** 'Dialing', no action.\n\nPreview panel for the first row:\n- 'Spanish: the interpreter translates to English'.\n- AI summary (not verified).\n- Facts: 'Prescribed metformin 500 mg twice a day', 'Started on Monday', 'Feels dizzy after the evening dose', 'Lives with her daughter', and 'New · Daughter says the bottle reads 850 mg' (added 0:12 ago).\n- 'The AI could not establish': 'Whether she took a second evening dose', 'Pharmacy name'.\n- Primary Claim."
+    },
+    {
+      "file": "SignIn.dc.html",
+      "title": "Choose your name",
+      "screenId": "S01",
+      "state": "Valid name, collision note",
+      "contents": "Ribbon. Card 'Call desk / Riverside Clinic'. Field value 'dana.k'. Recent chips 'dana.k', 'luis.r'. Note: 'dana.k holds 1 open call. If that is you in another tab, continue to rejoin it.' Lock panel: 'There is no sign-in. Anyone using the same name acts as you. All operators join the call room under one shared identity…'. Button 'Use this name'. Footer 'Synthetic data only. Not a clinical system.'"
+    },
+    {
+      "file": "QueueEmpty.dc.html",
+      "title": "Empty queue",
+      "screenId": "S02",
+      "state": "Empty, live",
+      "contents": "Chip 'Live'. Filters with counts 0. Line icon and the text 'No open calls. New calls appear here the moment the AI asks for a person.' A small counter 'With AI: 0'. History and Callbacks nav rows show as 'Planned' with a lock."
+    },
+    {
+      "file": "QueueStale.dc.html",
+      "title": "Queue not live, claim conflict",
+      "screenId": "S02",
+      "state": "SSE down 34 s; 409 on a row; released-by-me row",
+      "contents": "Header chip 'Not live: updated 34 s ago'. Hatch over the list.\n\nRows:\n- Row 1 'Claim (may be out of date)' pressed once, with helper 'Press again to claim'.\n- Row 2 shows the inline error 'maria.p has this call.' and has switched to 'With maria.p'.\n- Row 3: Claim disabled, 'You returned this call earlier. Claiming it again does not work yet; ask a colleague to take it.'\n\nAfter-resync strip: 'Changed while not live: 2 calls ended', with short ids 3f9a1c22 and 7b04e1d9."
+    },
+    {
+      "file": "LiveCallNormal.dc.html",
+      "title": "Live call, cascade, normal",
+      "screenId": "S04",
+      "state": "Live, interpreter #1, one voice",
+      "contents": "Nav collapsed to 64. Header: 'Inbound · Caller · Spanish to English · Live · 03:41 · Interpreter #1 · engine not reported · clinic v7 · Room connected'. AudibilityLine: 'The caller hears you in Spanish through the interpreter.'\n\nBrief at left.\n\nConversation:\n- Caller: '¿Me puede decir si tomo la pastilla con comida?' with translation 'Can you tell me if I take the pill with food?', Sent to interpreter.\n- You (right): 'Yes, take metformin with your evening meal.' with translation 'Sí, tome la metformina con la cena.'\n- Caller: 'Tomo 500 miligramos dos veces al día.' with translation 'I take 500 milligrams twice a day.' (DoseMark on 500 milligrams, metformina).\n- Interim slots: Caller '…listening', You empty.\n\nRail:\n- Needs read-back: none, 'Nothing to read back'.\n- 'One voice on the caller's line'.\n- 'You hear: interpretation (full) + caller original (30%). Caller hears: interpreter.'\n- Dose checks: 'Caller to you (ES to EN): 4 spoken. You to caller (EN to ES): 3 spoken, 1 after a retry.' with the footnote.\n\nAction bar: 'Mic on: the interpreter hears you' with meter, Return to queue, then a divider and Hang up."
+    },
+    {
+      "file": "LiveCallHeldVoice.dc.html",
+      "title": "Held-back dose plus a second voice",
+      "screenId": "S04",
+      "state": "Live, held sentence caller direction, 2 voices, one already-heard flag",
+      "contents": "Primary band (voice): 'Another voice is on the caller's line. Confirm who is speaking, and read doses back before acting on them. Voice numbers are hints, not people.'\n\nConversation:\n- 'Caller · voice 2': 'No, son ochocientos cincuenta miligramos.' HeldCard: NOT SPOKEN, 'You heard no translation for this. You heard only the original Spanish.', heard 850 mg / translated 500 mg in mono 28, Ask to repeat / Mark read back.\n- 'You': 'Please read me the number on the bottle.' Already-heard flag: 'Already heard: check now. The translation added \"twice\". Read it back.'\n- 'Caller · voice 1': 'Ella lo sabe mejor.' with translation 'She knows better.'\n\nRail: Needs read-back (2) lists both items with times 10:42:07 and 10:42:31. Done (1). Voices: '2 voices: confirm who is speaking.' Action bar count: octagon 2. Screen-reader note shown as annotation: 'Not spoken, caller sentence: numbers differ, 850 versus 500.'"
+    },
+    {
+      "file": "LiveCallDegraded.dc.html",
+      "title": "Interpreter lost",
+      "screenId": "S04",
+      "state": "Degraded, replacement #3 requested, secondary chips",
+      "contents": "Primary alarm-band, flat and square: 'Interpreter lost. The caller cannot hear you. You are hearing their original voice, untranslated.' plus 'Replacement interpreter #3 requested 0:06 ago.' Secondary chip row: 'Another voice', 'Handover cancelled'. AudibilityLine: 'The caller cannot hear you: the interpreter was lost.' Mic chip: 'Mic on: nobody hears you' (slash-circle). Conversation keeps prior lines. Rail audio path: 'Caller hears: nothing from you (no interpreter).' Dose checks unchanged."
+    },
+    {
+      "file": "LiveCallRecoveryStopped.dc.html",
+      "title": "Automatic recovery stopped",
+      "screenId": "S04",
+      "state": "lastAttempt 20 (Phase 2 field)",
+      "contents": "Band: 'Interpreter lost · attempt 20 of 20' with the bold line 'Automatic replacement has stopped. You decide.' Buttons in the band: 'Return to the AI' (outline), 'Schedule callback' (disabled, Planned), and 'Hold to hang up' (danger-fill with ring). Rest as degraded. Annotation: 'Shown only once lastAttempt is in CallSummary.'"
+    },
+    {
+      "file": "LiveCallConfirms.dc.html",
+      "title": "Return and Hang up confirms",
+      "screenId": "S05",
+      "state": "Hang up dialog mid-hold; Return dialog beside it",
+      "contents": "Left dialog: 'Return the caller to the AI?' with the body about the apology and silence and 'You cannot claim this same call again yourself yet', buttons 'Stay on call' (focused) and 'Return to queue'.\n\nRight dialog: danger strip 'End this call for the caller?', body 'The caller is disconnected and the call cannot be resumed. Say goodbye through the interpreter first: they speak Spanish.', 'Cancel' focused, 'Hold to hang up' at 60% fill.\n\nBelow: the inline error variant 'You no longer hold this call.'"
+    },
+    {
+      "file": "CallDockElsewhere.dc.html",
+      "title": "On another route while on a call",
+      "screenId": "S12",
+      "state": "Packs viewed while joined; dock degraded; held strip",
+      "contents": "Packs overview page read-only. Disabled 'Make live' with the reason 'You are on a call. Finish it to change settings.' Header dock in alarm-band: 'Interpreter lost · ES to EN · 06:12 · octagon 1 · Mic on: nobody hears you · Back to call', with no Return or Hang up. Strip under the dock: 'Not spoken, caller sentence: numbers differ. Go to call'."
+    },
+    {
+      "file": "WrapUp.dc.html",
+      "title": "Wrap-up",
+      "screenId": "S06",
+      "state": "Ended by caller with an unacknowledged held item",
+      "contents": "'Call ended: the caller hung up'. 'Duration 08:14 · Interpreters used: 3'. 'Held sentences: 2, marked read back 1', with a warning: '1 held sentence was not marked read back: \"son ochocientos cincuenta miligramos\" (10:42:07).' Unticked: 'Pharmacy name'. Note: 'Captions are not kept after the call, by design.' Buttons: 'Back to queue (2 waiting)', 'Open record' (Planned)."
+    },
+    {
+      "file": "HistoryList.dc.html",
+      "title": "Call history",
+      "screenId": "S07",
+      "state": "Phase 2, populated",
+      "contents": "Filters: 'Last 24 h', 'Inbound and outbound', 'Any end reason'.\n\nRows:\n- 09:14 3f9a1c22 inbound ES 'Caller hung up' dana.k 08:14 attempts 3 clinic v7, flags degraded + 4 refused.\n- 09:02 c81d0e55 outbound EN 'Voicemail left' none 00:41 v7.\n- 08:47 7b04e1d9 inbound ES 'Ended from the desk' luis.r 05:02 v6.\n- 08:30 a2e9f310 outbound ES 'Dial timed out' v6.\n\nNo phone column. Cursor 'Next'."
+    },
+    {
+      "file": "HistoryDetail.dc.html",
+      "title": "Call record: timeline",
+      "screenId": "S08",
+      "state": "Timeline tab with refused events, callback masked",
+      "contents": "Header: '3f9a1c22 · Inbound · Caller hung up · dana.k · 09:14:02-09:22:16 · clinic v7'. Attempts strip '#1 → lost → #2 → lost → #3'.\n\nTimeline:\n- 'AI joined'\n- 'AI asked for a person'\n- 'Details added (2)'\n- 'Claimed by dana.k'\n- 'Interpreter #1 requested'\n- 'Interpreter #1 ready'\n- 'Interpreter #1 lost'\n- 'Refused: bridge_ready is not allowed while degraded' (muted)\n- 'Interpreter #2 ready'\n- 'Callback requested · phone ending 0142 · when \"mañana por la tarde\"'\n- 'Hung up: caller'\n\nLegend about refused events. 'Contains health details' collapsed. Card: 'Conversation text is not stored (by design).' Tools tab badge: 'request_person ok · add_details ok · schedule_callback ok'."
+    },
+    {
+      "file": "OutboundJobs.dc.html",
+      "title": "Outbound jobs with blocked and deferred",
+      "screenId": "S10",
+      "state": "Mixed statuses, drawer open on blocked job",
+      "contents": "Chip 'Simulated dialing'. Counts: Calling 1, Due 0, Deferred 1, Retry scheduled 1, Done 2, Failed 1, Blocked 2.\n\nRows:\n- 'Marisol Ortega (synthetic)' Calling, attempt 1 of 3, call 'With AI'.\n- 'Tomás Rivera (synthetic)' Deferred: 'outside the calling window in TX', next try 'Tue 08:00 your time'.\n- 'Ana Belén Cruz (synthetic)' Retry scheduled, 'No answer', 2 of 3, next 10:35.\n- 'Jorge Méndez (synthetic)' Done, 'A person answered: identity not confirmed'.\n- 'Lucía Paredes (synthetic)' Done, 'Voicemail left: clinic name and call-back hours only'.\n- 'Rafael Soto (synthetic)' Failed, 'Not reached after 3 tries'.\n- 'Elena Ruiz (synthetic)' Blocked: never dialed, 'on the do-not-call list' (grey).\n- 'Pablo Ibáñez (synthetic)' Blocked: 'no consent to be called'.\n\nDrawer for Elena: gate rows allowlist pass, do-not-call BLOCK, the rest 'Not checked'. Cancel and Retry are Planned. DNC note. Footer: '50 most recently updated'."
+    },
+    {
+      "file": "OutboundNew.dc.html",
+      "title": "New outbound call",
+      "screenId": "S11",
+      "state": "Consent unchecked, state TX",
+      "contents": "Form: label 'Marisol Ortega', phone '212 555 0142' (before submit), Spanish, Texas, Appointment reminder, Consent unchecked, DNC unchecked. Submit disabled: 'Tick consent to queue this call.'\n\nPreview card:\n- 'Will be blocked: no consent'.\n- 'Estimate: Texas 08:00-21:00 in both Central and Mountain time. Open now.'\n- Opening: '¿Hablo con Marisol Ortega?' with the note 'Nothing about the reason is said until they confirm who they are.'\n- Voicemail ES text with 'Plays to anyone: no name or reason'."
+    },
+    {
+      "file": "PackEditor.dc.html",
+      "title": "Pack editor, structured",
+      "screenId": "S13",
+      "state": "Dirty, outbound section, one leftover brace",
+      "contents": "Header 'Riverside Clinic · Editing a draft based on v7 · v7 is live'. Section nav: Identity, Intake, Interpretation, Glossary (note visible), Outbound (2 issues).\n\nOutbound form: preamble 1,204/4000 with {label}{why} chips; opening EN 'Hi, this is Riverside Clinic. Am I speaking with {label}?'; voicemail EN 'This is Riverside Clinic for {Label}…' with the warning 'Voicemail plays to anyone: no names'.\n\nRight preview renders 'Am I speaking with Marisol Ortega?' and 'for {Label}' highlighted in held color: 'Will be spoken literally'.\n\nFooter 'Unsaved changes · Based on v7 · Changed since last check' with Check and Review and publish."
+    },
+    {
+      "file": "PackPublish.dc.html",
+      "title": "Review and publish",
+      "screenId": "S14",
+      "state": "New webhook recipient requires acknowledgement",
+      "contents": "Callouts:\n- 'Adds a recipient of patient data: hooks.riverside-demo.test' with an unchecked box.\n- 'Voicemail changed'.\n\nDiff: greeting part 2 'Removed: Para español…' and 'Added: Si prefiere español…'. Tool 'check_appointment' added (webhook, HMAC, secret claims-hook). Note 'Spanish greeting reworded; appointment lookup' 47/200. Button 'Publish v8 live', disabled until ticked: 'New calls use it immediately. 3 calls in progress keep their version.'"
+    },
+    {
+      "file": "PackRollback.dc.html",
+      "title": "Versions and rollback check",
+      "screenId": "S12",
+      "state": "Make live v5 with a missing secret",
+      "contents": "Versions:\n- v8 live 'Spanish greeting reworded' 28 Nov 10:42\n- v7 'shorter waiting line'\n- v6\n- v5 'older webhook'\n- v1 'built-in'\n\nOpen calls: 'v7: 2 · v6: 1'. Make live v5 dialog: validation result 'v5 names secret old-claims-hook, which no longer exists. Its webhook tool will fail on every call.' with a tick box 'I understand', and 'New calls use v5 immediately. Calls in progress keep their version.'"
+    },
+    {
+      "file": "ToolsWebhook.dc.html",
+      "title": "Tools: webhook editor",
+      "screenId": "S15",
+      "state": "Webhook tool, secret present, dev URL warning on second tool",
+      "contents": "List:\n- set_language Built-in, Intake+Waiting, Changes, on.\n- request_person Built-in, Intake, Hands off, on.\n- add_details, schedule_callback, end_call.\n- check_appointment Webhook, host hooks.riverside-demo.test, Intake, Reads, on.\n\nEditor for check_appointment: description 142/1000, timeout 4000 ms, parameters date_of_birth (string, required) and reason (string). Host shown large. Auth HMAC selected. Secret claims-hook 'exists'. 'What your endpoint receives' JSON with placeholders and x-desk-signature. A second tool 'lab_lookup' shows the 'Development only: http://localhost' chip. Built-in request_person shows locked rows reason/facts/openQuestions."
+    },
+    {
+      "file": "Secrets.dc.html",
+      "title": "Secrets",
+      "screenId": "S16",
+      "state": "Store ready; replace confirm",
+      "contents": "Store card 'Encrypted store ready'.\n\nRows:\n- claims-hook, created 20 Nov, replaced 26 Nov, 'Used 14 times in 24 h (workers cache values for 5 min…)', used by 'check_appointment (v8 live), v7'.\n- lab-hook, unused 24 h, used by none.\n\nAdd form with name 'claims-hook' typed, so the button reads 'Replace value of claims-hook…'. Confirm dialog: 'Replace the value of claims-hook? Used by check_appointment in v8 (live); 14 uses today.' Value field shows only dots."
+    },
+    {
+      "file": "OpsHealthCredits.dc.html",
+      "title": "Operations health: credits used up",
+      "screenId": "S17",
+      "state": "Phase 2, Inference exhausted, telemetry off",
+      "contents": "Desk-wide alarm-band: 'Inference credits are used up: calls cannot be interpreted. Last probe 10:51, \"credit\".' Readiness: dev switches all off (check). Krisp on. Engine cascade. Credentials present: LIVEKIT_URL, INTERNAL_TOKEN, PHONE_NUMBER (presence only). Services: Postgres ok, Redis ok, LiveKit ok, Telemetry 'Off: no metrics, this is not zero traffic'. Tiles: open calls 4, degraded 1, unanswered rooms 0. Workers: 'w-7f3a' accepting 2/4 slots, 'w-91c0' draining since 10:41. Card: 'No conversation content is shown here.' 'Run probe (spends one request)'."
+    }
+  ],
+  "copyGuidelines": "Voice: plain, calm and literal. Write short sentences in the active voice that say what the person hears or what will happen, not system jargon. State words come from derive.ts only.\n\nRules:\n1. Claim only what the data proves.\n   - Say 'Sent to interpreter', never 'Spoken' or 'Heard', until the playback topic exists.\n   - Every flag reads 'Already heard: check now' until flag kind exists.\n   - Don't use 'Typically about 8 s'. Don't write 'Ended by <name>'; history says 'Ended from the desk (who is not recorded)'.\n   - Write 'A person answered: identity not confirmed', never 'Patient reached'.\n   - Write 'Estimate' for the client gate preview.\n2. AI content is always labelled 'AI summary (not verified)'. Doses are confirmed by read-back. Every dose-check panel carries: 'The check compares the transcript with the translation. It cannot catch a misheard number.'\n3. Direction sentences on held items:\n   - Caller sentence held: 'You heard no translation for this. You heard only the original Spanish.'\n   - Operator sentence held: 'The caller heard nothing for this. Say it again.'\n4. Voices are 'voice 1', 'voice 2' and 'hints, not people'. Never 'patient', 'family' or 'daughter' as labels.\n5. Never write 'Signed in as'. Use 'Your name on the desk'. The ribbon always says synthetic data and no sign-in.\n6. PII:\n   - Show a phone only as 'ending 0142', with no reveal.\n   - Never display or copy raw event ids (callback-{digits}).\n   - No caption or brief text in URLs, titles, logs or analytics.\n   - Tool audits say 'Argument values are never stored'.\n   - Secrets: names, dates and counts only. No key fingerprint.\n7. Error and empty copy: say what happened, why, and the next step. Name the exact route or env var in ApiMissing and ConfigMissing cards. Refused events are 'normal', not errors.\n8. Destructive copy names the consequence and the person affected: 'End this call for the caller?', 'New calls use v8 immediately. 3 calls in progress keep their version.', 'Tools that name it stop working on their next call.' Return to queue states that re-claiming the same call does not work yet.\n9. Use 'You' for the operator and 'Caller' for the caller. Label directions by language pair: 'Caller to you (ES to EN)'.\n10. Times come from the API clock. Use 'open 4:12' (from createdAt) and reserve 'waiting' for when offeredAt exists. Show the callee zone and 'your time' for outbound.\n11. Never use emoji, exclamation marks or reassurance ('Don't worry'). Use sentence case. Numbers and ids go in mono."
+}

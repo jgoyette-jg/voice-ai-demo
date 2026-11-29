@@ -147,6 +147,10 @@ export function secretsUsed(body: PackBody): string[] {
   return [...new Set(body.tools.flatMap((t) => (t.handler.kind === 'webhook' ? [t.handler.secret] : [])))];
 }
 
-export function allowedWebhookHosts(env = process.env.WEBHOOK_ALLOWED_HOSTS): Set<string> {
-  return new Set((env ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
+/** An environment variable on Node; undefined in a browser, which imports this package for its schema. */
+export const envVar = (name: string): string | undefined =>
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
+
+export function allowedWebhookHosts(env = envVar('WEBHOOK_ALLOWED_HOSTS')): Set<string> {
+  return new Set((env ?? '').split(',').map((h: string) => h.trim().toLowerCase()).filter(Boolean));
 }

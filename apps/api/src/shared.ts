@@ -25,8 +25,24 @@ export interface Liveness {
    */
   stash(callId: string, lines: string[]): Promise<void>;
   unstash(callId: string): Promise<string[]>;
+  /** For operations screens: every current heartbeat, by call and role. */
+  beats(): Promise<Array<{ callId: string; role: Role; stamp: Stamp }>>;
+  /** Every worker being drained, and since when. */
+  drains(): Promise<Array<{ workerId: string; since: number }>>;
+  /** A worker's own report of its capacity, sent with its drain poll. Kept seconds, not minutes. */
+  report(workerId: string, r: WorkerReport): Promise<void>;
+  reports(): Promise<Array<{ workerId: string } & WorkerReport>>;
+  /** Throws if the shared store cannot be reached. */
+  ping(): Promise<void>;
+}
+export interface WorkerReport {
+  role: string;
+  slots: number | null;
+  load: number | null;
+  at: number;
 }
 export type Role = 'interpreter' | 'intake' | 'standby';
+const ROLES: readonly Role[] = ['interpreter', 'intake', 'standby'];
 export interface Stamp {
   attempt: number;
   at: number;
@@ -50,13 +66,24 @@ const BEAT_TTL_S = 60; // garbage collection only: the reconciler's own limit is
 const REQUESTED_TTL_S = 3600;
 const DRAIN_TTL_S = 3600;
 const STASH_TTL_S = 60;
+const REPORT_TTL_S = 10;
 
 export function memoryLiveness(): Liveness {
   const beats = new Map<string, Stamp>();
   const asked = new Map<string, Stamp>();
   const draining = new Map<string, number>();
   const stashed = new Map<string, string[]>();
+  const reported = new Map<string, WorkerReport>();
   return {
+    beats: async () =>
+      [...beats.entries()].map(([key, stamp]) => {
+        const at = key.indexOf(':');
+        return { role: key.slice(0, at) as Role, callId: key.slice(at + 1), stamp };
+      }),
+    drains: async () => [...draining.entries()].map(([workerId, since]) => ({ workerId, since })),
+    report: async (w, r) => void reported.set(w, r),
+    reports: async () => [...reported.entries()].map(([workerId, r]) => ({ workerId, ...r })),
+    ping: async () => {},
     beat: async (id, attempt, at, role = 'interpreter', workerId) => void beats.set(`${role}:${id}`, { attempt, at, ...(workerId ? { workerId } : {}) }),
     lastBeat: async (id, role = 'interpreter') => beats.get(`${role}:${id}`),
     requested: async (id, attempt, at) => void asked.set(id, { attempt, at }),
@@ -103,7 +130,36 @@ export function redisLiveness(redis: Redis, prefix = 'desk'): Liveness {
     const raw = await redis.get(key);
     return raw ? (JSON.parse(raw) as Stamp) : undefined;
   };
+  /** SCAN, never KEYS: it does not block Redis on a large keyspace. */
+  const scan = async (match: string): Promise<string[]> => {
+    const keys: string[] = [];
+    for await (const batch of redis.scanIterator({ MATCH: match, COUNT: 200 })) keys.push(...(Array.isArray(batch) ? batch : [batch]));
+    return keys;
+  };
+  const values = async (keys: string[]): Promise<Array<string | null>> => (keys.length ? ((await redis.mGet(keys)) as Array<string | null>) : []);
   return {
+    beats: async () => {
+      const keys = await scan(`${prefix}:beat:*`);
+      const raws = await values(keys);
+      return keys.flatMap((key, i) => {
+        const raw = raws[i];
+        const [role, callId] = key.slice(`${prefix}:beat:`.length).split(':');
+        if (!raw || !callId || !ROLES.includes(role as Role)) return [];
+        return [{ callId, role: role as Role, stamp: JSON.parse(raw) as Stamp }];
+      });
+    },
+    drains: async () => {
+      const keys = await scan(`${prefix}:drain:*`);
+      const raws = await values(keys);
+      return keys.flatMap((key, i) => (raws[i] ? [{ workerId: key.slice(`${prefix}:drain:`.length), since: Number(raws[i]) }] : []));
+    },
+    report: async (w, r) => void (await redis.set(`${prefix}:worker:${w}`, JSON.stringify(r), { EX: REPORT_TTL_S })),
+    reports: async () => {
+      const keys = await scan(`${prefix}:worker:*`);
+      const raws = await values(keys);
+      return keys.flatMap((key, i) => (raws[i] ? [{ workerId: key.slice(`${prefix}:worker:`.length), ...(JSON.parse(raws[i]!) as WorkerReport) }] : []));
+    },
+    ping: async () => void (await redis.ping()),
     beat: async (id, attempt, at, role = 'interpreter', workerId) =>
       void (await redis.set(`${prefix}:beat:${role}:${id}`, JSON.stringify({ attempt, at, ...(workerId ? { workerId } : {}) }), { EX: BEAT_TTL_S })),
     lastBeat: (id, role = 'interpreter') => get(`${prefix}:beat:${role}:${id}`),

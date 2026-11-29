@@ -15,6 +15,15 @@ export class PackInvalid extends Error {
   }
 }
 export class PackNotFound extends Error {}
+/** A publish based on a version that is no longer the active one: someone else published or rolled back. */
+export class PackConflict extends Error {
+  constructor(
+    readonly activeVersion: number,
+    readonly latestVersion: number,
+  ) {
+    super(`the pack changed since this edit began: version ${activeVersion} is active, ${latestVersion} is the latest`);
+  }
+}
 
 /**
  * Packs in Postgres: immutable versions, one active per pack. `onChange` announces a publish or a
@@ -96,8 +105,12 @@ export class Packs {
     return rows as Array<{ version: number; note: string | null; createdAt: Date; active: boolean }>;
   }
 
-  /** Validates, writes the next version, makes it active, and announces it. A new pack id starts at 1. */
-  async publish(id: string, body: unknown, note?: string): Promise<{ version: number }> {
+  /**
+   * Validates, writes the next version, makes it active, and announces it. A new pack id starts at 1.
+   * With `baseVersion` (the active version the edit began from), refuses with PackConflict if the active
+   * version is no longer that one, so one editor never silently replaces another's publish or rollback.
+   */
+  async publish(id: string, body: unknown, note?: string, baseVersion?: number): Promise<{ version: number }> {
     if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) throw new PackInvalid(['pack id: lowercase letters, digits and dashes']);
     const issues = await this.check(body);
     if (issues.length) throw new PackInvalid(issues);
@@ -107,8 +120,14 @@ export class Packs {
       await c.query('BEGIN');
       // Serialize publishes of one pack, so two editors cannot both write version N.
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`pack:${id}`]);
-      const { rows } = await c.query<{ next: number }>('SELECT coalesce(max(version), 0) + 1 AS next FROM pack_versions WHERE pack_id = $1', [id]);
+      const { rows } = await c.query<{ next: number; active: number | null }>(
+        `SELECT coalesce(max(version), 0) + 1 AS next, (SELECT active_version FROM packs WHERE pack_id = $1) AS active
+           FROM pack_versions WHERE pack_id = $1`,
+        [id],
+      );
       version = rows[0]!.next;
+      const active = rows[0]!.active ?? 0;
+      if (baseVersion !== undefined && active !== baseVersion) throw new PackConflict(active, version - 1);
       await c.query('INSERT INTO pack_versions (pack_id, version, body, note) VALUES ($1, $2, $3, $4)', [id, version, JSON.stringify(body), note ?? null]);
       await c.query(
         `INSERT INTO packs (pack_id, active_version) VALUES ($1, $2)
@@ -126,11 +145,31 @@ export class Packs {
     return { version };
   }
 
-  /** Rolls back (or forward) to a version that exists. Calls in progress keep theirs. */
-  async activate(id: string, version: number): Promise<void> {
-    await this.version(id, version); // must exist
-    const { rowCount } = await this.pool.query('UPDATE packs SET active_version = $2, updated_at = now() WHERE pack_id = $1', [id, version]);
-    if (!rowCount) throw new PackNotFound(id);
+  /**
+   * Rolls back (or forward) to a version that exists. Calls in progress keep theirs. The version is checked
+   * as a publish would check it today (a secret it names may since have been deleted); PackInvalid unless
+   * `force`.
+   */
+  async activate(id: string, version: number, force = false): Promise<void> {
+    const target = await this.version(id, version); // must exist
+    if (!force) {
+      const issues = await this.check(target.body);
+      if (issues.length) throw new PackInvalid(issues);
+    }
+    const c = await this.pool.connect();
+    try {
+      await c.query('BEGIN');
+      // The same lock as publish: a rollback and a publish of one pack never interleave.
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`pack:${id}`]);
+      const { rowCount } = await c.query('UPDATE packs SET active_version = $2, updated_at = now() WHERE pack_id = $1', [id, version]);
+      if (!rowCount) throw new PackNotFound(id);
+      await c.query('COMMIT');
+    } catch (err) {
+      await c.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      c.release();
+    }
     await this.onChange(id, version);
   }
 

@@ -26,7 +26,7 @@ describe('equivalent across languages', () => {
     ['It is on April first.', 'Es el primero de abril.'],
     ['Come at three fifteen.', 'Venga a las tres y cuarto.'],
     ['First, take two tablets.', 'Primero, tome dos tabletas.'],
-  ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [] }));
+  ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [], found: [] }));
 });
 
 it('a half tablet is not a clock time', () => {
@@ -48,7 +48,7 @@ describe('unsafe differences block', () => {
 });
 
 it('flags lost negation without blocking', () => {
-  expect(check('Do not drive.', 'Conduzca.')).toEqual({ blocking: [], advisory: ['negation may differ'] });
+  expect(check('Do not drive.', 'Conduzca.')).toEqual({ blocking: [], advisory: ['negation may differ'], found: [{ kind: 'negation', heard: [], translated: [], blocking: false }] });
 });
 
 it('keeps separate spoken digits separate', () => {
@@ -58,4 +58,11 @@ it('keeps separate spoken digits separate', () => {
 it('only holds sentences with critical content', () => {
   expect(isCritical(extract('Thank you for calling.', 'en'))).toBe(false);
   expect(isCritical(extract('Take warfarin.', 'en'))).toBe(true);
+});
+
+it('reports each finding with what was heard and what was translated', () => {
+  expect(check('Take fifteen milligrams of warfarin.', 'Tome cincuenta miligramos de warfarina.').found).toEqual([
+    { kind: 'numbers', heard: ['15'], translated: ['50'], blocking: true },
+  ]);
+  expect(check('Take 5 mg.', 'Tome 5 ml.').found).toEqual([{ kind: 'units', heard: ['mg'], translated: ['ml'], blocking: true }]);
 });

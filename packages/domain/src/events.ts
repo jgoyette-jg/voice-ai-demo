@@ -32,7 +32,8 @@ export const CallEvent = z.discriminatedUnion('type', [
     phone: z.string().regex(/^\+?\d{7,15}$/),
     when: z.string().min(1).max(200),
   }),
-  z.object({ ...base, type: z.literal('hangup'), reason: z.string().max(200).default('unknown') }),
+  // operatorId: who ended it from the desk. A hangup naming an operator only applies to that operator's call.
+  z.object({ ...base, type: z.literal('hangup'), reason: z.string().max(200).default('unknown'), operatorId: z.string().min(1).optional() }),
 ]);
 export type CallEvent = z.infer<typeof CallEvent>;
 

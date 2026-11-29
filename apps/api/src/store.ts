@@ -12,6 +12,58 @@ export interface CallRecord extends Call {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  /** When the latest accepted offer was made (person_requested), and how many offers there have been. */
+  offeredAt: Date | null;
+  offerRound: number;
+  /** The outbound job attempt that placed this call. Never the phone number. */
+  outbound: OutboundAttempt | null;
+  /** created_at as Postgres wrote it, to the microsecond: history cursors are built from it. */
+  createdText: string;
+}
+
+export interface OutboundAttempt {
+  jobId: string;
+  label: string;
+  reason: string;
+  language: string;
+  attempt: number;
+  maxAttempts: number;
+}
+
+/** Filters for the call history. Every one is optional; times are on created_at, `to` exclusive. */
+export interface CallQuery {
+  includeEnded?: boolean;
+  state?: CallState;
+  direction?: 'inbound' | 'outbound';
+  operatorId?: string;
+  endReason?: string;
+  packId?: string;
+  packVersion?: number;
+  from?: Date;
+  to?: Date;
+  /** Strictly older than this (created_at text, id), newest first. */
+  after?: { createdText: string; id: string };
+  limit?: number;
+}
+
+export interface EventRow {
+  seq: number;
+  type: string;
+  payload: Record<string, unknown>;
+  accepted: boolean;
+  rejectReason: string | null;
+  occurredAt: Date;
+  recordedAt: Date;
+}
+
+export interface CallbackRow {
+  seq: number;
+  callId: string;
+  requestedAt: Date;
+  when: string;
+  phone: string;
+  language: string | null;
+  doneAt: Date | null;
 }
 
 export type ApplyResult =
@@ -35,6 +87,15 @@ interface Row {
   version: number;
   created_at: Date;
   updated_at: Date;
+  offered_at: Date | null;
+  offer_round: number;
+  created_text: string;
+  ob_job_id: string | null;
+  ob_attempt: number | null;
+  ob_reason: string | null;
+  ob_max_attempts: number | null;
+  ob_label: string | null;
+  ob_language: string | null;
 }
 
 const toRecord = (r: Row): CallRecord => ({
@@ -52,9 +113,31 @@ const toRecord = (r: Row): CallRecord => ({
   version: r.version,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  offeredAt: r.offered_at,
+  offerRound: r.offer_round,
+  createdText: r.created_text,
+  outbound: r.ob_job_id
+    ? { jobId: r.ob_job_id, label: r.ob_label ?? '', reason: r.ob_reason ?? '', language: r.ob_language ?? '', attempt: r.ob_attempt ?? 0, maxAttempts: r.ob_max_attempts ?? 0 }
+    : null,
 });
 
 export class CallNotFound extends Error {}
+
+export interface ToolCallRow {
+  tool: string;
+  argNames: string[];
+  ok: boolean;
+  reason: string | null;
+  durationMs: number;
+  recordedAt: Date;
+}
+
+export interface StageRow {
+  direction: string;
+  stage: string;
+  ms: number;
+  recordedAt: Date;
+}
 
 const MAX_RETRIES = 100;
 
@@ -76,28 +159,116 @@ export class Store {
 
   async create(direction: 'inbound' | 'outbound', room?: string): Promise<CallRecord> {
     const id = randomUUID();
-    const { rows } = await this.pool.query<Row>(
-      'INSERT INTO calls (id, direction, room) VALUES ($1, $2, $3) RETURNING *',
+    await this.pool.query(
+      'INSERT INTO calls (id, direction, room) VALUES ($1, $2, $3)',
       // Room names reach logs and traces, so they never contain a phone number.
       [id, direction, room ?? `call-${id}`],
     );
-    return toRecord(rows[0]!);
+    return this.get(id);
   }
 
   /** Idempotent: a worker that retries, or two workers for one room, get the same call. */
   async createForRoom(direction: 'inbound' | 'outbound', room: string, at = new Date()): Promise<CallRecord> {
-    const { rows } = await this.pool.query<Row>(
+    const { rows } = await this.pool.query<{ id: string }>(
       `INSERT INTO calls (id, direction, room, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)
-       ON CONFLICT (room) DO UPDATE SET room = excluded.room RETURNING *`,
+       ON CONFLICT (room) DO UPDATE SET room = excluded.room RETURNING id`,
       [randomUUID(), direction, room, at],
     );
-    return toRecord(rows[0]!);
+    return this.get(rows[0]!.id);
   }
 
   async get(id: string): Promise<CallRecord> {
-    const { rows } = await this.pool.query<Row>('SELECT * FROM calls WHERE id = $1', [id]);
+    const { rows } = await this.pool.query<Row>('SELECT * FROM call_rows WHERE id = $1', [id]);
     if (!rows[0]) throw new CallNotFound(id);
     return toRecord(rows[0]);
+  }
+
+  async byIds(ids: string[]): Promise<CallRecord[]> {
+    if (!ids.length) return [];
+    const { rows } = await this.pool.query<Row>('SELECT * FROM call_rows WHERE id = ANY($1::uuid[]) ORDER BY created_at', [ids]);
+    return rows.map(toRecord);
+  }
+
+  /** The call history, newest first. Open calls only unless `includeEnded` (or a state filter). */
+  async list(q: CallQuery): Promise<CallRecord[]> {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    const arg = (v: unknown) => (args.push(v), `$${args.length}`);
+    if (q.state) where.push(`state = ${arg(q.state)}`);
+    else if (!q.includeEnded) where.push(`state <> 'ended'`);
+    if (q.direction) where.push(`direction = ${arg(q.direction)}`);
+    if (q.operatorId) where.push(`operator_id = ${arg(q.operatorId)}`);
+    if (q.endReason) where.push(`end_reason = ${arg(q.endReason)}`);
+    if (q.packId) where.push(`pack_id = ${arg(q.packId)}`);
+    if (q.packVersion !== undefined) where.push(`pack_version = ${arg(q.packVersion)}`);
+    if (q.from) where.push(`created_at >= ${arg(q.from)}`);
+    if (q.to) where.push(`created_at < ${arg(q.to)}`);
+    if (q.after) where.push(`(created_at, id) < (${arg(q.after.createdText)}::timestamptz, ${arg(q.after.id)}::uuid)`);
+    const limit = arg(Math.min(Math.max(q.limit ?? 50, 1), 201));
+    const { rows } = await this.pool.query<Row>(
+      `SELECT * FROM call_rows ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
+      args,
+    );
+    return rows.map(toRecord);
+  }
+
+  /** Every event the call received, accepted or refused, in order. */
+  async events(callId: string): Promise<EventRow[]> {
+    const { rows } = await this.pool.query(
+      `SELECT seq::int AS seq, type, payload, accepted, reject_reason AS "rejectReason", occurred_at AS "occurredAt", recorded_at AS "recordedAt"
+         FROM call_events WHERE call_id = $1 ORDER BY seq`,
+      [callId],
+    );
+    return rows as EventRow[];
+  }
+
+  async toolCalls(callId: string): Promise<ToolCallRow[]> {
+    const { rows } = await this.pool.query(
+      `SELECT tool, arg_names AS "argNames", ok, reason, duration_ms AS "durationMs", recorded_at AS "recordedAt"
+         FROM tool_calls WHERE call_id = $1 ORDER BY recorded_at, id`,
+      [callId],
+    );
+    return rows as ToolCallRow[];
+  }
+
+  /** Stage timings, one row per stage per sentence, and the median and 95th percentile per direction and stage. */
+  async stages(callId: string): Promise<{ rows: StageRow[]; summary: Array<{ direction: string; stage: string; p50: number; p95: number }> }> {
+    const [rows, summary] = await Promise.all([
+      this.pool.query(`SELECT direction, stage, ms, recorded_at AS "recordedAt" FROM stage_metrics WHERE call_id = $1 ORDER BY recorded_at, id`, [callId]),
+      this.pool.query(
+        `SELECT direction, stage, percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS p50, percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95
+           FROM stage_metrics WHERE call_id = $1 GROUP BY direction, stage`,
+        [callId],
+      ),
+    ]);
+    return { rows: rows.rows as StageRow[], summary: summary.rows as Array<{ direction: string; stage: string; p50: number; p95: number }> };
+  }
+
+  /** Accepted callback requests, newest first. The phone comes back to the API only, which reduces it. */
+  async callbacks(status?: 'open' | 'done'): Promise<CallbackRow[]> {
+    const filter = status === 'open' ? 'AND s.done_at IS NULL' : status === 'done' ? 'AND s.done_at IS NOT NULL' : '';
+    const { rows } = await this.pool.query(
+      `SELECT e.seq::int AS seq, e.call_id AS "callId", e.occurred_at AS "requestedAt", coalesce(e.payload->>'when', '') AS "when",
+              coalesce(e.payload->>'phone', '') AS phone, k.brief->>'language' AS language, s.done_at AS "doneAt"
+         FROM call_events e JOIN calls k ON k.id = e.call_id LEFT JOIN callback_status s ON s.call_event_seq = e.seq
+        WHERE e.type = 'callback_requested' AND e.accepted ${filter}
+        ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 200`,
+    );
+    return rows as CallbackRow[];
+  }
+
+  /** Marks a callback request done, or open again. Null when `seq` is not an accepted callback request. */
+  async markCallback(seq: number, done: boolean): Promise<{ doneAt: Date | null } | null> {
+    const { rows } = await this.pool.query("SELECT 1 FROM call_events WHERE seq = $1 AND type = 'callback_requested' AND accepted", [seq]);
+    if (!rows.length) return null;
+    if (!done) {
+      await this.pool.query('DELETE FROM callback_status WHERE call_event_seq = $1', [seq]);
+      return { doneAt: null };
+    }
+    // Marked done twice keeps the first time.
+    await this.pool.query('INSERT INTO callback_status (call_event_seq) VALUES ($1) ON CONFLICT DO NOTHING', [seq]);
+    const { rows: s } = await this.pool.query<{ done_at: Date }>('SELECT done_at FROM callback_status WHERE call_event_seq = $1', [seq]);
+    return { doneAt: s[0]?.done_at ?? null };
   }
 
   async recordToolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void> {
@@ -125,7 +296,7 @@ export class Store {
   }
 
   async open(): Promise<CallRecord[]> {
-    const { rows } = await this.pool.query<Row>(`SELECT * FROM calls WHERE state <> 'ended' ORDER BY created_at`);
+    const { rows } = await this.pool.query<Row>(`SELECT * FROM call_rows WHERE state <> 'ended' ORDER BY created_at`);
     return rows.map(toRecord);
   }
 
@@ -146,7 +317,7 @@ export class Store {
   /** Returns null when another writer won the version race. */
   private async tryApply(id: string, event: CallEvent): Promise<ApplyResult | null> {
     return this.tx(async (c): Promise<ApplyResult> => {
-      const { rows } = await c.query<Row>('SELECT * FROM calls WHERE id = $1', [id]);
+      const { rows } = await c.query<Row>('SELECT * FROM call_rows WHERE id = $1', [id]);
       if (!rows[0]) throw new CallNotFound(id);
       const current = toRecord(rows[0]);
       const outcome = transition(current, event);
@@ -165,15 +336,18 @@ export class Store {
       if (!outcome.ok) return { status: 'rejected', call: current, reason: outcome.reason };
 
       const next = outcome.call;
-      const updated = await c.query<Row>(
+      const offered = event.type === 'person_requested';
+      const updated = await c.query(
         `UPDATE calls SET state = $3, operator_id = $4, brief = $5, bridge_attempt = $6, end_reason = $7,
-                          pending_attempt = $9, last_attempt = $10, version = version + 1, updated_at = $8
-         WHERE id = $1 AND version = $2 RETURNING *`,
+                          pending_attempt = $9, last_attempt = $10, version = version + 1, updated_at = $8,
+                          offered_at = CASE WHEN $11::boolean THEN $8 ELSE offered_at END,
+                          offer_round = offer_round + CASE WHEN $11::boolean THEN 1 ELSE 0 END
+         WHERE id = $1 AND version = $2`,
         // Times come from the caller's clock, the same one the reconciler judges them by.
-        [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason, event.at, next.pendingAttempt, next.lastAttempt],
+        [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason, event.at, next.pendingAttempt, next.lastAttempt, offered],
       );
-      if (!updated.rows[0]) throw new VersionConflict(); // rolls back the event insert
-      return { status: 'applied', call: toRecord(updated.rows[0]) };
+      if (!updated.rowCount) throw new VersionConflict(); // rolls back the event insert
+      return { status: 'applied', call: await this.reread(c, id) };
     }).catch((err: unknown) => {
       if (err instanceof VersionConflict) return null;
       throw err;
@@ -181,7 +355,7 @@ export class Store {
   }
 
   private async reread(c: pg.PoolClient, id: string): Promise<CallRecord> {
-    const { rows } = await c.query<Row>('SELECT * FROM calls WHERE id = $1', [id]);
+    const { rows } = await c.query<Row>('SELECT * FROM call_rows WHERE id = $1', [id]);
     return toRecord(rows[0]!);
   }
 

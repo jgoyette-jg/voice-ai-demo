@@ -1,4 +1,4 @@
-import { type Contact, gate, normalize, retryDelayMs } from '@desk/domain';
+import { type Contact, type GateChecks, gate, gateChecks, normalize, retryDelayMs } from '@desk/domain';
 import type pg from 'pg';
 
 export interface DueJob {
@@ -49,7 +49,40 @@ export interface OutboundJob {
   callState: string | null;
   endReason: string | null;
   notBefore: Date;
+  reason: string;
+  language: 'en' | 'es';
+  usState: string | null;
+  maxAttempts: number;
+  dialedAt: Date | null;
+  /** What the job is doing now, in one word: the stored status split by why a queued job is waiting. */
+  statusCode: OutboundStatusCode;
 }
+
+export const OUTBOUND_STATUS_CODES = ['due', 'deferred', 'retry_scheduled', 'dispatch_retrying', 'calling', 'done', 'failed', 'blocked'] as const;
+export type OutboundStatusCode = (typeof OUTBOUND_STATUS_CODES)[number];
+
+/**
+ * A queued job waits for one of four reasons: it is due now; the gate deferred it to the calling window;
+ * an unanswered attempt scheduled a retry; or LiveKit refused the dispatch and it goes straight back.
+ */
+export function statusCode(j: { status: string; outcome: string | null; attempts: number; notBefore: Date }, now: Date): OutboundStatusCode {
+  if (j.status !== 'queued') return j.status as OutboundStatusCode;
+  if (j.outcome === 'dispatch_failed') return 'dispatch_retrying';
+  if (j.notBefore.getTime() <= now.getTime()) return 'due';
+  return j.attempts > 0 && j.outcome !== null && RETRY.has(j.outcome) ? 'retry_scheduled' : 'deferred';
+}
+
+/** One job for its detail view: the job, the gate rule by rule as of now, and every call it placed. */
+export interface OutboundJobDetail extends OutboundJob {
+  gate: GateChecks;
+  callIds: string[];
+}
+
+/** Every field a screen may see of a job. Never c.phone. */
+const JOB_SELECT = `SELECT j.id, c.label, j.status, j.attempts, j.outcome, j.call_id AS "callId", k.room, k.state AS "callState",
+         k.end_reason AS "endReason", j.not_before AS "notBefore", j.reason, c.language, c.us_state AS "usState",
+         j.max_attempts AS "maxAttempts", j.dialed_at AS "dialedAt"
+    FROM outbound_jobs j JOIN contacts c ON c.id = j.contact_id LEFT JOIN calls k ON k.id = j.call_id`;
 
 /** The outbound queue. Plain SQL on purpose: SKIP LOCKED and the dial compare-and-set are the point. */
 export class Outbound {
@@ -123,6 +156,11 @@ export class Outbound {
 
   async attachCall(jobId: string, callId: string): Promise<void> {
     await this.pool.query('UPDATE outbound_jobs SET call_id = $2 WHERE id = $1', [jobId, callId]);
+    // The attempt history: outbound_jobs.call_id only ever holds the latest call.
+    await this.pool.query(
+      'INSERT INTO outbound_attempts (call_id, job_id, attempt) SELECT $2, id, attempts FROM outbound_jobs WHERE id = $1 ON CONFLICT DO NOTHING',
+      [jobId, callId],
+    );
   }
 
   /** A job taken but not dispatched (LiveKit refused, say): straight back to the queue, not counted. */
@@ -166,13 +204,30 @@ export class Outbound {
   }
 
   /** For screens and tests: never the phone number. */
-  async jobs(): Promise<OutboundJob[]> {
-    const { rows } = await this.pool.query(
-      `SELECT j.id, c.label, j.status, j.attempts, j.outcome, j.call_id AS "callId", k.room, k.state AS "callState",
-              k.end_reason AS "endReason", j.not_before AS "notBefore"
-         FROM outbound_jobs j JOIN contacts c ON c.id = j.contact_id LEFT JOIN calls k ON k.id = j.call_id
-        ORDER BY j.updated_at DESC LIMIT 50`,
+  async jobs(now = new Date()): Promise<OutboundJob[]> {
+    const { rows } = await this.pool.query(`${JOB_SELECT} ORDER BY j.updated_at DESC LIMIT 50`);
+    return (rows as Array<Omit<OutboundJob, 'statusCode'>>).map((r) => ({ ...r, statusCode: statusCode(r, now) }));
+  }
+
+  /**
+   * One job, with the gate's verdict rule by rule as of `now` and the calls it placed, oldest first. The
+   * phone is read to run the gate and never leaves this function. Null when there is no such job.
+   */
+  async job(id: string, now: Date, allowlist: ReadonlySet<string>): Promise<OutboundJobDetail | null> {
+    const { rows } = await this.pool.query(`${JOB_SELECT} WHERE j.id = $1`, [id]);
+    const row = rows[0] as Omit<OutboundJob, 'statusCode'> | undefined;
+    if (!row) return null;
+    const { rows: who } = await this.pool.query<{ phone: string; consent: boolean; do_not_call: boolean; us_state: string | null }>(
+      'SELECT c.phone, c.consent, c.do_not_call, c.us_state FROM outbound_jobs j JOIN contacts c ON c.id = j.contact_id WHERE j.id = $1',
+      [id],
     );
-    return rows as OutboundJob[];
+    const c = who[0]!;
+    const { rows: calls } = await this.pool.query<{ call_id: string }>('SELECT call_id FROM outbound_attempts WHERE job_id = $1 ORDER BY attempt, created_at', [id]);
+    return {
+      ...row,
+      statusCode: statusCode(row, now),
+      gate: gateChecks({ phone: c.phone, consent: c.consent, doNotCall: c.do_not_call, usState: c.us_state }, now, allowlist),
+      callIds: calls.map((r) => r.call_id),
+    };
   }
 }

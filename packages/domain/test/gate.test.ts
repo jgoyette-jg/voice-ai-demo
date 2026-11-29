@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Contact, gate, normalize, stateOf } from '../src/gate.ts';
+import { type Contact, gate, gateChecks, normalize, stateOf } from '../src/gate.ts';
 
 // Fictional numbers (555-01xx is reserved for fiction).
 const PHONE = '+12125550123';
@@ -59,5 +59,15 @@ describe('numbers', () => {
   it('guesses the state from the area code only when it knows it', () => {
     expect(stateOf(contact({ usState: null }))).toBe('NY');
     expect(stateOf(contact({ usState: null, phone: '+15555550123' }))).toBeNull();
+  });
+});
+
+describe('the gate rule by rule', () => {
+  it('stops at the deciding rule, like the gate', () => {
+    const open = at('2026-11-26T15:00:00Z');
+    expect(gateChecks(contact(), open, allow)).toEqual({ allowlist: 'pass', dnc: 'pass', consent: 'pass', timezone: 'pass', window: 'pass' });
+    expect(gateChecks(contact({ doNotCall: true }), open, allow)).toEqual({ allowlist: 'pass', dnc: 'block', consent: 'unchecked', timezone: 'unchecked', window: 'unchecked' });
+    expect(gateChecks(contact({ phone: '+12125550199' }), open, allow).allowlist).toBe('block');
+    expect(gateChecks(contact(), at('2026-11-26T11:00:00Z'), allow)).toMatchObject({ timezone: 'pass', window: 'defer' });
   });
 });

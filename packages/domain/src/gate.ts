@@ -44,9 +44,9 @@ export const STATE_ZONES: Record<string, string[]> = {
 };
 
 /** Some states end earlier than the federal 21:00. Examples, not a complete list. */
-const STATE_END_HOUR: Record<string, number> = { FL: 20, OK: 20, MD: 20 };
-const START_HOUR = 8;
-const END_HOUR = 21;
+export const STATE_END_HOUR: Record<string, number> = { FL: 20, OK: 20, MD: 20 };
+export const START_HOUR = 8;
+export const END_HOUR = 21;
 
 /**
  * Area code to state, for a contact with no state on file. Deliberately partial: an area code we do not
@@ -100,6 +100,36 @@ export function gate(contact: Contact, now: Date, allowlist: ReadonlySet<string>
     return { ok: false, final: false, reason: `outside the calling window in ${state}`, notBefore: new Date(now.getTime() + wait * 60_000) };
   }
   return { ok: true, zones };
+}
+
+export type RuleVerdict = 'pass' | 'block' | 'defer' | 'unchecked';
+/** The gate rule by rule, in the order `gate` applies them. */
+export interface GateChecks {
+  allowlist: RuleVerdict;
+  dnc: RuleVerdict;
+  consent: RuleVerdict;
+  timezone: RuleVerdict;
+  window: RuleVerdict;
+}
+
+/**
+ * The same decision as `gate`, rule by rule, for a screen: rules after the one that decided are
+ * 'unchecked', because the gate never looks at them.
+ */
+export function gateChecks(contact: Contact, now: Date, allowlist: ReadonlySet<string>): GateChecks {
+  const out: GateChecks = { allowlist: 'unchecked', dnc: 'unchecked', consent: 'unchecked', timezone: 'unchecked', window: 'unchecked' };
+  out.allowlist = allowlist.has(normalize(contact.phone)) ? 'pass' : 'block';
+  if (out.allowlist === 'block') return out;
+  out.dnc = contact.doNotCall ? 'block' : 'pass';
+  if (out.dnc === 'block') return out;
+  out.consent = contact.consent ? 'pass' : 'block';
+  if (out.consent === 'block') return out;
+  const state = stateOf(contact);
+  out.timezone = state && STATE_ZONES[state] ? 'pass' : 'block';
+  if (out.timezone === 'block') return out;
+  const verdict = gate(contact, now, allowlist);
+  out.window = verdict.ok ? 'pass' : 'defer';
+  return out;
 }
 
 /** E.164-ish: digits with a leading +, US numbers given 10 digits get +1. */

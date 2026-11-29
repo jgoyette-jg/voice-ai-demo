@@ -39,6 +39,8 @@ export function capacity({
   let me: string | undefined;
   let server: AgentServer | undefined;
   let draining = false;
+  /** The last load reported to LiveKit, also reported to the API for operations. */
+  let lastLoad: number | undefined;
   const startDraining = () => {
     if (draining) return;
     draining = true;
@@ -68,7 +70,7 @@ export function capacity({
   const poll = setInterval(() => {
     if (!me || !desk) return;
     desk
-      .workerDraining(me)
+      .workerDraining(me, { role: 'interpreter', slots, ...(lastLoad !== undefined ? { load: lastLoad } : {}) })
       .then((d) => d && startDraining())
       .catch(() => {}); // API unreachable: keep the last answer
   }, 1000);
@@ -92,7 +94,8 @@ export function capacity({
         warmedUp = true;
         console.log(`worker ${worker.id}: warmed up; taking jobs`);
       }
-      return Math.max((cpu ?? busy)() / cpuShare, worker.activeJobs.length / slots);
+      lastLoad = Math.max((cpu ?? busy)() / cpuShare, worker.activeJobs.length / slots);
+      return lastLoad;
     },
     request: async (req: JobRequest): Promise<void> => {
       // Ask at the moment of the request, not the last poll: the API dispatches a standby as soon as it

@@ -1,259 +1,197 @@
-import { useEffect, useState } from 'react';
-import { type Call, claim, hangUp, release, useCalls } from './api.ts';
-import { useCallRoom, type GuardCounts, type SentenceTiming } from './useCallRoom.ts';
-import { PacksPage } from './Packs.tsx';
+/**
+ * The shell and the route table. Providers sit above the router so the call room (CallSessionProvider)
+ * survives navigation. Each area renders apps/web/src/pages/<Area>/index.tsx; route patterns and link
+ * builders are in lib/routes.ts.
+ *
+ * Shell, top to bottom on every route: DemoRibbon, Header (CallDock while joined on non-call routes),
+ * desk alerts and the Go-to-call strip, then Nav beside the page.
+ */
+import { type ComponentType, lazy, type LazyExoticComponent, Suspense, useEffect, useRef, useState } from 'react';
+import { DeskAlertBanner, DemoRibbon, DrillDrawerHost, EmptyState, GoToCallStrip, Header, LinkButton, LoadingState, Nav, ShortcutSheet, ToastProvider } from './components/index.ts';
+import { DeskAlertsProvider } from './lib/alerts.tsx';
+import { CallSessionProvider } from './lib/callSession.tsx';
+import { ConfigProvider, useConfig } from './lib/config.tsx';
+import { OperatorProvider, useOperator } from './lib/operator.tsx';
+import { navigate, useHashRoute } from './lib/router.ts';
+import { type Area, href, matchRoute, redirectFor, type RouteName } from './lib/routes.ts';
+import { SettingsProvider } from './lib/settings.tsx';
+import { DeskStreamProvider } from './lib/stream.tsx';
+import { useMediaQuery } from './lib/media.ts';
 
-const STATE_LABEL: Record<Call['state'], string> = {
-  queued: 'Queued',
-  dialing: 'Dialing',
-  ai_active: 'With AI',
-  offered: 'Waiting for a person',
-  claimed: 'Claimed',
-  bridging: 'Connecting interpreter',
-  live: 'Live',
-  degraded: 'Interpreter lost: replacing',
-  ended: 'Ended',
+const PAGES: Record<Area, LazyExoticComponent<ComponentType>> = {
+  Desk: lazy(() => import('./pages/Desk/index.tsx')),
+  LiveCall: lazy(() => import('./pages/LiveCall/index.tsx')),
+  History: lazy(() => import('./pages/History/index.tsx')),
+  Outbound: lazy(() => import('./pages/Outbound/index.tsx')),
+  Packs: lazy(() => import('./pages/Packs/index.tsx')),
+  Secrets: lazy(() => import('./pages/Secrets/index.tsx')),
+  Operations: lazy(() => import('./pages/Operations/index.tsx')),
+  Settings: lazy(() => import('./pages/Settings/index.tsx')),
 };
-const WITH_OPERATOR: Call['state'][] = ['claimed', 'bridging', 'live', 'degraded'];
 
-function useOperatorId(): [string, (v: string) => void] {
-  const [id, setId] = useState(() => localStorage.getItem('operatorId') ?? '');
-  return [id, (v) => (localStorage.setItem('operatorId', v), setId(v))];
+/** The browser tab's title per route (WCAG 2.4.2): '<page> · Call desk'. */
+const PAGE_TITLES: Record<RouteName, string> = {
+  'sign-in': 'Choose your name',
+  desk: 'Calls',
+  'call.live': 'On a call',
+  'call.wrapup': 'Wrap-up',
+  history: 'Call history',
+  'history.call': 'Call record',
+  callbacks: 'Callbacks',
+  outbound: 'Outbound calls',
+  'outbound.new': 'New outbound call',
+  'outbound.job': 'Outbound job',
+  pack: 'Pack',
+  'pack.versions': 'Pack versions',
+  'pack.version': 'Pack version',
+  'pack.edit': 'Edit pack',
+  'pack.edit.section': 'Edit pack',
+  'pack.review': 'Review pack changes',
+  'pack.compare': 'Compare pack versions',
+  'pack.tools': 'Tools',
+  'pack.tool': 'Tool',
+  secrets: 'Secrets',
+  ops: 'Operations',
+  'ops.workers': 'Workers',
+  'ops.quality': 'Quality',
+  settings: 'Settings',
+};
+const APP_TITLE = 'Call desk';
+
+/**
+ * On a page change (a new path, not a query-only change such as a filter, a preview or a drawer), move
+ * focus to the new page's h1, or to <main> while it loads, so a screen reader hears the new page. A page
+ * that placed focus itself (wrap-up focuses its heading) keeps it.
+ */
+function usePageChangeFocus(path: string) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    let frame = 0;
+    let tries = 0;
+    const main = () => document.getElementById('main');
+    const step = () => {
+      const m = main();
+      if (!m) return;
+      const active = document.activeElement;
+      if (active && active !== m && m.contains(active)) return;
+      const h1 = m.querySelector<HTMLElement>('h1');
+      if (h1) {
+        if (!h1.hasAttribute('tabindex')) h1.tabIndex = -1;
+        h1.focus({ preventScroll: false });
+        return;
+      }
+      // A lazy page may not have rendered yet: wait a few frames, then settle for <main>.
+      if (++tries < 20) frame = requestAnimationFrame(step);
+      else m.focus();
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [path]);
+}
+
+function NotFound() {
+  return (
+    <div className="page">
+      <EmptyState icon="alert" title="There is no page at this address." action={<LinkButton href={href.desk()} variant="primary">Go to calls</LinkButton>} />
+    </div>
+  );
+}
+
+function Shell() {
+  const loc = useHashRoute();
+  const { operatorId } = useOperator();
+  const { deskPack } = useConfig();
+  const route = matchRoute(loc);
+
+  // Redirects: empty hash, the old '#packs' tab, '#/packs', '#/packs/:id/edit', and no name chosen yet.
+  const redirect =
+    redirectFor(loc.raw, deskPack) ??
+    (route?.name === 'pack.edit' ? href.packEdit(route.params.id ?? deskPack) : null) ??
+    (!operatorId && route?.name !== 'sign-in' && route?.name !== 'settings' ? href.signIn() : null);
+  useEffect(() => {
+    if (redirect) navigate(redirect, { replace: true });
+  }, [redirect]);
+
+  const onCallRoute = route?.name === 'call.live';
+
+  const title = route ? PAGE_TITLES[route.name] : 'Page not found';
+  useEffect(() => {
+    document.title = `${title} · ${APP_TITLE}`;
+  }, [title]);
+  usePageChangeFocus(loc.path);
+
+  // Below 768 px the nav opens from the header's Menu button. It closes on a page change, on Escape,
+  // and when the window grows past the breakpoint.
+  const narrow = useMediaQuery('(max-width: 767px)');
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [loc.path, narrow]);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      setNavOpen(false);
+      document.querySelector<HTMLElement>('.nav-toggle')?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navOpen]);
+  const PageComponent = route ? PAGES[route.area] : null;
+
+  return (
+    <div className={['app', onCallRoute && 'is-workspace'].filter(Boolean).join(' ')}>
+      {/* Hash routing: following '#main' would route to '/main'. Move focus instead. */}
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <DemoRibbon />
+      <Header onCallRoute={onCallRoute} navOpen={navOpen && narrow} onToggleNav={() => setNavOpen((o) => !o)} />
+      <DeskAlertBanner />
+      <GoToCallStrip onCallRoute={onCallRoute} />
+      <div className="app-body">
+        <Nav route={route} mobileOpen={navOpen && narrow} />
+        <main id="main" className="app-main" tabIndex={-1}>
+          {redirect ? null : PageComponent ? (
+            <Suspense fallback={<LoadingState />}>
+              <PageComponent key={route?.area} />
+            </Suspense>
+          ) : (
+            <NotFound />
+          )}
+        </main>
+      </div>
+      {route?.name !== 'history' && <DrillDrawerHost />}
+      <ShortcutSheet />
+    </div>
+  );
 }
 
 export function App() {
-  const { calls, connected } = useCalls();
-  const [operatorId, setOperatorId] = useOperatorId();
-  const [joined, setJoined] = useState<{ callId: string; url: string; token: string } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [view, setView] = useState<'calls' | 'packs'>(() => (location.hash === '#packs' ? 'packs' : 'calls'));
-  const show = (v: 'calls' | 'packs') => ((location.hash = v === 'packs' ? 'packs' : ''), setView(v));
-  const active = joined ? calls.find((c) => c.id === joined.callId) : undefined;
-
-  // The call ended or went back to the queue without us: leave the room.
-  useEffect(() => {
-    if (joined && active && !WITH_OPERATOR.includes(active.state)) {
-      setJoined(null);
-      setNotice(active.state === 'ended' ? 'The call ended.' : 'The call went back to the queue.');
-    }
-  }, [joined, active?.state]);
-
-  const take = async (call: Call) => {
-    setNotice(null);
-    const result = await claim(call.id, operatorId);
-    if (result.status === 'ok') setJoined({ callId: call.id, url: result.url, token: result.token });
-    else setNotice(`Someone else has that call (${STATE_LABEL[result.call.state].toLowerCase()}).`);
-  };
-
-  if (!operatorId) return <SignIn onDone={setOperatorId} />;
-
   return (
-    <div className="desk">
-      <header>
-        <h1>Call desk</h1>
-        <span className={connected ? 'dot ok' : 'dot'} title={connected ? 'Live updates' : 'Reconnecting to the API'} />
-        <nav>
-          <button className={view === 'calls' ? 'tab on' : 'tab'} onClick={() => show('calls')}>Calls</button>
-          <button className={view === 'packs' ? 'tab on' : 'tab'} onClick={() => show('packs')} disabled={!!joined}>Packs</button>
-        </nav>
-        <span className="who">
-          {operatorId} <button className="link" onClick={() => setOperatorId('')} disabled={!!joined}>switch</button>
-        </span>
-      </header>
-      {notice && <p className="notice">{notice}</p>}
-      {view === 'packs' ? <PacksPage /> : (
-      <main>
-        <section className="queue">
-          <h2>Calls</h2>
-          {calls.length === 0 && <p className="empty">No calls right now.</p>}
-          {calls.map((c) => (
-            <CallRow
-              key={c.id}
-              call={c}
-              mine={c.operatorId === operatorId}
-              busy={!!joined}
-              onClaim={() => void take(c)}
-            />
-          ))}
-        </section>
-        <section className="panel">
-          {joined && active ? (
-            <ActiveCall call={active} join={joined} operatorId={operatorId} onLeave={() => setJoined(null)} />
-          ) : (
-            <p className="empty">Claim a call to talk to the caller through the interpreter.</p>
-          )}
-        </section>
-      </main>
-      )}
-    </div>
-  );
-}
-
-/** Re-renders once a second, for durations shown on screen. */
-function useNow(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
-
-const duration = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-};
-
-function CallRow({ call, mine, busy, onClaim }: { call: Call; mine: boolean; busy: boolean; onClaim: () => void }) {
-  const waiting = duration(useNow() - Date.parse(call.createdAt));
-  const rejoin = mine && WITH_OPERATOR.includes(call.state);
-  return (
-    <article className={`call ${call.state}`}>
-      <div className="row">
-        <span className={`badge ${call.state}`}>{STATE_LABEL[call.state]}</span>
-        <span className="muted">{call.direction} · {waiting}{call.pack ? ` · ${call.pack.id} v${call.pack.version}` : ''}</span>
-      </div>
-      {call.brief && (
-        <div className="brief">
-          <p>{call.brief.reason}</p>
-          <p className="muted">Language: {call.brief.language === 'und' ? 'unknown' : call.brief.language}</p>
-          {call.brief.facts.length > 0 && <ul>{call.brief.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
-        </div>
-      )}
-      {(call.state === 'offered' || call.state === 'ai_active' || rejoin) && !busy && (
-        <button onClick={onClaim} className={call.state === 'ai_active' ? 'secondary' : undefined}>
-          {rejoin ? 'Rejoin' : call.state === 'ai_active' ? 'Take over' : 'Claim'}
-        </button>
-      )}
-      {call.operatorId && !mine && <p className="muted">With {call.operatorId}</p>}
-    </article>
-  );
-}
-
-const STAGES = [
-  { key: 'stt', label: 'speech to text' },
-  { key: 'commit', label: 'waiting for the sentence to end' },
-  { key: 'llm', label: 'translation' },
-  { key: 'tts', label: 'voice' },
-  { key: 'queue', label: 'waiting behind earlier sentences' },
-] as const;
-const SCALE_MS = 3000;
-const median = (xs: number[]) => {
-  if (!xs.length) return undefined;
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
-};
-const ms = (x: number | undefined) => (x === undefined ? '–' : x >= 1000 ? `${(x / 1000).toFixed(1)} s` : `${Math.round(x)} ms`);
-
-/**
- * Measured on this call: for each sentence, the time from the end of the speaker's speech until the
- * listener hears the translation, split into stages. The same numbers go to Postgres and the traces.
- */
-function LatencyPanel(props: { timings: SentenceTiming[]; guard: GuardCounts }) {
-  const { timings, guard } = props;
-  const recent = timings.slice(-8).reverse();
-  const med = (d: 'caller' | 'operator') => median(timings.filter((t) => t.direction === d).map((t) => t.total));
-  const checked = guard.voiced + guard.retried + guard.held;
-  return (
-    <section className="latency" aria-label="Latency on this call">
-      <div className="latency-head">
-        <h3>Delay on this call</h3>
-        <dl className="latency-sum">
-          <div><dt>Caller to you</dt><dd>{ms(med('caller'))}</dd></div>
-          <div><dt>You to caller</dt><dd>{ms(med('operator'))}</dd></div>
-          <div><dt>Doses checked</dt><dd>{checked ? `${guard.voiced + guard.retried} spoken${guard.retried ? ` (${guard.retried} after a retry)` : ''}${guard.held ? `, ${guard.held} held back` : ''}` : '–'}</dd></div>
-        </dl>
-      </div>
-      {recent.length === 0 ? (
-        <p className="muted">Timings appear after the first translated sentence. Median of the sentences so far; each bar runs from the end of the speech to the first translated audio, on a 3 s scale.</p>
-      ) : (
-        <ul className="bars">
-          {recent.map((t) => (
-            <li key={t.at}>
-              <span className="who">{t.direction === 'caller' ? 'Caller' : 'You'}</span>
-              <span className="bar" title={STAGES.map((s) => `${s.label}: ${ms(t[s.key])}`).join(' · ')}>
-                {STAGES.map((s) => (
-                  <i key={s.key} className={`seg ${s.key}`} style={{ width: `${Math.min(100, (Math.max(0, t[s.key]) / SCALE_MS) * 100)}%` }} />
-                ))}
-              </span>
-              <span className="total">{ms(t.total)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="legend">
-        {STAGES.map((s) => (
-          <span key={s.key}><i className={`seg ${s.key}`} /> {s.label}</span>
-        ))}
-      </p>
-    </section>
-  );
-}
-
-function ActiveCall(props: { call: Call; join: { url: string; token: string }; operatorId: string; onLeave: () => void }) {
-  const { call, join, operatorId, onLeave } = props;
-  const { status, setMic, startAudio, captions, interim, voices, timings, guard } = useCallRoom(join);
-  const callerLabel = (voice?: number) => (voices > 1 && voice ? `Caller · voice ${voice}` : 'Caller');
-  return (
-    <div className="active">
-      <div className="row">
-        <span className={`badge ${call.state}`}>{STATE_LABEL[call.state]}</span>
-        {call.bridgeAttempt > 1 && <span className="muted">interpreter #{call.bridgeAttempt}</span>}
-      </div>
-      <dl>
-        <dt>Room</dt>
-        <dd>{status.connection}</dd>
-        <dt>Caller</dt>
-        <dd>{status.callerPresent ? 'on the line (original voice, quieter)' : 'not connected'}</dd>
-        <dt>Interpreter</dt>
-        <dd>{status.interpreterPresent ? 'connected' : 'waiting…'}</dd>
-        <dt>Your mic</dt>
-        <dd>{status.micOn ? 'on, heard only by the interpreter' : 'off'}</dd>
-      </dl>
-      {voices > 1 && (
-        <p className="warn">Another voice is on the caller's line. Confirm who is speaking, and read doses back before acting on them.</p>
-      )}
-      <div className="captions" aria-live="polite">
-        {captions.length === 0 && !interim && <p className="muted">Captions appear here as people speak.</p>}
-        {captions.map((l) => (
-          <p key={l.id} className={l.speaker}>
-            <span className="who">{l.speaker === 'caller' ? callerLabel(l.voice) : 'You'}</span> {l.source}
-            {l.translation && <span className="translation">{l.translation}</span>}
-            {l.blocked && <span className="blocked">{l.blocked}</span>}
-            {l.flag && <span className="flag">Check: {l.flag}</span>}
-          </p>
-        ))}
-        {interim && (
-          <p className={`${interim.speaker} interim`}>
-            <span className="who">{interim.speaker === 'caller' ? 'Caller' : 'You'}</span> {interim.text}
-          </p>
-        )}
-      </div>
-      <LatencyPanel timings={timings} guard={guard} />
-      {call.state === 'degraded' && (
-        <p className="warn">The interpreter dropped. You can still hear the caller; a new interpreter is on its way.</p>
-      )}
-      {status.error && <p className="warn">{status.error}</p>}
-      {status.needsClick && <button onClick={() => void startAudio()}>Enable audio</button>}
-      <div className="actions">
-        <button onClick={() => void setMic(!status.micOn)}>{status.micOn ? 'Mute' : 'Unmute'}</button>
-        <button onClick={() => void release(call.id, operatorId).then(onLeave)}>Return to queue</button>
-        <button className="danger" onClick={() => void hangUp(call.id, operatorId).then(onLeave)}>Hang up</button>
-      </div>
-    </div>
-  );
-}
-
-function SignIn({ onDone }: { onDone: (id: string) => void }) {
-  const [value, setValue] = useState('');
-  return (
-    <form className="signin" onSubmit={(e) => (e.preventDefault(), /^[\w.-]{1,64}$/.test(value) && onDone(value))}>
-      <h1>Call desk</h1>
-      <label>
-        Operator name <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. ana" />
-      </label>
-      <button type="submit">Start</button>
-      <p className="muted">Demo only: no sign-in, synthetic data.</p>
-    </form>
+    <SettingsProvider>
+      <OperatorProvider>
+        <ConfigProvider>
+          <ToastProvider>
+            <DeskStreamProvider>
+              <CallSessionProvider>
+                <DeskAlertsProvider>
+                  <Shell />
+                </DeskAlertsProvider>
+              </CallSessionProvider>
+            </DeskStreamProvider>
+          </ToastProvider>
+        </ConfigProvider>
+      </OperatorProvider>
+    </SettingsProvider>
   );
 }

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type MasterKey, masterKeyFromEnv, open, seal, SecretNotFound, Secrets, SecretsUnavailable } from '../src/secrets.ts';
+import { type MasterKey, masterKeyFromEnv, open, seal, SecretNotFound, SecretPrecondition, Secrets, SecretsUnavailable } from '../src/secrets.ts';
 import type { Store } from '../src/store.ts';
 import { testStore } from './db.ts';
 
@@ -75,6 +75,15 @@ describe('the store', () => {
   it('without a master key nothing can be stored or read', async () => {
     const none = new Secrets(store.pool, undefined);
     await expect(none.set('x-hook', 'v')).rejects.toThrow(/SECRETS_KEY is not set/);
+  });
+  it('a create-only write never rotates an existing secret; a replace-only write never creates one', async () => {
+    await secrets.set('cond-hook', 'first', 'create');
+    await expect(secrets.set('cond-hook', 'second', 'create')).rejects.toThrow(SecretPrecondition);
+    expect(await secrets.retrieve('cond-hook', {})).toBe('first');
+    await secrets.set('cond-hook', 'third', 'replace');
+    expect(await secrets.retrieve('cond-hook', {})).toBe('third');
+    await expect(secrets.set('missing-hook', 'x', 'replace')).rejects.toThrow(SecretPrecondition);
+    expect(await secrets.exists(['missing-hook'])).toEqual(new Set());
   });
   it('rejects bad names and empty values', async () => {
     await expect(secrets.set('Bad Name', 'v')).rejects.toThrow(/secret names/);

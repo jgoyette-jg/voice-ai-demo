@@ -3,11 +3,11 @@ import { EventEmitter } from 'node:events';
 import type { CallEventBody, CallState } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
 import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
-import { type Bus, type Liveness, memoryBus, memoryLiveness } from './shared.ts';
+import { type Bus, type Liveness, memoryBus, memoryLiveness, type WorkerReport } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
 import type { Packs } from './packs.ts';
 import type { Secrets } from './secrets.ts';
-import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
+import { type ApplyResult, type CallQuery, type CallRecord, CallNotFound, type OutboundAttempt, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
 export interface CallSummary {
@@ -23,6 +23,18 @@ export interface CallSummary {
   updatedAt: string;
   /** The pack version this call uses, start to finish. */
   pack: { id: string; version: number } | null;
+  /** The highest interpreter attempt ever issued: the reconciler stops replacing at LIMITS.maxAttempts. */
+  lastAttempt: number;
+  /** When the latest accepted offer was made (the caller started waiting for a person), and how many offers so far. */
+  offeredAt: string | null;
+  offerRound: number;
+  /** For a call an outbound job placed: which job and attempt. Never the phone number. */
+  outbound: OutboundAttempt | null;
+  /** Ended calls: when, and how long from creation to end. */
+  endedAt: string | null;
+  durationMs: number | null;
+  /** Increases with every accepted event: a newer summary of the same call has a higher version. */
+  version: number;
 }
 export const summarize = (c: CallRecord): CallSummary => ({
   id: c.id,
@@ -36,13 +48,100 @@ export const summarize = (c: CallRecord): CallSummary => ({
   createdAt: c.createdAt.toISOString(),
   updatedAt: c.updatedAt.toISOString(),
   pack: c.pack,
+  lastAttempt: c.lastAttempt,
+  offeredAt: c.offeredAt?.toISOString() ?? null,
+  offerRound: c.offerRound,
+  outbound: c.outbound,
+  // Nothing changes an ended call, so its last update is when it ended.
+  endedAt: c.state === 'ended' ? c.updatedAt.toISOString() : null,
+  durationMs: c.state === 'ended' ? Math.max(0, c.updatedAt.getTime() - c.createdAt.getTime()) : null,
+  version: c.version,
 });
+
+/** A page of call history and where the next page starts (null: this was the last). */
+export interface CallPage {
+  calls: CallSummary[];
+  nextCursor: string | null;
+}
+const encodeCursor = (c: CallRecord) => Buffer.from(JSON.stringify({ t: c.createdText, id: c.id })).toString('base64url');
+export function decodeCursor(cursor: string): { createdText: string; id: string } | undefined {
+  try {
+    const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { t?: unknown; id?: unknown };
+    // t is Postgres's own text for created_at, to the microsecond: digits, separators and an offset only.
+    if (typeof v.t !== 'string' || typeof v.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(v.id) || !/^\d{4}-\d{2}-\d{2}[ T][\d:.]+([+-]\d{2}(:?\d{2})?)?$/.test(v.t)) return undefined;
+    return { createdText: v.t, id: v.id };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A worker as operations sees it: its own report when it sends one, its drain, and the calls it interprets. */
+export interface WorkerInfo {
+  id: string;
+  role: string;
+  slots: number | null;
+  load: number | null;
+  /** ISO time the drain began, or null. */
+  drainingSince: string | null;
+  /** ISO time of the worker's own last report, or null if it never reported (it is known only from heartbeats). */
+  reportedAt: string | null;
+  calls: Array<{ callId: string; attempt: number; role: 'interpreter' | 'standby' }>;
+}
 
 export type ClaimResult =
   | { status: 'ok'; call: CallSummary; url: string; token: string }
   | { status: 'conflict'; call: CallSummary; reason: string };
 
 const WITH_OPERATOR: readonly CallState[] = ['claimed', 'bridging', 'live', 'degraded'];
+
+export class BadCursor extends Error {}
+
+/** The last four digits of a phone number: all a screen may ever show of one. */
+export const lastFour = (phone: string): string => phone.replace(/\D/g, '').slice(-4);
+
+export interface TimelineEvent {
+  seq: number;
+  /** For display and links: built from type and seq. The stored event id is never returned. */
+  displayId: string;
+  type: string;
+  accepted: boolean;
+  rejectReason: string | null;
+  occurredAt: string;
+  recordedAt: string;
+  /** The event's own fields, without brief/facts unless asked for, and with phone reduced to phoneLast4. */
+  fields: Record<string, unknown>;
+  /** The event holds health details (a brief, facts, or a phone number), shown or not. */
+  hasDetail: boolean;
+}
+
+export interface StageSet {
+  stt: number | null;
+  commit: number | null;
+  llm: number | null;
+  tts: number | null;
+  queue: number | null;
+  total: number | null;
+}
+export interface StageReport {
+  rows: Array<{ direction: string; stage: string; ms: number; recordedAt: string }>;
+  medians: Record<string, StageSet>;
+  p95: Record<string, StageSet>;
+}
+
+export interface CallbackItem {
+  seq: number;
+  callId: string;
+  requestedAt: string;
+  when: string;
+  language: string | null;
+  phoneLast4: string;
+  status: 'open' | 'done';
+  doneAt: string | null;
+}
+export interface Probe {
+  status: 'up' | 'down';
+  ms: number;
+}
 
 /**
  * How long a drain stands before calls are handed over: the worker polls its flag every second and
@@ -77,6 +176,11 @@ export class Desk {
     /** Encrypted secrets for pack tools. */
     readonly secrets?: Secrets,
   ) {}
+
+  /** Whether this API can queue outbound calls at all. */
+  get outboundConfigured(): boolean {
+    return this.outbound !== undefined;
+  }
 
   /** Pins a call to its pack's active version, once; the record is re-read so the pin goes out with it. */
   private async pinned(call: CallRecord): Promise<CallRecord> {
@@ -119,7 +223,7 @@ export class Desk {
   }
 
   async outboundJobs() {
-    return (await this.outbound?.queue.jobs()) ?? [];
+    return (await this.outbound?.queue.jobs(new Date(this.now()))) ?? [];
   }
 
   /** The intake asks for the number to dial. Exactly one intake per attempt gets it. */
@@ -163,10 +267,18 @@ export class Desk {
   }
 
   async claim(id: string, operatorId: string): Promise<ClaimResult> {
-    const result = await this.apply(id, { type: 'claimed', operatorId }, `claim-${operatorId}`);
+    // One claim per operator per offer per interpreter generation: a retry or reload deduplicates, and a
+    // claim after this operator released the call is a new event that applies.
+    const before = await this.store.get(id);
+    const result = await this.apply(id, { type: 'claimed', operatorId }, `claim-${operatorId}-${before.offerRound}-${before.bridgeAttempt}`);
     let call = result.call;
     const mine = call.operatorId === operatorId && WITH_OPERATOR.includes(call.state);
-    if (result.status === 'rejected' && !mine) return { status: 'conflict', call: summarize(call), reason: result.reason };
+    // A duplicate is only a success when the call is still this operator's: an earlier accepted claim with
+    // the same id, since released, must not hand out a token for a call nobody holds.
+    if (result.status !== 'applied' && !mine) {
+      const reason = result.status === 'rejected' ? result.reason : 'the call is not held by you';
+      return { status: 'conflict', call: summarize(call), reason };
+    }
     if (result.status === 'applied') call = (await this.requestInterpreter(call)) ?? call;
     // A repeated claim by the same operator (a retry or a reloaded tab) gets a fresh token.
     return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId) };
@@ -176,8 +288,179 @@ export class Desk {
     return this.apply(id, { type: 'released', operatorId }, `released-${operatorId}-${(await this.store.get(id)).bridgeAttempt}`);
   }
 
-  async hangup(id: string, reason: string): Promise<ApplyResult> {
-    return this.apply(id, { type: 'hangup', reason }, 'hangup');
+  /**
+   * Ends the call. From the desk, `operatorId` says who: the state machine refuses it when another
+   * operator holds the call. Whichever hangup applies first ends it; the rest are refused.
+   */
+  async hangup(id: string, reason: string, operatorId?: string): Promise<ApplyResult> {
+    // A desk hangup has its own id per operator: one refused for another's call never stands in for the holder's.
+    return this.apply(id, { type: 'hangup', reason, ...(operatorId ? { operatorId } : {}) }, operatorId ? `hangup-${operatorId}` : 'hangup');
+  }
+
+  /** Any call, open or ended. Throws CallNotFound. */
+  async call(id: string): Promise<CallSummary> {
+    return summarize(await this.store.get(id));
+  }
+
+  /** The call history, newest first, a page at a time. */
+  async history(q: Omit<CallQuery, 'after'> & { cursor?: string }): Promise<CallPage> {
+    const { cursor, ...rest } = q;
+    const limit = Math.min(Math.max(q.limit ?? 50, 1), 200);
+    const after = cursor ? decodeCursor(cursor) : undefined;
+    if (cursor && !after) throw new BadCursor();
+    const rows = await this.store.list({ ...rest, ...(after ? { after } : {}), limit: limit + 1 });
+    const page = rows.slice(0, limit);
+    return { calls: page.map(summarize), nextCursor: rows.length > limit && page.length ? encodeCursor(page.at(-1)!) : null };
+  }
+
+  /**
+   * The call's timeline for the audit screen. Never the raw event id (a callback's carries the phone);
+   * a callback's phone is cut to its last four digits; the brief and facts (health details) come only
+   * with `detail`.
+   */
+  async events(id: string, detail = false): Promise<TimelineEvent[]> {
+    await this.store.get(id); // 404 for a call that does not exist
+    return (await this.store.events(id)).map((e) => {
+      const fields: Record<string, unknown> = { ...e.payload };
+      let hasDetail = false;
+      for (const key of ['brief', 'facts']) {
+        if (!(key in fields)) continue;
+        hasDetail = true;
+        if (!detail) delete fields[key];
+      }
+      if ('phone' in fields) {
+        hasDetail = true;
+        fields.phoneLast4 = lastFour(String(fields.phone));
+        delete fields.phone;
+      }
+      return {
+        seq: e.seq,
+        displayId: `${e.type}-${e.seq}`,
+        type: e.type,
+        accepted: e.accepted,
+        rejectReason: e.rejectReason,
+        occurredAt: e.occurredAt.toISOString(),
+        recordedAt: e.recordedAt.toISOString(),
+        fields,
+        hasDetail,
+      };
+    });
+  }
+
+  async toolCalls(id: string) {
+    await this.store.get(id);
+    return (await this.store.toolCalls(id)).map((t) => ({ ...t, recordedAt: t.recordedAt.toISOString() }));
+  }
+
+  /** Stage timings: every row, and per direction the median and 95th percentile of each stage (null: no data). */
+  async stages(id: string): Promise<StageReport> {
+    await this.store.get(id);
+    const { rows, summary } = await this.store.stages(id);
+    const empty = (): StageSet => ({ stt: null, commit: null, llm: null, tts: null, queue: null, total: null });
+    const medians: Record<string, StageSet> = { caller: empty(), operator: empty() };
+    const p95: Record<string, StageSet> = { caller: empty(), operator: empty() };
+    for (const r of summary) {
+      if (!(r.stage in empty())) continue;
+      (medians[r.direction] ??= empty())[r.stage as keyof StageSet] = Math.round(r.p50);
+      (p95[r.direction] ??= empty())[r.stage as keyof StageSet] = Math.round(r.p95);
+    }
+    return { rows: rows.map((r) => ({ ...r, recordedAt: r.recordedAt.toISOString() })), medians, p95 };
+  }
+
+  /** Callback requests for staff. The phone never leaves the API whole: its last four digits only. */
+  async callbacks(status?: 'open' | 'done'): Promise<CallbackItem[]> {
+    return (await this.store.callbacks(status)).map((c) => ({
+      seq: c.seq,
+      callId: c.callId,
+      requestedAt: c.requestedAt.toISOString(),
+      when: c.when,
+      language: c.language,
+      phoneLast4: lastFour(c.phone),
+      status: c.doneAt ? 'done' : 'open',
+      doneAt: c.doneAt?.toISOString() ?? null,
+    }));
+  }
+
+  /** Null when `seq` is not a callback request. */
+  async markCallback(seq: number, status: 'open' | 'done'): Promise<{ status: 'open' | 'done'; doneAt: string | null } | null> {
+    const r = await this.store.markCallback(seq, status === 'done');
+    return r ? { status, doneAt: r.doneAt?.toISOString() ?? null } : null;
+  }
+
+  async outboundJob(jobId: string) {
+    if (!this.outbound) return null;
+    const job = await this.outbound.queue.job(jobId, new Date(this.now()), this.outbound.allowlist);
+    if (!job) return null;
+    const { callIds, ...rest } = job;
+    return { ...rest, calls: (await this.store.byIds(callIds)).map(summarize) };
+  }
+
+  /** Workers known from their own reports, their heartbeats and their drains. Counts and ids only. */
+  async workers(): Promise<WorkerInfo[]> {
+    const [reports, beats, drains] = await Promise.all([this.liveness.reports(), this.liveness.beats(), this.liveness.drains()]);
+    const byId = new Map<string, WorkerInfo>();
+    const of = (id: string, role = 'interpreter'): WorkerInfo => {
+      let w = byId.get(id);
+      if (!w) byId.set(id, (w = { id, role, slots: null, load: null, drainingSince: null, reportedAt: null, calls: [] }));
+      return w;
+    };
+    for (const r of reports as Array<{ workerId: string } & WorkerReport>) {
+      const w = of(r.workerId, r.role);
+      w.role = r.role;
+      w.slots = r.slots;
+      w.load = r.load;
+      w.reportedAt = new Date(r.at).toISOString();
+    }
+    for (const b of beats) {
+      if (b.role === 'intake' || !b.stamp.workerId) continue; // intake beats carry no worker id
+      of(b.stamp.workerId).calls.push({ callId: b.callId, attempt: b.stamp.attempt, role: b.role });
+    }
+    for (const d of drains) of(d.workerId).drainingSince = new Date(d.since).toISOString();
+    return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  /** A worker's own report of its capacity, with its drain poll. */
+  reportWorker(workerId: string, r: Omit<WorkerReport, 'at'>): Promise<void> {
+    return this.liveness.report(workerId, { ...r, at: this.now() });
+  }
+
+  async drainingSince(workerId: string): Promise<number | undefined> {
+    return this.liveness.drainingSince(workerId);
+  }
+
+  /** Service probes for operations: each up or down, with how long it took. Never a value or a credential. */
+  async probe(): Promise<{ postgres: Probe; redis: Probe; livekit: Probe & { rooms?: number } }> {
+    const time = async <T>(run: () => Promise<T>): Promise<{ ok: boolean; ms: number; value?: T }> => {
+      const t0 = performance.now();
+      try {
+        const value = await run();
+        return { ok: true, ms: Math.round(performance.now() - t0), value };
+      } catch {
+        return { ok: false, ms: Math.round(performance.now() - t0) };
+      }
+    };
+    const [pg, redis, lk] = await Promise.all([
+      time(() => this.store.pool.query('SELECT 1')),
+      time(() => this.liveness.ping()),
+      time(async () => {
+        const rooms = await this.lk.callRooms();
+        if (!rooms) throw new Error('LiveKit could not be asked');
+        return rooms;
+      }),
+    ]);
+    return {
+      postgres: { status: pg.ok ? 'up' : 'down', ms: pg.ms },
+      redis: { status: redis.ok ? 'up' : 'down', ms: redis.ms },
+      livekit: { status: lk.ok ? 'up' : 'down', ms: lk.ms, ...(lk.value ? { rooms: lk.value.length } : {}) },
+    };
+  }
+
+  /** Call rooms with a caller that the desk has no call for (the intake never answered). */
+  async unansweredRooms(): Promise<number | null> {
+    const rooms = await this.lk.callRooms();
+    if (!rooms) return null;
+    const known = await this.store.knownRooms(rooms.map((r) => r.name));
+    return rooms.filter((r) => r.hasCaller && !known.has(r.name)).length;
   }
 
   /**

@@ -14,6 +14,11 @@ import type pg from 'pg';
 
 export class SecretNotFound extends Error {}
 export class SecretsUnavailable extends Error {}
+/** A create (If-None-Match: *) for a name that exists, or a replace (If-Match: *) for one that does not. */
+export class SecretPrecondition extends Error {}
+
+/** upsert: create or rotate. create: only if the name is free. replace: only if it exists. */
+export type SetMode = 'upsert' | 'create' | 'replace';
 
 export interface MasterKey {
   id: string;
@@ -62,22 +67,40 @@ export class Secrets {
     private readonly onChange: (name: string) => Promise<void> = async () => {},
   ) {}
 
+  /** Whether a master key is loaded, so secrets can be stored and read. */
+  get ready(): boolean {
+    return this.master !== undefined;
+  }
+
   private key(): MasterKey {
     if (!this.master) throw new SecretsUnavailable('SECRETS_KEY is not set: secrets cannot be stored or read');
     return this.master;
   }
 
-  /** Creates or rotates. The value is never stored or logged in the clear. */
-  async set(name: string, value: string): Promise<void> {
+  /**
+   * Creates or rotates. The value is never stored or logged in the clear. `mode` makes the write
+   * conditional, in one statement, so a create can never silently rotate a secret someone else made.
+   */
+  async set(name: string, value: string, mode: SetMode = 'upsert'): Promise<void> {
     if (!SECRET_NAME.test(name)) throw new Error('secret names: lowercase letters, digits and dashes, 3 to 64 characters');
     if (!value || value.length > 4096) throw new Error('a secret value must be 1 to 4096 characters');
     const s = seal(this.key(), name, value);
-    await this.pool.query(
-      `INSERT INTO secrets (name, ciphertext, nonce, tag, key_id) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (name) DO UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce, tag = excluded.tag,
-                                        key_id = excluded.key_id, rotated_at = now()`,
-      [name, s.ciphertext, s.nonce, s.tag, s.keyId],
-    );
+    const args = [name, s.ciphertext, s.nonce, s.tag, s.keyId];
+    if (mode === 'replace') {
+      const { rowCount } = await this.pool.query(
+        'UPDATE secrets SET ciphertext = $2, nonce = $3, tag = $4, key_id = $5, rotated_at = now() WHERE name = $1',
+        args,
+      );
+      if (!rowCount) throw new SecretPrecondition(`no secret named ${name} to replace`);
+    } else {
+      const { rowCount } = await this.pool.query(
+        `INSERT INTO secrets (name, ciphertext, nonce, tag, key_id) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (name) DO ${mode === 'create' ? 'NOTHING' : `UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce, tag = excluded.tag,
+                                          key_id = excluded.key_id, rotated_at = now()`}`,
+        args,
+      );
+      if (!rowCount) throw new SecretPrecondition(`a secret named ${name} already exists`);
+    }
     await this.onChange(name);
   }
 

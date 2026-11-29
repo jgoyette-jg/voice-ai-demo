@@ -111,3 +111,16 @@ it('an operator can take a call over from the AI before it asks for a person', (
   expect(c).toMatchObject({ state: 'claimed', operatorId: 'op', brief: null });
   expect(transition(run(newCall(), { type: 'dialing' }), ev({ type: 'claimed', operatorId: 'op' })).ok).toBe(false);
 });
+
+describe('hangup from the desk', () => {
+  it('an operator cannot end a call another operator holds; the holder and the caller can', () => {
+    const held = live();
+    expect(transition(held, ev({ type: 'hangup', reason: 'operator', operatorId: 'op2' }))).toEqual({ ok: false, reason: 'you do not hold this call' });
+    expect(transition(held, ev({ type: 'hangup', reason: 'operator', operatorId: 'op1' }))).toMatchObject({ ok: true, call: { state: 'ended' } });
+    expect(transition(held, ev({ type: 'hangup', reason: 'caller' }))).toMatchObject({ ok: true });
+  });
+  it('a call nobody holds can be ended by any operator', () => {
+    const offered = run(newCall(), ...PATH.slice(0, 3));
+    expect(transition(offered, ev({ type: 'hangup', reason: 'operator', operatorId: 'op2' }))).toMatchObject({ ok: true });
+  });
+});
