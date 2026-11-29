@@ -31,7 +31,8 @@
     "eval:speakerphone": "tsx --env-file=.env eval/sim/speakerphone.ts",
     "eval:s2s": "tsx --env-file=.env eval/interp/s2s.ts",
     "preflight": "tsx --env-file=.env scripts/preflight.ts",
-    "demo:call": "tsx --env-file=.env eval/sim/panelDemo.ts"
+    "demo:call": "tsx --env-file=.env eval/sim/panelDemo.ts",
+    "eval:conversation": "tsx --env-file=.env eval/sim/conversation.ts"
   },
   "devDependencies": {
     "@livekit/protocol": "1.54.1",
