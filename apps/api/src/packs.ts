@@ -1,4 +1,4 @@
-import { allowedWebhookHosts, BUILT_IN, type Pack, type PackBody, validatePack } from '@desk/packs';
+import { allowedWebhookHosts, BUILT_IN, type Pack, type PackBody, secretsUsed, validatePack } from '@desk/packs';
 import type pg from 'pg';
 
 export interface PackSummary {
@@ -25,7 +25,18 @@ export class Packs {
     private readonly pool: pg.Pool,
     private readonly onChange: (id: string, version: number) => Promise<void> = async () => {},
     private readonly allowedHosts: ReadonlySet<string> = allowedWebhookHosts(),
+    /** Which of these secret names exist; a pack may only refer to stored secrets. */
+    private readonly secretsExist: (names: string[]) => Promise<Set<string>> = async () => new Set(),
   ) {}
+
+  /** Everything validatePack checks, plus that every secret a webhook tool names is stored. */
+  async check(body: unknown): Promise<string[]> {
+    const issues = this.validate(body);
+    if (issues.length) return issues;
+    const names = secretsUsed(body as PackBody);
+    const have = await this.secretsExist(names);
+    return names.filter((n) => !have.has(n)).map((n) => `secret "${n}" does not exist: add it under Secrets before publishing`);
+  }
 
   /** The packs the code ships with, as version 1, if the database has none yet. Idempotent. */
   async seed(): Promise<void> {
@@ -88,7 +99,7 @@ export class Packs {
   /** Validates, writes the next version, makes it active, and announces it. A new pack id starts at 1. */
   async publish(id: string, body: unknown, note?: string): Promise<{ version: number }> {
     if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) throw new PackInvalid(['pack id: lowercase letters, digits and dashes']);
-    const issues = this.validate(body);
+    const issues = await this.check(body);
     if (issues.length) throw new PackInvalid(issues);
     const c = await this.pool.connect();
     let version: number;

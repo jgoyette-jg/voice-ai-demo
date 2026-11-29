@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { CallSummary, Desk } from './desk.ts';
 import { DIAL_OUTCOMES } from './outbound.ts';
 import { PackInvalid, PackNotFound } from './packs.ts';
+import { SECRET_NAME, SecretNotFound, SecretsUnavailable } from './secrets.ts';
 import { CallNotFound } from './store.ts';
 
 const OperatorBody = z.object({ operatorId: z.string().regex(/^[\w.-]{1,64}$/) });
@@ -157,7 +158,39 @@ export function buildApp(desk: Desk, internalToken: string): FastifyInstance {
     const { id, version } = PackVersion.parse(req.params);
     return packErrors(reply, () => packs().version(id, version));
   });
-  app.post('/api/packs/:id/validate', async (req) => ({ issues: packs().validate((req.body as { body?: unknown })?.body) }));
+  app.post('/api/packs/:id/validate', async (req) => ({ issues: await packs().check((req.body as { body?: unknown })?.body) }));
+
+  // Secrets for pack tools: people set, rotate and remove them, and see names and dates; values never come back.
+  const secrets = () => {
+    if (!desk.secrets) throw new Error('secrets are not configured');
+    return desk.secrets;
+  };
+  const SecretName = z.object({ name: z.string().regex(SECRET_NAME) });
+  const secretErrors = async (reply: FastifyReply, run: () => Promise<unknown>) => {
+    try {
+      return await run();
+    } catch (err) {
+      if (err instanceof SecretNotFound) return reply.code(404).send({ error: `no such secret: ${err.message}` });
+      if (err instanceof SecretsUnavailable) return reply.code(503).send({ error: err.message });
+      throw err;
+    }
+  };
+  app.get('/api/secrets', async (_req, reply) => secretErrors(reply, () => secrets().list()));
+  app.put('/api/secrets/:name', async (req, reply) => {
+    const { name } = SecretName.parse(req.params);
+    const { value } = z.object({ value: z.string().min(1).max(4096) }).parse(req.body);
+    return secretErrors(reply, async () => (await secrets().set(name, value), { ok: true }));
+  });
+  app.delete('/api/secrets/:name', async (req, reply) => {
+    const { name } = SecretName.parse(req.params);
+    return secretErrors(reply, async () => ((await secrets().delete(name)) ? { ok: true } : reply.code(404).send({ error: 'no such secret' })));
+  });
+  // Workers only (internal token): the value, recorded with the call and worker that asked.
+  app.get('/internal/secrets/:name', async (req, reply) => {
+    const { name } = SecretName.parse(req.params);
+    const q = z.object({ callId: z.string().uuid().optional(), worker: z.string().max(100).optional() }).parse(req.query);
+    return secretErrors(reply, async () => ({ value: await secrets().retrieve(name, q) }));
+  });
   app.post('/api/packs/:id', async (req, reply) => {
     const { body, note } = z.object({ body: z.unknown(), note: z.string().max(200).optional() }).parse(req.body);
     return packErrors(reply, () => packs().publish(PackId.parse(req.params).id, body, note));

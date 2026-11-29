@@ -4,6 +4,7 @@ import { normalize } from '@desk/domain';
 import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
 import { Packs } from './packs.ts';
+import { masterKeyFromEnv, Secrets } from './secrets.ts';
 import { defaultPackId } from '@desk/packs';
 import { liveKit } from './livekit.ts';
 import { connectRedis, redisBus, redisLease, redisLiveness } from './shared.ts';
@@ -20,7 +21,10 @@ await store.migrate();
 const redis = await connectRedis(env('REDIS_URL'));
 // Workers subscribe to this: a publish or rollback is fetched before the next call needs it.
 const packChanges = redisBus<{ id: string; version: number }>(redis, 'desk:packs');
-const packs = new Packs(store.pool, (id, version) => packChanges.publish({ id, version }));
+// Secrets for pack tools: sealed with SECRETS_KEY; a rotation is announced so workers drop the old value.
+const secretChanges = redisBus<{ name: string }>(redis, 'desk:secrets');
+const secrets = new Secrets(store.pool, masterKeyFromEnv(), (name) => secretChanges.publish({ name }));
+const packs = new Packs(store.pool, (id, version) => packChanges.publish({ id, version }), undefined, (names) => secrets.exists(names));
 await packs.seed();
 const desk = new Desk(
   store,
@@ -30,6 +34,7 @@ const desk = new Desk(
   redisBus(redis, 'desk:calls'),
   { queue: new Outbound(store.pool), allowlist: dialAllowlist() },
   { store: packs, packId: defaultPackId() },
+  secrets,
 );
 
 /**

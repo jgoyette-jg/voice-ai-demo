@@ -33,7 +33,8 @@
     "preflight": "tsx --env-file=.env scripts/preflight.ts",
     "demo:call": "tsx --env-file=.env eval/sim/panelDemo.ts",
     "eval:conversation": "tsx --env-file=.env eval/sim/conversation.ts",
-    "eval:packs": "tsx --env-file=.env eval/sim/livePacks.ts"
+    "eval:packs": "tsx --env-file=.env eval/sim/livePacks.ts",
+    "eval:secrets": "tsx --env-file=.env eval/sim/secretsCheck.ts"
   },
   "devDependencies": {
     "@livekit/agents": "1.10.1",

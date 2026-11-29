@@ -1,5 +1,6 @@
 import { allowedWebhookHosts, type ToolSpec } from '@desk/packs';
 import { createHmac } from 'node:crypto';
+import type { SecretLookup } from '@desk/interpreter/secrets.ts';
 
 const MAX_RESPONSE_BYTES = 16 * 1024;
 
@@ -21,12 +22,16 @@ export const sign = (secret: string, timestamp: string, body: string) => createH
  * A tool a pack defines as an HTTPS endpoint. Publishing already checked the URL; every call checks it
  * again against this worker's own allowlist, because a pack is data and this is where it leaves the system.
  */
-export function webhookExecute(spec: ToolSpec & { handler: { kind: 'webhook' } }, pack: { id: string; version: number }) {
+export function webhookExecute(spec: ToolSpec & { handler: { kind: 'webhook' } }, pack: { id: string; version: number }, secretOf: SecretLookup) {
   return async (args: unknown, ctx: { callId: string; language(): string; phase(): string }, signal: AbortSignal): Promise<Record<string, unknown>> => {
     const url = new URL(spec.handler.url);
     if (!allowedWebhookHosts().has(url.hostname)) throw new Error(`${url.hostname} is not an allowed webhook host on this worker`);
-    const secret = process.env[spec.handler.secretEnv];
-    if (!secret) throw new Error('this tool is not configured (its signing secret is missing)');
+    let secret: string;
+    try {
+      secret = await secretOf(spec.handler.secret, ctx.callId);
+    } catch (err) {
+      throw new Error(`this tool is not configured (${err instanceof Error ? err.message : 'its secret is unavailable'})`);
+    }
 
     const body = JSON.stringify({
       tool: spec.name,
@@ -37,7 +42,12 @@ export function webhookExecute(spec: ToolSpec & { handler: { kind: 'webhook' } }
     const timestamp = String(Math.floor(Date.now() / 1000));
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-desk-timestamp': timestamp, 'x-desk-signature': `sha256=${sign(secret, timestamp, body)}` },
+      headers: {
+        'content-type': 'application/json',
+        ...(spec.handler.auth === 'bearer'
+          ? { authorization: `Bearer ${secret}` }
+          : { 'x-desk-timestamp': timestamp, 'x-desk-signature': `sha256=${sign(secret, timestamp, body)}` }),
+      },
       body,
       signal,
       redirect: 'error', // a redirect could leave the allowlist

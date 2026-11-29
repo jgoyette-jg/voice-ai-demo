@@ -25,7 +25,6 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   port = (server.address() as { port: number }).port;
   process.env.WEBHOOK_ALLOWED_HOSTS = '127.0.0.1';
-  process.env.TEST_HOOK_SECRET = 'test-secret-not-real';
 });
 afterAll(() => new Promise<void>((r) => server.close(() => r())));
 beforeEach(() => {
@@ -41,7 +40,7 @@ const spec = (over: Partial<ToolSpec> = {}): ToolSpec => ({
   effect: 'read',
   enabled: true,
   timeoutMs: 1000,
-  handler: { kind: 'webhook', url: `http://127.0.0.1:${port}/hooks/appointment`, secretEnv: 'TEST_HOOK_SECRET' },
+  handler: { kind: 'webhook', url: `http://127.0.0.1:${port}/hooks/appointment`, secret: 'test-hook', auth: 'hmac' },
   ...over,
 });
 
@@ -57,9 +56,16 @@ const context = {
   requestEnd: () => {},
   leaving: () => false,
 };
+/** Stands in for the worker's secret retrieval: one stored secret, and who asked for it. */
+const lookups: Array<{ name: string; callId?: string }> = [];
+const secretOf = async (name: string, callId?: string) => {
+  lookups.push({ name, ...(callId ? { callId } : {}) });
+  if (name !== 'test-hook') throw new Error(`secret "${name}" does not exist`);
+  return 'test-secret-not-real';
+};
 async function call(s: ToolSpec, args: unknown = { day: 'jueves' }) {
   const body = { ...BUILT_IN.clinic!, tools: [s] };
-  const [tool] = intakeRegistry(body, { id: 'clinic', version: 7 }).forPhase('intake', context as never);
+  const [tool] = intakeRegistry(body, { id: 'clinic', version: 7 }, secretOf).forPhase('intake', context as never);
   try {
     return { ok: true as const, result: await tool!.execute(args as never, { toolCallId: 't1', ctx: {} as never, abortSignal: new AbortController().signal }) };
   } catch (err) {
@@ -108,15 +114,28 @@ describe('a webhook tool', () => {
   }
 
   it('refuses a host this worker does not allow, whatever the pack says, without sending anything', async () => {
-    const r = await call(spec({ handler: { kind: 'webhook', url: `http://localhost:${port}/x`, secretEnv: 'TEST_HOOK_SECRET' } }));
+    const r = await call(spec({ handler: { kind: 'webhook', url: `http://localhost:${port}/x`, secret: 'test-hook', auth: 'hmac' } }));
     expect(!r.ok && r.error).toMatch(/not an allowed webhook host/);
     expect(received).toHaveLength(0);
   });
 
-  it('refuses to run without its signing secret, without sending anything', async () => {
-    const r = await call(spec({ handler: { kind: 'webhook', url: `http://127.0.0.1:${port}/x`, secretEnv: 'MISSING_SECRET_VAR' } }));
-    expect(!r.ok && r.error).toMatch(/signing secret is missing/);
+  it('refuses to run when its secret is not stored, without sending anything', async () => {
+    const r = await call(spec({ handler: { kind: 'webhook', url: `http://127.0.0.1:${port}/x`, secret: 'gone-hook', auth: 'hmac' } }));
+    expect(!r.ok && r.error).toContain('not configured (secret "gone-hook" does not exist)');
     expect(received).toHaveLength(0);
+  });
+
+  it('retrieves its secret for the call it is serving', async () => {
+    lookups.length = 0;
+    await call(spec());
+    expect(lookups).toEqual([{ name: 'test-hook', callId: 'call-1' }]);
+  });
+
+  it('can send the secret as a bearer token instead of signing', async () => {
+    const r = await call(spec({ handler: { kind: 'webhook', url: `http://127.0.0.1:${port}/x`, secret: 'test-hook', auth: 'bearer' } }));
+    expect(r.ok).toBe(true);
+    expect(received[0]!.headers.authorization).toBe('Bearer test-secret-not-real');
+    expect(received[0]!.headers['x-desk-signature']).toBeUndefined();
   });
 
   it('a disabled tool is not offered to the model at all', () => {

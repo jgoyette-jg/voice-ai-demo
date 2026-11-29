@@ -6,6 +6,7 @@ import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
 import type { Packs } from './packs.ts';
+import type { Secrets } from './secrets.ts';
 import { type ApplyResult, type CallRecord, CallNotFound, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
@@ -73,6 +74,8 @@ export class Desk {
     private readonly outbound?: { queue: Outbound; allowlist: ReadonlySet<string> },
     /** Domain packs; calls are pinned to the active version of `packId` when they start. */
     readonly packs?: { store: Packs; packId: string },
+    /** Encrypted secrets for pack tools. */
+    readonly secrets?: Secrets,
   ) {}
 
   /** Pins a call to its pack's active version, once; the record is re-read so the pin goes out with it. */

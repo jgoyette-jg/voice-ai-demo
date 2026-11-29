@@ -3,6 +3,7 @@ import type { DeskClient } from '@desk/interpreter/deskClient.ts';
 import type { PackBody, ToolSpec } from '@desk/packs';
 import { type ToolDefinition, ToolRegistry } from '@desk/tools';
 import { z } from 'zod';
+import { type SecretLookup, workerSecrets } from '@desk/interpreter/secrets.ts';
 import { webhookExecute } from './webhook.ts';
 
 export type Lang = 'en' | 'es';
@@ -94,10 +95,10 @@ export const BUILTIN_HANDLERS: Record<string, Handler> = {
 };
 
 /** One tool from its pack spec: the wording and schema are the pack's, the action is a handler. */
-export function toolFromSpec(spec: ToolSpec, pack: { id: string; version: number }): ToolDefinition<IntakeContext, z.ZodObject, unknown> {
+export function toolFromSpec(spec: ToolSpec, pack: { id: string; version: number }, secretOf: SecretLookup = workerSecrets()): ToolDefinition<IntakeContext, z.ZodObject, unknown> {
   const parameters = z.fromJSONSchema(spec.parameters as never) as unknown as z.ZodObject;
   const base = { name: spec.name, description: spec.description, parameters, phases: spec.phases, effect: spec.effect, ...(spec.timeoutMs ? { timeoutMs: spec.timeoutMs } : {}) };
-  if (spec.handler.kind === 'webhook') return { ...base, execute: webhookExecute(spec as ToolSpec & { handler: { kind: 'webhook' } }, pack) as Handler['execute'] };
+  if (spec.handler.kind === 'webhook') return { ...base, execute: webhookExecute(spec as ToolSpec & { handler: { kind: 'webhook' } }, pack, secretOf) as Handler['execute'] };
   const handler = BUILTIN_HANDLERS[spec.handler.name];
   if (!handler) throw new Error(`tool ${spec.name}: no built-in handler "${spec.handler.name}"`);
   return { ...base, ...handler };
@@ -107,9 +108,13 @@ export function toolFromSpec(spec: ToolSpec, pack: { id: string; version: number
  * The intake's registry, built from the call's pack: its enabled tools, the leaving guard, and an audit
  * of every attempt (argument names only: values can carry health details).
  */
-export function intakeRegistry(body: PackBody, pack: { id: string; version: number } = { id: 'builtin', version: 0 }): ToolRegistry<IntakeContext> {
+export function intakeRegistry(
+  body: PackBody,
+  pack: { id: string; version: number } = { id: 'builtin', version: 0 },
+  secretOf: SecretLookup = workerSecrets(),
+): ToolRegistry<IntakeContext> {
   return new ToolRegistry<IntakeContext>(
-    body.tools.filter((t) => t.enabled !== false).map((t) => toolFromSpec(t, pack)),
+    body.tools.filter((t) => t.enabled !== false).map((t) => toolFromSpec(t, pack, secretOf)),
     {
       before: [({ context }) => (context.leaving() ? 'the call is being handed to a person' : undefined)],
       after: [

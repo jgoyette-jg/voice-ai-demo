@@ -8,7 +8,8 @@
  *   3. Call B starts: it must be pinned to the new version, hear the new greeting, use the webhook tool
  *      when asked about an appointment, and the service must receive a correctly signed request.
  *   4. Call A keeps its version. The original version is made active again at the end.
- * Needs `pnpm dev` with WEBHOOK_ALLOWED_HOSTS including 127.0.0.1 and DEMO_WEBHOOK_SECRET set.
+ * Needs `pnpm dev` with WEBHOOK_ALLOWED_HOSTS including 127.0.0.1 and SECRETS_KEY set. The test stores
+ * the webhook's secret through the API, as an operator would, and removes it at the end.
  *   tsx --env-file=.env eval/sim/livePacks.ts
  */
 import type { PackBody } from '@desk/packs';
@@ -25,8 +26,9 @@ const url = process.env.LIVEKIT_URL!;
 const key = process.env.LIVEKIT_API_KEY!;
 const secret = process.env.LIVEKIT_API_SECRET!;
 const http = url.replace(/^ws/, 'http');
-const HOOK_SECRET = process.env.DEMO_WEBHOOK_SECRET;
-if (!HOOK_SECRET) throw new Error('DEMO_WEBHOOK_SECRET is not set');
+// A fresh secret per run, stored the way an operator stores one: no deploy, no environment change.
+const HOOK_SECRET = (await import('node:crypto')).randomBytes(24).toString('hex');
+const SECRET_NAME = 'live-test-hook';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now();
 const T = () => `${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s`;
@@ -148,8 +150,15 @@ try {
     effect: 'read',
     timeoutMs: 3000,
     enabled: true,
-    handler: { kind: 'webhook', url: `http://127.0.0.1:${hookPort}/hooks/appointment`, secretEnv: 'DEMO_WEBHOOK_SECRET' },
+    handler: { kind: 'webhook', url: `http://127.0.0.1:${hookPort}/hooks/appointment`, secret: SECRET_NAME, auth: 'hmac' },
   });
+  // Publishing first, before the secret exists, must be refused; then store it and publish.
+  const refused = await post<{ issues?: string[] }>('/api/packs/clinic', { body: next, note: 'should be refused' });
+  check('a pack naming a secret that does not exist yet is refused', (refused.issues ?? []).some((i) => i.includes(SECRET_NAME)), refused.issues);
+  const stored = await fetch(`${API}/api/secrets/${SECRET_NAME}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: HOOK_SECRET }) });
+  check('the secret is stored through the API', stored.ok, stored.status);
+  const listed = await (await fetch(`${API}/api/secrets`)).text();
+  check('listing secrets never shows the value', listed.includes(SECRET_NAME) && !listed.includes(HOOK_SECRET), '');
   const published = await post<{ version?: number; issues?: string[] }>('/api/packs/clinic', { body: next, note: 'live test: new greeting and a webhook tool' });
   check('the new version is published while call A is in progress', typeof published.version === 'number', published);
   const v2 = published.version!;
@@ -186,6 +195,7 @@ try {
 } finally {
   // Leave the clinic as it was: the original version active again (the test version stays in history).
   await post('/api/packs/clinic/activate', { version: original.version }).catch(() => {});
+  await fetch(`${API}/api/secrets/${SECRET_NAME}`, { method: 'DELETE' }).catch(() => {});
   for (const r of roomsUsed) await rooms.deleteRoom(r).catch(() => {});
   service.close();
   console.log(failures ? `\n${failures} FAILED` : '\nALL PASS');

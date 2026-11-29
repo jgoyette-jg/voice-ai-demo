@@ -26,6 +26,7 @@ console.log('\nCredentials and numbers (presence only):');
 for (const name of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'INTERNAL_TOKEN', 'PHONE_NUMBER', 'SIP_OUTBOUND_TRUNK_ID', 'DATABASE_URL', 'REDIS_URL'])
   env[name] ? ok(`${name} set`) : warn(`${name} missing`, 'see .env.example');
 env.DIAL_ALLOWLIST ? ok(`DIAL_ALLOWLIST has ${env.DIAL_ALLOWLIST.split(',').filter((s) => s.trim()).length} number(s)`) : warn('DIAL_ALLOWLIST is empty: outbound calls can only ring our own number', 'add your test phone(s), comma-separated, to .env');
+env.SECRETS_KEY ? ok('SECRETS_KEY set (webhook tools can use stored secrets)') : warn('SECRETS_KEY missing: stored secrets cannot be read, so webhook tools fail', 'set it in .env (openssl rand -base64 32); keep the same key, or stored secrets become unreadable');
 env.OPENAI_API_KEY ? ok('OPENAI_API_KEY set (speech-to-speech comparison available)') : ok('OPENAI_API_KEY not set (only needed for the speech-to-speech engine)');
 
 console.log('\nServices:');

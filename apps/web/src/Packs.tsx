@@ -21,6 +21,71 @@ async function api<T>(path: string, init?: { method?: string; body?: unknown }):
   return { status: res.status, json: (await res.json().catch(() => ({}))) as T };
 }
 
+interface SecretInfo {
+  name: string;
+  rotatedAt: string;
+  recentUses: number;
+}
+
+/**
+ * Secrets that webhook tools name. Stored encrypted; a value can be set or replaced here, never read
+ * back. Workers retrieve values when a tool runs, and each retrieval is counted.
+ */
+function Secrets() {
+  const [list, setList] = useState<SecretInfo[]>([]);
+  const [name, setName] = useState('');
+  const [value, setValue] = useState('');
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const load = async () => {
+    const r = await api<SecretInfo[] | { error: string }>('/api/secrets');
+    if (Array.isArray(r.json)) setList(r.json);
+    else setMessage(r.json.error);
+  };
+  useEffect(() => void load(), []);
+  const save = async () => {
+    const r = await api<{ error?: string }>(`/api/secrets/${encodeURIComponent(name.trim())}`, { method: 'PUT', body: { value } });
+    setValue(''); // never kept in the page after it is sent
+    setMessage(r.status === 200 ? `Saved ${name.trim()}. Tools using it pick it up on their next call.` : (r.json.error ?? `Not saved (${r.status}).`));
+    if (r.status === 200) setName('');
+    await load();
+  };
+  const remove = async (n: string) => {
+    const r = await api(`/api/secrets/${encodeURIComponent(n)}`, { method: 'DELETE' });
+    setConfirming(null);
+    setMessage(r.status === 200 ? `Removed ${n}. Tools that name it stop working until it is set again.` : `Not removed (${r.status}).`);
+    await load();
+  };
+  return (
+    <div className="secrets">
+      <h3>Secrets</h3>
+      <ul className="versions">
+        {list.length === 0 && <li className="muted">None yet. Webhook tools name one to sign their requests.</li>}
+        {list.map((s) => (
+          <li key={s.name}>
+            <span className="mono">{s.name}</span>
+            <span className="muted">
+              set {new Date(s.rotatedAt).toLocaleDateString()} · used {s.recentUses}× today
+            </span>
+            <button className="link" onClick={() => setName(s.name)}>Replace</button>
+            {confirming === s.name ? (
+              <button onClick={() => void remove(s.name)}>Remove {s.name}?</button>
+            ) : (
+              <button className="link" onClick={() => setConfirming(s.name)}>Remove</button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="secret-form">
+        <input id="secret-name" placeholder="name, like claims-hook" value={name} onChange={(e) => setName(e.target.value)} />
+        <input id="secret-value" type="password" autoComplete="off" placeholder="value (never shown again)" value={value} onChange={(e) => setValue(e.target.value)} />
+        <button disabled={!name.trim() || !value} onClick={() => void save()}>Save</button>
+      </div>
+      {message && <p className="muted">{message}</p>}
+    </div>
+  );
+}
+
 /**
  * Packs, edited live: the JSON of the active version, checked before it is published. A publish is a new
  * version that the next call uses; calls in progress keep the version they started with.
@@ -97,6 +162,7 @@ export function PacksPage() {
             </span>
           </button>
         ))}
+        <Secrets />
         <h3>Versions</h3>
         <ul className="versions">
           {versions.map((v) => (

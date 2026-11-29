@@ -114,3 +114,7 @@ header nav { display: flex; gap: 4px; margin-left: 12px; }
 .editor .actions input { flex: 1; min-width: 180px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
 .issues { margin: 0; padding-left: 1.2em; color: var(--bad); font-size: 13px; display: grid; gap: 4px; }
 .editor .ok { color: var(--ok); margin: 0; }
+.secrets { display: grid; gap: 6px; }
+.secret-form { display: grid; gap: 6px; }
+.secret-form input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }

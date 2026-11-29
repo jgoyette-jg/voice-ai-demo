@@ -13,8 +13,10 @@ const Handler = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('webhook'),
     url: z.string().url(),
-    /** The name of an environment variable holding the signing secret. Never the secret itself. */
-    secretEnv: z.string().regex(/^[A-Z][A-Z0-9_]{2,63}$/, 'an environment variable name, like CLAIMS_WEBHOOK_SECRET'),
+    /** The name of a stored secret (Packs tab, Secrets). Never the value: packs are readable. */
+    secret: z.string().regex(/^[a-z][a-z0-9-]{2,63}$/, 'the name of a stored secret, like claims-webhook'),
+    /** hmac: sign each request with the secret. bearer: send it as an Authorization bearer token. */
+    auth: z.enum(['hmac', 'bearer']).default('hmac'),
   }),
 ]);
 
@@ -133,10 +135,16 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
       const url = new URL(t.handler.url);
       if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOCAL.has(url.hostname))) issues.push(`${at}.handler.url: must be https (plain http only for localhost)`);
       if (!allowedHosts.has(url.hostname)) issues.push(`${at}.handler.url: ${url.hostname} is not in WEBHOOK_ALLOWED_HOSTS`);
-      if (url.username || url.password) issues.push(`${at}.handler.url: no credentials in the URL; use secretEnv`);
+      if (url.username || url.password) issues.push(`${at}.handler.url: no credentials in the URL; store them as a secret`);
+      if (t.handler.auth === 'bearer' && url.protocol !== 'https:' && !LOCAL.has(url.hostname)) issues.push(`${at}.handler: a bearer token only over https`);
     }
   }
   return issues;
+}
+
+/** The secrets a pack's tools refer to, so publishing can refuse one that does not exist. */
+export function secretsUsed(body: PackBody): string[] {
+  return [...new Set(body.tools.flatMap((t) => (t.handler.kind === 'webhook' ? [t.handler.secret] : [])))];
 }
 
 export function allowedWebhookHosts(env = process.env.WEBHOOK_ALLOWED_HOSTS): Set<string> {

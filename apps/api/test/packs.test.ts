@@ -10,7 +10,7 @@ let packs: Packs;
 const announced: Array<{ id: string; version: number }> = [];
 beforeAll(async () => {
   ({ store, drop } = await testStore());
-  packs = new Packs(store.pool, async (id, version) => void announced.push({ id, version }), new Set(['hooks.example.com', 'localhost']));
+  packs = new Packs(store.pool, async (id, version) => void announced.push({ id, version }), new Set(['hooks.example.com', 'localhost']), async (names) => new Set(names.filter((n) => n === 'claims-hook')));
   await packs.seed();
 });
 afterAll(() => drop());
@@ -49,7 +49,7 @@ describe('what a publish refuses', () => {
   it('a webhook to a host that is not allowed, over plain http, or with credentials in the URL', async () => {
     const hook = (url: string) => {
       const b = clinic();
-      b.tools.push({ name: 'lookup_claim', description: 'Look up the status of an insurance claim by its number.', parameters: { type: 'object', properties: {} }, phases: ['intake'], effect: 'read', enabled: true, handler: { kind: 'webhook', url, secretEnv: 'CLAIMS_SECRET' } });
+      b.tools.push({ name: 'lookup_claim', description: 'Look up the status of an insurance claim by its number.', parameters: { type: 'object', properties: {} }, phases: ['intake'], effect: 'read', enabled: true, handler: { kind: 'webhook', url, secret: 'claims-hook', auth: 'hmac' } });
       return b;
     };
     expect((await issuesOf(hook('https://evil.example.net/x'))).join()).toMatch(/not in WEBHOOK_ALLOWED_HOSTS/);
@@ -57,6 +57,11 @@ describe('what a publish refuses', () => {
     expect((await issuesOf(hook('https://u:p@hooks.example.com/x'))).join()).toMatch(/no credentials in the URL/);
     expect(await issuesOf(hook('https://hooks.example.com/claims'))).toEqual([]);
     expect(await issuesOf(hook('http://localhost:9999/claims'))).toEqual([]); // development
+  });
+  it('a webhook that names a secret nobody has stored', async () => {
+    const b = clinic();
+    b.tools.push({ name: 'lookup_claim', description: 'Look up the status of an insurance claim by its number.', parameters: { type: 'object', properties: {} }, phases: ['intake'], effect: 'read', enabled: true, handler: { kind: 'webhook', url: 'https://hooks.example.com/c', secret: 'no-such-secret', auth: 'bearer' } });
+    expect(await issuesOf(b)).toEqual(['secret "no-such-secret" does not exist: add it under Secrets before publishing']);
   });
   it('a placeholder the template cannot fill, and a preamble that never names the person', async () => {
     const b = clinic();

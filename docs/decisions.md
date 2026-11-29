@@ -552,3 +552,34 @@ the model sees was checked unchanged for every existing tool. What a tool does i
 is refused, and a live call goes silent. `pnpm preflight` now makes one tiny request and says so. The
 interpretation and outbound simulations could not be rerun after it; the unit, real-model and live-pack
 checks above ran before it.
+
+## 15. Secrets are stored encrypted and retrieved by workers, not set in the environment
+
+Decision 14 had a webhook tool name an environment variable for its secret, which made every new
+webhook tool a deploy: not live at all. Secrets are now stored in Postgres, encrypted, and referenced by
+name from packs.
+
+- **Encryption.** AES-256-GCM with a fresh 96-bit nonce per write; the secret's name is the associated
+  data, so a ciphertext copied onto another name fails to decrypt. The master key (`SECRETS_KEY`) is the
+  only environment value, set once; its fingerprint is stored with each value, so the master key can be
+  rotated. In production the master key comes from a key management service, and the database never
+  sees it.
+- **People can write, not read.** The Packs tab (and `/api/secrets`) sets, replaces and removes secrets
+  and lists names, dates and use counts. No operator route returns a value.
+- **Workers retrieve.** `/internal/secrets/:name` (internal token only) decrypts and records the
+  retrieval with the call and worker. Workers keep a value in memory for five minutes; a rotation or
+  deletion is announced on Redis (`desk:secrets`) and the cached value is dropped at once.
+- **Packs name secrets.** A webhook tool says `secret: "claims-hook"` and `auth: "hmac"` (sign each
+  request) or `"bearer"` (send it as a token, https only). Publishing is refused while a named secret
+  does not exist.
+- **Alternative not taken:** the API signing on the worker's behalf, so a secret never leaves it. Safer
+  for HMAC, but it cannot serve services that want a bearer key, and it puts the API in every tool call.
+
+Verified: 15 unit tests (sealing round trip, a tampered byte, a ciphertext moved to another name, a
+different master key, no plaintext in the table, list without values, audited retrieval, rotation and
+deletion announced); webhook tests on named secrets including bearer auth; and live against the running
+API, Postgres and Redis (`eval/sim/secretsCheck.ts`, no model needed): refusal before the secret exists,
+no value without the internal token, one audited retrieval then the worker cache, a rotation reaching the
+worker through Redis with the next webhook signed with the new value, and a deletion stopping it at once.
+The full call test (`pnpm eval:packs`) stores its secret through the API now, but needs model credits
+to run again.
