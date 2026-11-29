@@ -2,6 +2,8 @@ import { normalize } from '@desk/domain';
 import { voice } from '@livekit/agents';
 import { type Room, RoomEvent } from '@livekit/rtc-node';
 import { SipClient, TwirpError } from 'livekit-server-sdk';
+import { makeAmdLLM, modelSource } from '@desk/interpreter/models.ts';
+import { AMD_PROMPT } from './amdPrompt.ts';
 import type { Lang } from './tools.ts';
 
 /** The callee's identity in the room: known before they exist, so the session and AMD can bind to it. */
@@ -60,10 +62,12 @@ export async function dialAndDetect(
   const detector = new voice.AMD(session, {
     participantIdentity: CALLEE,
     stt: null, // reuse the session's speech-to-text: one fewer connection per call
-    // Reuse the session's LLM too. Left unset, the detector picks gemini-3.1-flash-lite through LiveKit
-    // Inference whenever LiveKit credentials exist (always): outbound calls would spend Inference
-    // credits, and fail when they run out, even with MODELS=direct.
-    llm: null,
+    // A classifier LiveKit benchmarked for this, with the provider keys (models.ts), never the call's own
+    // chain: with GPT-5.4 mini a quarter of people waited ~19 s. Left unset in direct mode, the detector
+    // would pick an Inference model whenever LiveKit credentials exist, which is always.
+    llm: makeAmdLLM() ?? (modelSource() === 'direct' ? null : undefined),
+    // Spanish greetings: "¿Diga?" was "uncertain" with the SDK's English-only examples.
+    prompt: AMD_PROMPT,
     noSpeechTimeoutMs: 6000, // phone callees often answer and wait; shorter than the default
   });
   const verdict = detector.execute();

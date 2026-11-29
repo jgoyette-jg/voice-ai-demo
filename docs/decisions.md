@@ -643,3 +643,30 @@ which a single intake conversation can reach (each turn resends instructions, to
 
 Outbound agent tests now cover the clinic placing the call (`pnpm test:agent`, 11 tests: 11/11 twice on
 GPT-5.4 mini), and the outbound voice test passes 15/15.
+
+## 17. Answering-machine detection: a benchmarked classifier, Spanish examples, and a measured wait
+
+**Context.** We use the SDK's detector (`voice.AMD`). It reports once two gates open: a verdict (a
+short-greeting rule, or an LLM classifying the transcript) and a silence gate. One outbound test had a
+person wait 19 s after "¿Bueno?".
+
+**What was measured** (`pnpm eval:amd`: 16 people with 8 greetings, 3 machines, through the running
+desk). The fast rule never fires for us: it needs the speech to end before any transcript arrives, and
+the transcript always wins, so every verdict comes from the LLM. With the call's own LLM (GPT-5.4 mini,
+not on LiveKit's list of models benchmarked for this) and the SDK's English-only prompt, 4 of 16 people
+were called uncertain ("¿Diga?" twice, "¿Sí?", "Hola, buenas tardes") and waited out the 20 s timeout.
+
+**Decision.** The detector gets its own small classifier from that benchmarked list (GPT-4.1 mini with
+our OpenAI key; Gemini 3.1 Flash-Lite with Google's; the SDK default under Inference), and the SDK's
+prompt with Spanish examples and one rule: a short greeting alone is a person, because a machine does
+not stop after a word or two (`apps/intake/src/amdPrompt.ts`). Result: 16/16 people called human, the
+verdict 0.9 to 1.3 s after they stop speaking, the person hearing the agent 1.4 to 2.2 s after; the
+voicemail, full mailbox and phone menu all classified right.
+
+**The harness was wrong too.** The simulated callee sent no audio between utterances; a phone line
+always does, and end of speech is decided by hearing the silence after it. `eval/sim/callee.ts` now
+sends low line noise continuously, for every outbound test.
+
+**Not yet done.** Of the ~2 s a person waits, about half is the agent starting to speak after the
+verdict (rendering the opening). The opening is known before the call is answered (name and language),
+so it could be rendered while the phone rings, as the inbound greeting already is.

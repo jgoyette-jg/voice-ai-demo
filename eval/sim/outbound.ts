@@ -6,11 +6,9 @@
  * by this harness joining the room instead of ringing a phone. No real number is ever dialed here.
  *   tsx --env-file=.env eval/sim/outbound.ts
  */
-import { initializeLogger, stt as sttTypes } from '@livekit/agents';
-import { makeSTT } from '../../apps/interpreter/src/models.ts';
-import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
-import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
-import { synth } from '../models/synth.ts';
+import { initializeLogger } from '@livekit/agents';
+import { AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
+import { Callee, line } from './callee.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 const API = process.env.API_URL!;
@@ -50,97 +48,9 @@ async function queue(phone: string, extra: Record<string, unknown> = {}): Promis
   return ((await res.json()) as { jobId: string }).jobId;
 }
 
-/** The callee: joins as the SIP participant, speaks synthesized lines, transcribes what the agent says. */
-class Callee {
-  readonly room = new Room();
-  readonly heard: Array<{ at: number; text: string }> = [];
-  firstAgentAudio = 0;
-  private source?: AudioSource;
+const creds = { url, key, secret };
+const log = (m: string) => console.log(`${T()} ${m}`);
 
-  /**
-   * Joins as a real SIP leg does: at dial time, ringing, with its audio track already published.
-   * `answer()` then marks the call active, which is what the detector waits for.
-   */
-  async join(roomName: string, rate: number) {
-    const token = new AccessToken(key, secret, { identity: 'callee', ttl: 600, attributes: { 'sip.callStatus': 'ringing' } });
-    token.kind = 'sip';
-    token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canUpdateOwnMetadata: true });
-    this.room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _p, who) => {
-      if (track.kind === TrackKind.KIND_AUDIO && who.kind === ParticipantKind.AGENT) void this.listen(track).catch(() => {});
-    });
-    await this.room.connect(url, await token.toJwt(), { autoSubscribe: true, dynacast: false });
-    await this.mic(rate);
-  }
-  async answer() {
-    await this.room.localParticipant!.setAttributes({ 'sip.callStatus': 'active' });
-  }
-  private rate = 0;
-  /** The microphone opens at the rate of the first audio played (voices differ). */
-  private async mic(rate: number) {
-    if (this.source) {
-      if (rate !== this.rate) throw new Error(`mic is ${this.rate} Hz, audio is ${rate} Hz`);
-      return;
-    }
-    this.rate = rate;
-    this.source = new AudioSource(rate, 1);
-    await this.room.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack('mic', this.source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
-  }
-
-  private async listen(track: RemoteTrack) {
-    const stream = makeSTT({ language: 'es' }).stream();
-    void (async () => {
-      for await (const ev of stream) {
-        const text = ev.alternatives?.[0]?.text.trim();
-        if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT && text) {
-          this.heard.push({ at: Date.now(), text });
-          console.log(`${T()}   callee heard: "${text}"`);
-        }
-      }
-    })().catch(() => {});
-    for await (const frame of new AudioStream(track, { sampleRate: 16000, numChannels: 1 })) {
-      stream.pushFrame(frame);
-      if (!this.firstAgentAudio && frame.data.some((s) => Math.abs(s) > 800)) this.firstAgentAudio = Date.now();
-    }
-  }
-
-  async play(samples: Int16Array, rate: number) {
-    await this.mic(rate);
-    const n = rate / 100;
-    const start = performance.now();
-    for (let i = 0; i < samples.length; i += n) {
-      const chunk = new Int16Array(n);
-      chunk.set(samples.subarray(i, i + n));
-      await this.source!.captureFrame(new AudioFrame(chunk, rate, 1, n));
-      const wait = start + ((i + n) / rate) * 1000 - performance.now();
-      if (wait > 0) await sleep(wait);
-    }
-    return Date.now();
-  }
-  async say(text: string) {
-    const { samples, rate } = await line(text);
-    const ended = await this.play(samples, rate);
-    console.log(`${T()} callee said: "${text}"`);
-    return ended;
-  }
-  async beep() {
-    const rate = this.rate || 24000;
-    const s = new Int16Array(rate / 2);
-    for (let i = 0; i < s.length; i++) s[i] = Math.round(8000 * Math.sin((2 * Math.PI * 1000 * i) / rate));
-    return this.play(s, rate);
-  }
-  heardSince(t: number) {
-    return this.heard.filter((h) => h.at >= t).map((h) => h.text).join(' ');
-  }
-  agentsInRoom() {
-    return [...this.room.remoteParticipants.values()].filter((p) => p.kind === ParticipantKind.AGENT).length;
-  }
-}
-
-const cache = new Map<string, Awaited<ReturnType<typeof synth>>>();
-async function line(text: string) {
-  if (!cache.has(text)) cache.set(text, await synth('inworld/inworld-tts-2', 'Diego', 'es', text));
-  return cache.get(text)!;
-}
 const HELLO = '¿Bueno?';
 const GREETING = 'Hola, ha llamado al buzón de voz de María López. En este momento no puedo atender su llamada. Por favor, deje su nombre, su número y un breve mensaje después del tono, y le devolveré la llamada lo antes posible.';
 
@@ -166,7 +76,7 @@ try {
     const rate = (await line(HELLO)).rate;
     await line('Sí, soy yo.');
     const room = await roomOf(id);
-    const callee = new Callee();
+    const callee = new Callee(creds, log);
     await callee.join(room, rate);
     await sleep(2000); // rings
     await callee.answer();
@@ -187,7 +97,7 @@ try {
     check('once confirmed, the reason is given', true, callee.heardSince(confirmed));
     const after = await job(id);
     check('the job is done as a person reached; the call is with the AI', after?.status === 'done' && after.outcome === 'human' && after.callState === 'ai_active', after);
-    await callee.room.disconnect();
+    await callee.hangUp();
     const ended = await until('the call to end', async () => ((await job(id))?.callState === 'ended' ? await job(id) : undefined), 20_000);
     check('hanging up ends the call', ended.endReason === 'caller', ended.endReason);
   }
@@ -197,7 +107,7 @@ try {
     const id = await queue(NUMBERS.voicemail);
     const rate = (await line(GREETING)).rate;
     const room = await roomOf(id);
-    const callee = new Callee();
+    const callee = new Callee(creds, log);
     await callee.join(room, rate);
     await sleep(2000); // rings
     await callee.answer();
@@ -211,7 +121,7 @@ try {
     check('the message names the clinic and asks for a call back', /riverside/i.test(message) && /llamada|llame/i.test(message), message);
     check('the message has no name, no reason, nothing about health', !/maría|lópez|cita|jueves|resultado|laboratorio/i.test(message), message);
     check('the job is done as a voicemail left; the call ended', done.status === 'done' && done.outcome === 'voicemail' && done.endReason === 'voicemail_left', done);
-    await callee.room.disconnect();
+    await callee.hangUp();
   }
 
   // --- Nobody answers.

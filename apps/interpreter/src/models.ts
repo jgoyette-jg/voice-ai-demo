@@ -127,6 +127,21 @@ export function makeTTS(o: { language: string; voice: string }, env: NodeJS.Proc
   };
 }
 
+// ---- Answering-machine detection -----------------------------------------------------------------
+
+/**
+ * The model that classifies an outbound call's greeting (human, voicemail, ...). A model LiveKit
+ * benchmarked for this (the SDK's EVALUATED_LLM_MODELS), not the call's own chain: GPT-5.4 mini is not
+ * on that list, and it called "¿Diga?" uncertain, which made the person wait out a 20 s timeout.
+ * undefined: the SDK's own default (Gemini 3.1 Flash-Lite through LiveKit Inference).
+ */
+export function makeAmdLLM(env: NodeJS.ProcessEnv = process.env): llm.LLM | undefined {
+  if (modelSource(env) === 'inference') return undefined;
+  if (has(env, 'OPENAI_API_KEY')) return watchModel(new openai.LLM({ apiKey: env.OPENAI_API_KEY, model: 'gpt-4.1-mini' }));
+  if (has(env, 'GOOGLE_API_KEY')) return watchModel(new google.LLM({ apiKey: env.GOOGLE_API_KEY, model: 'gemini-3.1-flash-lite' }));
+  return undefined;
+}
+
 /** An Inworld voice by model name, for the eval harness's simulated callers (eval/models/synth.ts). */
 export const inworldVoice = (model: string, voice: string, language: string): tts.TTS => new inworld.TTS({ model, voice, language });
 
