@@ -19,6 +19,7 @@ export function capacity({
   cpuShare = 0.7,
   warmupMs = Number(process.env.INTERPRETER_WARMUP_MS ?? 15_000),
   now = () => performance.now(),
+  cpu,
 }: {
   slots: number;
   cpuShare?: number;
@@ -29,6 +30,8 @@ export function capacity({
    */
   warmupMs?: number;
   now?: () => number;
+  /** Busy share of the machine, 0 to 1. Measured from os.cpus() unless given (tests). */
+  cpu?: () => number;
 }) {
   const started = now();
   let warmedUp = warmupMs <= 0;
@@ -89,7 +92,7 @@ export function capacity({
         warmedUp = true;
         console.log(`worker ${worker.id}: warmed up; taking jobs`);
       }
-      return Math.max(busy() / cpuShare, worker.activeJobs.length / slots);
+      return Math.max((cpu ?? busy)() / cpuShare, worker.activeJobs.length / slots);
     },
     request: async (req: JobRequest): Promise<void> => {
       // Ask at the moment of the request, not the last poll: the API dispatches a standby as soon as it

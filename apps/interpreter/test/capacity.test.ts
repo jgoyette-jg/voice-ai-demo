@@ -6,15 +6,18 @@ const worker = (jobs: number) => ({ id: 'W1', activeJobs: Array.from({ length: j
 describe('admission', () => {
   it('reports full until the warm-up has passed, then by job slots', async () => {
     let t = 0;
-    const c = capacity({ slots: 4, warmupMs: 15_000, now: () => t });
+    const c = capacity({ slots: 4, warmupMs: 15_000, now: () => t, cpu: () => 0.1 });
     expect(await c.load(worker(0))).toBe(1);
     t = 15_000;
     const load = await c.load(worker(2));
-    expect(load).toBeGreaterThanOrEqual(0.5); // 2 of 4 slots, or CPU if higher
-    expect(load).toBeLessThan(1);
+    expect(load).toBe(0.5); // 2 of 4 slots; CPU at 10% of the machine is below that
+  });
+  it('is full by CPU before the slots run out', async () => {
+    const c = capacity({ slots: 4, warmupMs: 0, cpu: () => 0.7 });
+    expect(await c.load(worker(1))).toBe(1); // 70% of the machine is the threshold
   });
   it('is full at the slot count, whatever the CPU', async () => {
-    const c = capacity({ slots: 4, warmupMs: 0 });
+    const c = capacity({ slots: 4, warmupMs: 0, cpu: () => 0 });
     expect(await c.load(worker(4))).toBeGreaterThanOrEqual(1);
   });
 });
