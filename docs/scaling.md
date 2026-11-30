@@ -1,8 +1,10 @@
 # Scaling and draining
 
-Plan, not built yet. Facts about LiveKit come from the installed agents-js 1.10.1 source and the docs
-(Self-hosted deployments, Server options, Cloud pricing), read 2026-11-26. Every capacity number in this
-file is a placeholder until measured; see "How we will measure".
+Written as a plan on 2026-11-26 and built on Day 6: admission by job slots and CPU, make-before-break
+handover, heartbeats in Redis, fanout over Redis, fencing by eviction, one reconciler at a time. The
+measurements are in decisions.md, decision 10, and summarized under "Measured" below. Facts about
+LiveKit come from the installed agents-js 1.10.1 source and the docs (Self-hosted deployments, Server
+options, Cloud pricing).
 
 ## What scales, and on what
 
@@ -10,9 +12,11 @@ file is a placeholder until measured; see "How we will measure".
 |---|---|---|---|
 | Intake worker | One job per ringing or queued call, minutes | STT, LLM, TTS for one conversation | job slots, then CPU |
 | Interpreter worker | One job per live call, up to the call's length | Two STT streams, LLM, TTS, resampling, noise filtering | job slots, then CPU |
-| API | Nothing per call except in-memory heartbeats today | Requests, live event stream, reconciler | requests; one reconciler leader |
-| Postgres | Calls and events | Small writes per call | not a concern at demo scale |
-| LiveKit Cloud | Rooms, SIP, inference | | plan limits, not our servers |
+| API | Nothing per call: heartbeats live in Redis | Requests, live event stream, reconciler | requests; one reconciler leader |
+| Postgres | Calls, events, outbound jobs, packs, secrets | Small writes per call | not a concern at demo scale |
+| Redis | Heartbeats, drain flags, the reconciler lease, announcements | One key per call and attempt | not a concern at demo scale |
+| LiveKit Cloud | Rooms, SIP, Krisp, and with `MODELS=inference` the models | | plan limits, not our servers |
+| Model providers | Speech-to-text, LLM, voices (`MODELS=direct`) | Two STT streams, LLM and voice requests per interpreted call | each provider's own rate limits |
 
 The two worker types are separate pools on purpose: an interpreter call is heavier and lasts much
 longer than an intake call, and a burst of incoming calls must not starve live interpretation.
@@ -41,10 +45,13 @@ Follow LiveKit's guidance, made concrete for two pools:
 - Scale on the same signal the worker uses to refuse work (job slots and CPU), exported as a metric
   (see decision 4, OpenTelemetry). On Kubernetes, that is an HPA on a custom metric with a short
   scale-up and a long scale-down stabilization window.
-- **The limit is often not our servers.** LiveKit Inference concurrency and concurrent agent sessions
-  are 5, 20 and up to 600 on the Build, Ship and Scale plans. One interpreted call holds two STT streams
-  and makes LLM and TTS calls; **to verify:** how many of those count against the limit. At 5, this
-  could be two interpreted calls in total, whatever the autoscaler does.
+- **The limit is often not our servers.** Through LiveKit Inference, concurrency is 5, 20 and up to 600
+  on the Build, Ship and Scale plans, and one interpreted call holds two speech-to-text streams: on Build
+  that was 2 interpreted calls, measured, and its monthly credit is a hard cap that silenced calls when
+  it ran out. With `MODELS=direct` (decisions.md, 16) each provider has its own limits instead. The
+  one found so far: Google's Tier 1 limit for Gemma, 16,000 input tokens a minute, which is why Gemma
+  is the fallback and not the first choice. Krisp noise isolation stays on LiveKit's plan (100 minutes a
+  month free).
 
 ## Draining
 
@@ -73,9 +80,9 @@ The expected gap is one heartbeat (about 1 s), at a pause rather than mid-senten
 needs one addition, a `pendingAttempt` beside the active `bridgeAttempt`. Fencing stays as now: a
 worker stays only while its attempt is active or pending.
 
-What carries over: the call's glossary and language come from the brief. The rolling context of the
-last few sentences, which keeps the translation consistent, is lost unless the old interpreter posts it
-to the API at handover. **Plan:** post it.
+What carries over: the call's glossary and language come from the brief, and the pack version the call
+is pinned to. The rolling context of the last few sentences, which keeps the translation consistent, is
+posted to the API by the old interpreter at handover and read by the new one.
 
 ### API: stateless enough to roll
 - Live event stream clients reconnect by themselves and get a fresh snapshot.
@@ -89,15 +96,15 @@ to the API at handover. **Plan:** post it.
 - **LiveKit's room membership is the authority on presence; our heartbeat is the early warning.** It
   stays because it is faster to notice a dead process than waiting for LiveKit to drop the participant
   (how much faster: to measure).
-- **Fence by eviction.** Today a replaced interpreter leaves when its heartbeat reply says so, which
-  depends on it being healthy enough to read the reply. The API should also remove the stale
-  participant through LiveKit's RoomService, which the server enforces even on a hung process.
-- One reconciler at a time, chosen by a Postgres advisory lock. Deterministic event ids already make a
-  second one harmless; the lock just avoids duplicate work.
+- **Fence by eviction.** A replaced interpreter leaves when its heartbeat reply says so, and the API
+  also removes the stale participant through LiveKit's RoomService, which the server enforces even on a
+  hung process.
+- One reconciler at a time, chosen by a Redis lease (`desk:reconciler`). Deterministic event ids
+  already make a second one harmless; the lease just avoids duplicate work.
 - **Fanout is for the browser event stream:** an operator's screen may be connected to an instance
-  other than the one that changed the call. Redis pub/sub, or Postgres LISTEN/NOTIFY to avoid adding
-  Redis for this alone, replaces the in-process event emitter. The screen already re-syncs from a
-  snapshot whenever it reconnects, so a missed message is repaired.
+  other than the one that changed the call. Changes go out on Redis (`desk:calls`), as do pack and
+  secret changes to the workers (`desk:packs`, `desk:secrets`). The screen re-syncs from a snapshot
+  whenever it reconnects, so a missed message is repaired.
 
 ## Where it runs
 
@@ -113,12 +120,14 @@ For the demo everything runs on one laptop. The choice above is a design discuss
 ## Measured (Day 6)
 Results are in `docs/decisions.md`, decision 10: about 38% of one core per interpreted call with Krisp
 (27% without), so a 4-vCPU pod is CPU-full at about 7 calls; a planned handover with no line lost or
-doubled; a crashed interpreter replaced and live in about 8 s. The plan's own Inference limit decides
-first today: 5 speech-to-text connections, so 2 interpreted calls on the free plan.
+doubled; a crashed interpreter replaced and live in about 8 s. On LiveKit Inference's free plan, its
+limit decided first: 5 speech-to-text connections, so 2 interpreted calls. With providers called
+directly, the limit is CPU or a provider's rate limit, whichever comes first; which one has not been
+measured.
 
-The design as planned, for reference:
+The measurement plan, as written before Day 6:
 
-## How we will measure (Day 6)
+## How it was measured (Day 6)
 - **CPU and memory per call** for the intake and the interpreter, from N simulated callers
   (`spikes/fakeCaller.ts` or `lk load-test`), giving job slots per worker.
 - **Saturation:** add calls until latency per stage or event-loop stalls exceed a limit. The SDK

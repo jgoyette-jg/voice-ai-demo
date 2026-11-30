@@ -1,6 +1,6 @@
 # Tool registry
 
-Design for Day 3; the intake is its first user, outbound calls and other agents follow. What the
+Designed on Day 3 for the intake; since decision 14 the tools themselves are pack data (see "Extending it"). What the
 agents SDK provides (agents-js 1.10.1, read 2026-11-26), and what this adds:
 
 | Need | SDK | Registry adds |
@@ -41,7 +41,12 @@ defineTool({
    nothing happened. It must never say something succeeded unless a tool said so.
 
 A refused precondition or policy is returned to the model as a failure with the reason; the tool's
-effect never runs.
+effect never runs. Two refusals that a prompt alone did not hold (decision 16):
+- `request_person` on an outbound call, before the patient has spoken twice after the opening. The
+  refusal says what to do instead: say why the clinic called and let them answer. Hiding the tool was
+  tried first and was worse: the model promised a nurse and hung up.
+- When `request_person` fails (nobody can take the call), the error tells the model to offer the
+  callback, not to have the caller ring back later.
 
 ## Phases keep context small
 
@@ -52,10 +57,19 @@ two or three.
 
 ## Extending it
 
-A new tool is one module that calls `defineTool` and is listed in the registry. A deployment enables a
-subset by name (for example, a clinic without scheduling leaves `lookup_appointment` out). The registry
-checks at startup that every tool has a description, a schema, at least one phase, and an effect, and
-that no two share a name.
+Tools are declared in the call's pack (`packages/packs`; decision 14): name, description, JSON Schema
+parameters, phases, effect, timeout, enabled, and a handler. Published in the Packs screen, a change
+reaches the next call without a deploy; a call keeps the version it started with. A handler is one of:
+- **Built-in**, by name (`request_person`, `add_details`, `schedule_callback`, `set_language`,
+  `end_call`): its behavior is code (`apps/intake/src/tools.ts`), its wording and schema are the pack's,
+  and the pack is checked against each built-in's contract when published.
+- **Webhook**: a POST to an allowlisted host (`WEBHOOK_ALLOWED_HOSTS`, checked at publish and again by
+  the worker), signed with HMAC (`sha256=` over `<timestamp>.<body>`) or a bearer token, using a secret
+  named in the pack and stored encrypted (decision 15). Redirects are refused and replies are capped at
+  16 KB. A pack naming a secret that does not exist is refused.
+
+Validation at publish: a description, a schema, at least one phase and an effect for every tool, no two
+sharing a name.
 
 ## Testing
 

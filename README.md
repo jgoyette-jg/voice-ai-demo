@@ -12,24 +12,81 @@ The data is synthetic. This is not a certified medical interpreter and has not b
 
 - **Inbound and outbound calls.** A bilingual AI intake answers, talks in the caller's language, and asks
   for a person with a written brief. Outbound calls go through a gate (allowlist, consent, do-not-call,
-  calling hours in the callee's time zone), dial once per attempt, and detect voicemail.
+  calling hours in the callee's time zone), dial once per attempt, and detect voicemail, full mailboxes
+  and phone menus. A person hears the agent about 1.4 s after saying "¿Bueno?".
 - **Handoff to a person.** The operator claims the call in the browser; the intake leaves and the
   interpreter joins. One room per call, separated by track permissions: the caller hears only the
-  translation, never the operator's own voice.
+  translation, never the operator's own voice. On an outbound call the AI cannot hand off until the
+  patient has answered: the clinic knowing why it called is not the patient asking for anyone.
 - **Interpretation.** Speech-to-text, a sentence commit, LLM translation with a glossary and recent
-  context, then text-to-speech. Measured: about 0.5 s from the end of a sentence to its translation.
-  A dose guard checks numbers, units and medications before a sentence is spoken. Krisp removes
+  context, then text-to-speech: about 1.1 s from the end of a sentence to its translation starting. A
+  dose guard checks numbers, units and medications before a sentence is spoken. Krisp removes
   background voices on the phone leg. OpenAI speech-to-speech is available behind the same interface,
   for comparison.
 - **Resilience.** A crashed interpreter is replaced and live in about 8 s. A draining worker hands its
-  calls over with no sentence lost. Stale interpreters are evicted by the server.
-- **Operator screen.** Queue, brief, claim and take over, live captions with their translations, a hint
-  when a second voice is on the caller's line, and a latency panel with each sentence's stages.
+  calls over with no sentence lost. Stale interpreters are evicted by the server. When a model provider
+  runs out of credits, the call screen says the caller cannot hear the operator.
+- **Live configuration.** What makes the agents a clinic (instructions, greeting, glossary, voices,
+  tools) is a versioned pack edited in the browser and published without a deploy; each call keeps the
+  version it started with. Tools can call webhooks, signed with secrets stored encrypted.
+- **Operator screen.** The queue, the AI's brief, claim and take over; the live call with captions and
+  their translations, sentences held back for read-back, a hint when a second voice is on the line, and
+  a latency panel; wrap-up; call history and callbacks; outbound jobs; the pack and tool editors;
+  secrets; and operations (health, workers, drain, quality). `?demo` runs every screen on synthetic
+  data without the API.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  phone[Phone] -- Twilio SIP --> lk
+  subgraph lk[LiveKit Cloud]
+    room[One room per call<br/>caller, AI or interpreter, operator]
+  end
+  browser[Operator screen<br/>React] -- WebRTC --> room
+  browser -- REST + live events --> api
+  subgraph ours[Our services]
+    api[API<br/>Fastify]
+    intake[Intake worker]
+    interp[Interpreter worker]
+  end
+  intake -- joins --> room
+  interp -- joins --> room
+  intake -- events, heartbeats --> api
+  interp -- events, heartbeats --> api
+  api -- dispatch, tokens, SIP dial, evict --> lk
+  api --> pg[(Postgres<br/>calls, events, packs,<br/>outbound, secrets)]
+  api --> redis[(Redis<br/>heartbeats, drain,<br/>announcements)]
+  intake --> models[Model providers<br/>Deepgram, OpenAI, Google,<br/>Inworld, or LiveKit Inference]
+  interp --> models
+  intake -. traces, metrics .-> otel[Grafana<br/>Tempo, Prometheus]
+  interp -. traces, metrics .-> otel
+```
+
+- **The API** owns call state: an append-only event log in Postgres, projected into a `calls` row
+  changed only by compare-and-set. It hands out room tokens, dispatches agents, dials, runs the
+  reconciler (one leader, by a Redis lease) and serves the operator screen's REST routes and live event
+  stream. `/admin/*` routes (health, preflight, workers, drain) need `ADMIN_TOKEN`.
+- **The workers** run one process per call. The intake is an `AgentSession` with tools; the interpreter
+  is two pipelines (caller to operator, operator to caller) without a session. Both report to the API
+  over internal routes (`INTERNAL_TOKEN`) and fetch their pack version and any secret a tool needs.
+- **Redis** carries what is short-lived or announced: heartbeats with expiry, drain flags, the reconciler
+  lease, and announcements on `desk:calls`, `desk:packs`, `desk:secrets` and `desk:inference` (a model
+  provider refusing for credits).
+- **Models** come from LiveKit Inference (`MODELS=inference`) or from each provider with its own key
+  (`MODELS=direct`, the current setup): Deepgram Nova-3 for speech-to-text, GPT-5.4 mini then Gemma 4
+  31B for translation and the intake, Inworld then OpenAI for voices, GPT-4.1 mini for answering-machine
+  detection. All in `apps/interpreter/src/models.ts`; how they were chosen is in `docs/models.md`.
+- **Telemetry**: every span carries `call.id`. In Grafana, the desk dashboard's Call id box lists one
+  call's traces (the intake's, and one per interpreter with each sentence inside); History links to it.
+  No conversation text is exported.
 
 ## Run it
 
 Needs Node 24, pnpm, Docker Desktop, a LiveKit Cloud project and a Twilio SIP trunk. Copy
-`.env.example` to `.env` and fill it in.
+`.env.example` to `.env` and fill it in: LiveKit, the desk's number and trunk, `INTERNAL_TOKEN`,
+`SECRETS_KEY`, `ADMIN_TOKEN`, and for `MODELS=direct` the provider keys (`DEEPGRAM_API_KEY`,
+`OPENAI_API_KEY`, `INWORLD_API_KEY`, optionally `GOOGLE_API_KEY`). `LLM_ORDER` sets the LLM fallback order.
 
 ```
 pnpm install
@@ -38,17 +95,18 @@ pnpm sip:setup                # trunks and dispatch rule; safe to re-run
 pnpm dev                      # API, intake worker, interpreter worker and operator screen together
 ```
 
-- Operator screen: http://127.0.0.1:5173. Call the number in `.env`, or `pnpm demo:call` for a
-  simulated Spanish caller waiting in the queue.
+- Operator screen: http://127.0.0.1:5173 (http://127.0.0.1:5173/?demo for synthetic data). Call the
+  number in `.env`, or `pnpm demo:call` for a simulated Spanish caller waiting in the queue.
 - Dashboard: http://127.0.0.1:3000/d/call-desk (admin / admin). Per-sentence delay by stage, dose
-  guard decisions, and the agents' traces. No conversation text is exported.
-- Before a real demo: `pnpm preflight` checks that development-only switches are off and services are up.
+  guard decisions, recent traces, and one call's traces by its id.
+- Before a real demo: `pnpm preflight` checks that development-only switches are off, credentials and
+  services are present, and that each model provider answers.
 
 ## Check it
 
 ```
 pnpm typecheck && pnpm test   # unit and Postgres tests (Postgres must be up)
-pnpm test:agent               # the intake with the real model
+pnpm test:agent               # the intake with the real model, including outbound handoff rules
 ```
 
 With `pnpm dev` running:
@@ -58,29 +116,36 @@ With `pnpm dev` running:
 | `pnpm eval:call` | A two-sided interpreted call: details intact both ways, delay, captions, latency data |
 | `pnpm eval:conversation` | A Spanish caller with the real intake, through handoff and hangup |
 | `pnpm eval:outbound` | Outbound: a person, voicemail, no answer, a duplicate dial, blocked numbers |
+| `pnpm eval:amd` | Answering-machine detection: 8 greetings and 3 machines, how long a person waits |
+| `pnpm eval:packs` | A pack published mid-call reaches the next call only; a webhook tool, signed |
+| `pnpm eval:secrets` | Secrets stored, never listed, retrieved by workers with an audit, rotated live |
 | `pnpm eval:handover` | A worker drained mid-sentence, then the interpreter killed (needs `FAULT_INJECTION=1`) |
 | `pnpm eval:speakerphone` | A family member on the caller's line, through the interpreter |
 | `pnpm eval:interp` | 24 clinic sentences through the phone codec, clean and noisy, with and without Krisp |
 | `pnpm eval:s2s` | The same sentences through OpenAI speech-to-speech (needs `OPENAI_API_KEY`) |
 
 Simulations use fictional 555-01xx numbers and never ring a phone; outbound dialing is refused for any
-number not in `DIAL_ALLOWLIST` (plus the desk's own number).
+number not in `DIAL_ALLOWLIST` (plus the desk's own number). `eval/sim/uiCall.ts` holds calls waiting
+for a person, with no phone and no models, for trying the screen by hand.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `apps/api` | Control plane: call state, claims, dialer, reconciler, drain and handover |
-| `apps/intake` | The AI intake agent and outbound dialing |
-| `apps/interpreter` | The interpreter: bridge, cascade, dose guard, speech-to-speech, admission, telemetry |
-| `apps/web` | The operator screen |
-| `packages/domain` | Call state machine, events, entity extraction, the dial gate |
+| `apps/api` | Control plane: call state, claims, history, dialer, reconciler, drain and handover, packs, secrets, admin |
+| `apps/intake` | The AI intake agent, outbound dialing and answering-machine detection |
+| `apps/interpreter` | The interpreter: bridge, cascade, dose guard, speech-to-speech, admission, telemetry, and the model factory both workers use |
+| `apps/web` | The operator screen: shell and routes, shared components, one folder per area under `src/pages` |
+| `packages/domain` | Call state machine, events, entity extraction for the guard, the dial gate |
 | `packages/tools` | The intake's tool registry |
-| `packages/packs` | Domain packs: everything that makes the agents a clinic |
+| `packages/packs` | Pack schema and validation, rendering, the worker cache, the built-in clinic |
 | `eval` | Model benchmarks, the interpretation eval, end-to-end simulations, stored results |
 | `infra` | SIP setup and the Grafana dashboard |
+| `patches` | A fix to the Deepgram plugin, applied on install, so diarized words keep their speaker |
 
 ## Read next
 
 - `docs/decisions.md`: each decision with the measurement behind it, and what is still unproven.
-- `docs/scaling.md` and `docs/models.md`: capacity, draining and handover; how the models were chosen.
+- `docs/models.md`: how the models were chosen, and the current setup.
+- `docs/scaling.md`: capacity, admission, draining and handover.
+- `docs/tools.md`: the tool registry. `docs/ui-spec.json`: the operator screen's design spec.

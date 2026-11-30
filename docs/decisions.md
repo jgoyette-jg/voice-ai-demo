@@ -136,6 +136,17 @@ TTS classes emit spans without a session (checked with a local exporter). Plan:
 The dashboard (`infra/grafana/desk.json`) is provisioned by `compose.yaml`, so it survives the
 container being recreated: http://127.0.0.1:3000/d/call-desk.
 
+**Updated 2026-11-30: one call in one place.** Each interpreted sentence had in fact become a trace of
+its own: the sentence loop runs from LiveKit room callbacks, which do not carry the job's trace context.
+The job's context is now captured when the job starts and every sentence span is its child, so one
+interpreter is one trace (checked: 6 sentences under `job_entrypoint`, each with its LLM and voice
+requests). Worker processes are reused across calls and the call id on spans was never cleared, so
+work between calls (a greeting rendered for a newly published pack) was filed under the previous call;
+it is cleared when a call ends. The dashboard has a Call id box and a "One call: every trace" panel
+(`{ span.call.id = "<id>" }`), and History's call record links to it with the id filled in. Traces
+missing their root were jobs killed by desk restarts during testing: a killed process cannot send a span
+it never ended.
+
 ## 5. Control plane: one owner for recovery, fencing for everything else
 
 - **The API is the only thing that dispatches interpreters and deletes rooms.** The SIP dispatch rule
@@ -338,6 +349,10 @@ matter: it waits only 5 s for the callee's audio track, then settles "participan
 SIP callee it waits for the `sip.callStatus` attribute to become `active`. A real SIP leg does both at
 dial time; the simulated callee now does too.
 
+**Updated 2026-11-29.** Detection was measured and reworked in decision 17 (a person waited 19 s in a
+quarter of trials; now about 1.4 s, 16 of 16). On outbound calls the AI cannot hand off until the
+patient has answered (decision 16).
+
 ## 10. Draining, handover, admission and fencing, measured
 
 **Drain without SIGTERM.** On Windows a SIGTERM from another process kills outright, so a drain is an
@@ -384,7 +399,8 @@ slots. Per interpreted call, steady state after the first 15 s: **about 38% of o
 27% without**; the first 15 s, which include model loading, about 50%. Event-loop delay p99 37 to 49 ms.
 A pre-started job is ready to interpret about 0.5 s after it begins. At 38%, a 4-vCPU pod is CPU-full at
 about 7 calls; the default is 4 slots for headroom. On this 32-core laptop CPU is not the limit at all:
-the Inference plan's 5 speech-to-text connections are (2 interpreted calls). LiveKit Cloud agent hosting
+the Inference plan's 5 speech-to-text connections are (2 interpreted calls; with providers called
+directly since decision 16, that limit no longer applies). LiveKit Cloud agent hosting
 replaces a custom load function with its CPU default (confirmed in the SDK's code), so this applies
 self-hosted.
 
@@ -421,7 +437,9 @@ the daughter correcting the dose ("son ochocientos cincuenta, no quinientos"), t
 practice). Use speaker labels only as a hint: when they change, captions mark "another voice", and the
 operator confirms who is speaking. Never infer "patient" or "family" from a label, and never use one for a
 clinical decision: doses are confirmed by read-back with the patient. The operator also hears the
-caller's original audio, ducked, and can tell voices apart better than the model.
+caller's original audio, ducked, and can tell voices apart better than the model. (Updated: that audio
+is now optional and off by default, and plays at full volume whenever nothing is being translated;
+decision 18.)
 
 Built: `diarize: true` on the caller's leg only; voices numbered by first appearance (`Voices`, tested);
 captions read "Caller · voice 2" once a second voice appears, with one banner: confirm who is speaking,
@@ -673,3 +691,37 @@ and the voicemail message are known before anyone answers, so both are now rende
 rings, and the agent speaks before the event is recorded. A person now hears the agent 1.34 to 1.56 s
 after they stop speaking (median 1.40 s, was 2.08 s), and the voicemail message starts 1.0 s after the
 beep (was 1.2 s).
+
+## 18. The operator screen: built around the live call, and true about what the operator hears
+
+**Context.** The first screen was a queue, captions and a latency panel. The desk had grown history,
+outbound jobs, packs, tools, secrets and operations with no screens, and the people using it are
+operators mid-call, not engineers.
+
+**How it was designed.** Five readers mapped every capability from the code (and which had no screen);
+three directions were designed independently (operator first, operations console, guided product) and
+scored by three judges (an operator mid-call, a clinical safety reviewer, the engineer building it).
+Operator first won all three; the spec is `docs/ui-spec.json` and a 21-screen storyboard was drawn from
+it. Rules that came out of the judging: sentences held back by the guard stay visible at every width
+until read back or asked again, never behind a drawer; no single-key shortcut acknowledges one; hang-up
+is hold-to-confirm; settings are locked while on a call; phone numbers show only their last 4 digits; a
+secret is never shown after it is sent; copy claims only what the data shows ("Sent to interpreter",
+not "Spoken", until the playback signal says so).
+
+**What was built.** Hash routes with no router dependency; the call stays reachable from every page; one
+folder per area; the API endpoints the screens needed (history with filters, call records, callbacks,
+outbound job detail, config, publish conflicts, secret preconditions, admin behind `ADMIN_TOKEN`).
+`?demo` runs every screen on synthetic data without the API. Tested in the browser against the real
+desk: a two-operator claim race (1 ms apart, one winner), release and re-claim, hold-to-hang-up,
+publish and rollback, secrets, a do-not-call job never dialed, drain; Lighthouse accessibility 95 to 100.
+
+**True about what the operator hears.** Three times the screen said something the audio did not do:
+- With the models out of credits it said "the caller hears you through the interpreter". Workers now
+  report a credits or quota refusal (a rate limit, worded alike by Google, is not one), and the call
+  screen says the caller cannot hear the operator.
+- On a page change, focusing the heading scrolled that alarm under the sticky header; pages now open
+  at the top with the alarm in view.
+- The caller's own voice under the translation, at 30%, was found jarring, so it is optional and off by
+  default. Turning it off exposed that it never changed when the interpreter was lost, though the
+  screen said the operator was hearing the caller: it now plays at full volume whenever nothing is
+  being translated (no interpreter, an English call passed through, or models refusing).
