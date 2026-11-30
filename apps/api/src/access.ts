@@ -30,12 +30,27 @@ export interface Principal {
 export class Unauthenticated extends Error {}
 export class Forbidden extends Error {}
 
+type Req = { headers: Record<string, string | string[] | undefined> };
+
 export interface IdentityProvider {
   readonly name: string;
   /** The principal for a request, or null when it carries no credentials. Throws Unauthenticated on bad ones. */
-  resolve(req: { headers: Record<string, string | string[] | undefined> }): Promise<Principal | null>;
+  resolve(req: Req): Promise<Principal | null>;
   /** Whether the desk's own sign-in (choose an account) is on. Off when a real provider signs people in. */
   readonly localSignIn: boolean;
+  /** Issues the desk's own session (an HttpOnly cookie) once someone is known. */
+  readonly sessions?: SessionIssuer;
+  /**
+   * With an external provider: verifies the provider's token in this request, for exchanging it for a
+   * desk session. The browser then never needs the provider's token again (POST /api/auth/exchange).
+   */
+  exchange?(req: Req): Promise<Principal | null>;
+}
+
+export interface SessionIssuer {
+  issue(operatorId: string, via?: string, now?: number): string;
+  /** How long a session lasts. With an external provider, short: blocking someone there takes effect within it. */
+  readonly seconds: number;
 }
 
 /** Only admins of an org change its configuration. */
@@ -70,19 +85,31 @@ const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 // ---- The desk's own sign-in --------------------------------------------------------------------
 
 export const SESSION_COOKIE = 'desk_session';
-const SESSION_HOURS = 12;
+/** The desk's own sign-in: a working day. With an external provider: an hour, renewed by a fresh exchange. */
+export const SESSION_SECONDS = { local: 12 * 3600, exchanged: 3600 };
+
+/** The Set-Cookie value for a session: HttpOnly (no page script reads it), SameSite=Strict (no other site sends it). */
+export const sessionCookie = (token: string, seconds: number) => `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
+
+/** A desk session token has two parts; a provider's JWT has three. */
+const isJwt = (token: string) => token.split('.').length === 3;
 
 /**
- * Signed sessions: `<payload>.<hmac>`, the payload naming the account and when it expires. The account's
- * org and role are read fresh on every request, so disabling or moving an account takes effect at once.
+ * Signed sessions: `<payload>.<hmac>`, the payload naming the account, who vouched for it, and when it
+ * expires. The account's org and role are read fresh on every request, so disabling or moving an
+ * account takes effect at once.
  */
-export function sessionProvider(pool: Pick<pg.Pool, 'query'>, secret: string): IdentityProvider & { issue(operatorId: string, now?: number): string } {
+export function sessionProvider(pool: Pick<pg.Pool, 'query'>, secret: string, seconds = SESSION_SECONDS.local): IdentityProvider & SessionIssuer {
   const sign = (payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
-  return {
+  const issuer: IdentityProvider & SessionIssuer = {
     name: 'session',
     localSignIn: true,
-    issue(operatorId, now = Date.now()) {
-      const payload = b64url(JSON.stringify({ sub: operatorId, exp: Math.floor(now / 1000) + SESSION_HOURS * 3600 }));
+    seconds,
+    get sessions() {
+      return issuer;
+    },
+    issue(operatorId, via = 'session', now = Date.now()) {
+      const payload = b64url(JSON.stringify({ sub: operatorId, via, exp: Math.floor(now / 1000) + seconds }));
       return `${payload}.${sign(payload)}`;
     },
     async resolve(req) {
@@ -92,13 +119,14 @@ export function sessionProvider(pool: Pick<pg.Pool, 'query'>, secret: string): I
       const expected = Buffer.from(sign(payload));
       const given = Buffer.from(mac);
       if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new Unauthenticated('the session is not valid; sign in again');
-      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub: string; exp: number };
+      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub: string; exp: number; via?: string };
       if (claims.exp * 1000 < Date.now()) throw new Unauthenticated('the session expired; sign in again');
       const a = await account(pool, claims.sub);
       if (!a) throw new Unauthenticated('this account is disabled or no longer exists');
-      return { operatorId: claims.sub, orgId: a.orgId, role: a.role, via: 'session' };
+      return { operatorId: claims.sub, orgId: a.orgId, role: a.role, via: claims.via ?? 'session' };
     },
   };
+  return issuer;
 }
 
 // ---- Any OpenID Connect issuer (Auth0, Descope, ...) ------------------------------------------------
@@ -194,7 +222,37 @@ export function oidcProvider(pool: Pick<pg.Pool, 'query'>, config: OidcConfig): 
   };
 }
 
-/** The provider for this deployment: AUTH_PROVIDER=session (default) or oidc. */
+/**
+ * An external provider, with desk sessions: the browser exchanges the provider's token once
+ * (POST /api/auth/exchange) for an HttpOnly session cookie, and every later request, the live event
+ * stream included, carries the cookie. Scripts and tools may still send the provider's token as a
+ * bearer on each request. Sessions are short, so someone blocked at the provider is locked out within
+ * one session; the browser renews by exchanging a fresh token before it ends.
+ */
+export function oidcWithSessions(pool: Pick<pg.Pool, 'query'>, config: OidcConfig, secret: string, seconds = SESSION_SECONDS.exchanged): IdentityProvider {
+  const oidc = oidcProvider(pool, config);
+  const sessions = sessionProvider(pool, secret, seconds);
+  return {
+    name: config.issuer,
+    localSignIn: false,
+    sessions,
+    async resolve(req) {
+      const token = bearer(req);
+      return token && isJwt(token) ? oidc.resolve(req) : sessions.resolve(req);
+    },
+    async exchange(req) {
+      const token = bearer(req);
+      if (!token || !isJwt(token)) return null;
+      return oidc.resolve(req);
+    },
+  };
+}
+
+/** The provider for this deployment: AUTH_PROVIDER=session (default) or oidc. SESSION_MINUTES sets session length. */
 export function identityProviderFromEnv(pool: Pick<pg.Pool, 'query'>, env: NodeJS.ProcessEnv, sessionSecret: string): IdentityProvider {
-  return env.AUTH_PROVIDER === 'oidc' ? oidcProvider(pool, oidcConfigFromEnv(env)) : sessionProvider(pool, sessionSecret);
+  const minutes = Number(env.SESSION_MINUTES);
+  const seconds = Number.isFinite(minutes) && minutes > 0 ? Math.round(minutes * 60) : undefined;
+  return env.AUTH_PROVIDER === 'oidc'
+    ? oidcWithSessions(pool, oidcConfigFromEnv(env), sessionSecret, seconds)
+    : sessionProvider(pool, sessionSecret, seconds);
 }

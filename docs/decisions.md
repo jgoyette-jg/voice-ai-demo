@@ -921,8 +921,11 @@ the desk shows none of the clinic's 176 calls.
 
 **Not done.**
 - No passwords with the desk's own sign-in: it is for the demo. Production uses `oidc`.
-- The browser holds an OIDC token in memory and sends it as a bearer; the live event stream would
-  then move from EventSource (cookies only) to a fetch stream, as the billing page already does.
+- (Done since: the browser exchanges the provider's token once, at `POST /api/auth/exchange`, for the
+  desk's HttpOnly session cookie, so the live event stream, which can only send cookies, works
+  unchanged, and no token stays in page memory. Sessions under OIDC last an hour by default
+  (`SESSION_MINUTES`), so someone blocked at the provider is locked out within one; the browser renews
+  by exchanging a fresh token. Scripts may still send the provider's token as a bearer.)
 - No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.

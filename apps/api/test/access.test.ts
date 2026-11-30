@@ -6,7 +6,7 @@ import { createSign, generateKeyPairSync, type JsonWebKey } from 'node:crypto';
 import { BUILT_IN } from '@desk/packs';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Forbidden, oidcProvider, sessionProvider, Unauthenticated } from '../src/access.ts';
+import { Forbidden, oidcProvider, oidcWithSessions, sessionProvider, Unauthenticated } from '../src/access.ts';
 import { buildApp } from '../src/app.ts';
 import { Billing } from '../src/billing.ts';
 import { Desk } from '../src/desk.ts';
@@ -42,7 +42,7 @@ describe('the desk sign-in (sessions)', () => {
     const token = sessions().issue('ana');
     await expect(sessions().resolve(req({ authorization: `Bearer ${token.slice(0, -2)}xx` }))).rejects.toThrow(Unauthenticated);
     await expect(sessionProvider(store.pool, 'another-secret').resolve(req({ authorization: `Bearer ${token}` }))).rejects.toThrow(Unauthenticated);
-    const old = sessions().issue('ana', Date.now() - 13 * 3600_000);
+    const old = sessions().issue('ana', 'session', Date.now() - 13 * 3600_000);
     await expect(sessions().resolve(req({ authorization: `Bearer ${old}` }))).rejects.toThrow(/expired/);
     await store.pool.query("INSERT INTO operators (id, org_id, name, disabled_at) VALUES ('gone', 'riverside', 'Gone', now())");
     await expect(sessions().resolve(req({ authorization: `Bearer ${sessions().issue('gone')}` }))).rejects.toThrow(/disabled/);
@@ -178,3 +178,57 @@ describe('the API, per org', () => {
     expect(String(r.headers['set-cookie'])).toMatch(/^desk_session=[^;]+; Path=\/; HttpOnly; SameSite=Strict/);
   });
 });
+
+describe("exchanging the provider's token for a desk session", () => {
+  const ISSUER = 'https://exchange.example-idp.com/';
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...(publicKey.export({ format: 'jwk' }) as JsonWebKey), kid: 'x1', alg: 'RS256', use: 'sig' };
+  const fakeFetch = (async (url: string) =>
+    new Response(JSON.stringify(url.endsWith('/.well-known/openid-configuration') ? { jwks_uri: `${ISSUER}jwks` } : { keys: [jwk] }))) as unknown as typeof fetch;
+  const token = (claims: Record<string, unknown> = {}) => {
+    const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const head = enc({ alg: 'RS256', typ: 'JWT', kid: 'x1' });
+    const body = enc({ iss: ISSUER, aud: 'desk-api', exp: Math.floor(Date.now() / 1000) + 600, sub: 'descope|77', tenant: 'T-riverside', ...claims });
+    return `${head}.${body}.${createSign('RSA-SHA256').update(`${head}.${body}`).sign(privateKey, 'base64url')}`;
+  };
+  let app: FastifyInstance;
+  const cookieOf = (setCookie: unknown) => String(setCookie).split(';')[0]!;
+
+  beforeAll(async () => {
+    await store.pool.query("UPDATE orgs SET external_id = 'T-riverside' WHERE id = 'riverside'");
+    await store.pool.query("INSERT INTO operator_identities (issuer, subject, operator_id) VALUES ($1, 'descope|77', 'riverside-admin')", [ISSUER]);
+    const packs = new Packs(store.pool);
+    const desk = new Desk(store, {} as LiveKit, Date.now, memoryLiveness(), memoryBus(), undefined, { store: packs, packId: 'clinic' }, undefined, new Billing(store.pool));
+    const identity = oidcWithSessions(store.pool, { issuer: ISSUER, audience: 'desk-api', orgClaim: 'tenant', fetch: fakeFetch }, 'exchange-secret', 1800);
+    app = buildApp(desk, 'internal', { env: {}, identity });
+  });
+
+  it('a valid token becomes an HttpOnly session cookie that lasts the configured time, and the cookie alone then works', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/auth/exchange', headers: { authorization: `Bearer ${token()}` } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ operatorId: 'riverside-admin', orgId: 'riverside', role: 'admin', via: ISSUER, expiresIn: 1800 });
+    expect(String(r.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict; Max-Age=1800/);
+    const me = await app.inject({ url: '/api/me', headers: { cookie: cookieOf(r.headers['set-cookie']) } });
+    expect(me.json()).toMatchObject({ operatorId: 'riverside-admin', orgId: 'riverside', via: ISSUER });
+  });
+
+  it("a bad token, another tenant's, or none is refused, and no cookie is set", async () => {
+    const expired = await app.inject({ method: 'POST', url: '/api/auth/exchange', headers: { authorization: `Bearer ${token({ exp: 1 })}` } });
+    expect(expired.statusCode).toBe(401);
+    expect(expired.headers['set-cookie']).toBeUndefined();
+    const tenant = await app.inject({ method: 'POST', url: '/api/auth/exchange', headers: { authorization: `Bearer ${token({ tenant: 'T-bayview' })}` } });
+    expect(tenant.statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/exchange' })).statusCode).toBe(401);
+  });
+
+  it("scripts may still send the provider's token on each request instead", async () => {
+    const r = await app.inject({ url: '/api/me', headers: { authorization: `Bearer ${token()}` } });
+    expect(r.json()).toMatchObject({ operatorId: 'riverside-admin', via: ISSUER });
+  });
+
+  it("the desk's own account picker is off", async () => {
+    expect((await app.inject({ url: '/api/operators' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/operators/ana/sign-in', payload: {} })).statusCode).toBe(404);
+  });
+});
+

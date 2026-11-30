@@ -6,7 +6,7 @@
 import { CODES, ITEM_CODES, periodOf } from '@desk/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { type Principal, SESSION_COOKIE } from './access.ts';
+import { Forbidden, type IdentityProvider, type Principal, type SessionIssuer, sessionCookie, Unauthenticated } from './access.ts';
 import { type Billing, OperatorNotFound, type UsageEvent } from './billing.ts';
 import type { Bus } from './shared.ts';
 
@@ -21,17 +21,18 @@ const cell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** The desk's own sign-in, when the identity provider has one (access.ts). */
-export interface LocalSignIn {
-  issue(operatorId: string): string;
-}
-
 export function billingRoutes(
   app: FastifyInstance,
   billing: Billing | undefined,
   feed: Bus<UsageEvent[]> | undefined,
   now: () => Date,
-  access: { localSignIn?: LocalSignIn | undefined; principalOf: (req: object) => Principal | undefined } = { principalOf: () => undefined },
+  access: {
+    /** The desk's own sign-in (choose an account), when it is on. */
+    localSignIn?: SessionIssuer | undefined;
+    /** Sessions and token exchange, with an external provider. */
+    identity?: IdentityProvider | undefined;
+    principalOf: (req: object) => Principal | undefined;
+  } = { principalOf: () => undefined },
 ): void {
   const b = () => {
     if (!billing) throw new Error('billing is not configured');
@@ -62,13 +63,31 @@ export function billingRoutes(
       if (o.disabledAt) return reply.code(403).send({ error: 'this account is disabled' });
       await b().activeSeat(id, now(), 'sign-in');
       const token = access.localSignIn!.issue(id);
-      // HttpOnly: page scripts never see it. SameSite=Strict: no other site's page can send it.
-      void reply.header('set-cookie', `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${12 * 3600}`);
+      void reply.header('set-cookie', sessionCookie(token, access.localSignIn!.seconds));
       return { id: o.id, name: o.name, orgId: o.orgId, role: o.role, token };
     });
   });
+  // An external provider's token, exchanged once for a desk session cookie: the browser keeps no token
+  // in script memory after this, and the live event stream (EventSource, cookies only) works unchanged.
+  // Call again with a fresh provider token to renew before the session ends.
+  app.post('/api/auth/exchange', async (req, reply) => {
+    const identity = access.identity;
+    if (!identity?.exchange || !identity.sessions) return reply.code(404).send({ error: 'there is no identity provider to exchange a token with' });
+    try {
+      const p = await identity.exchange(req);
+      if (!p) return reply.code(401).send({ error: "send the provider's access token as Authorization: Bearer" });
+      const token = identity.sessions.issue(p.operatorId, p.via);
+      void reply.header('set-cookie', sessionCookie(token, identity.sessions.seconds));
+      await b().activeSeat(p.operatorId, now(), 'sign-in');
+      return { operatorId: p.operatorId, orgId: p.orgId, role: p.role, via: p.via, expiresIn: identity.sessions.seconds };
+    } catch (err) {
+      if (err instanceof Unauthenticated) return reply.code(401).send({ error: err.message });
+      if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
+      throw err;
+    }
+  });
   app.post('/api/auth/sign-out', async (_req, reply) => {
-    void reply.header('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+    void reply.header('set-cookie', sessionCookie('', 0));
     return { ok: true };
   });
   app.get('/api/me', async (req, reply) => {
