@@ -6,6 +6,8 @@ import pg from 'pg';
 
 export interface CallRecord extends Call {
   id: string;
+  /** The org the call belongs to, from its pack; null only before it is pinned. */
+  orgId: string | null;
   /** The pack version this call was pinned to when it started. */
   pack: { id: string; version: number } | null;
   direction: 'inbound' | 'outbound';
@@ -32,7 +34,16 @@ export interface OutboundAttempt {
 }
 
 /** Filters for the call history. Every one is optional; times are on created_at, `to` exclusive. */
+/**
+ * Whose data a query may return: one org, or every org (the platform admin and the reconciler). Never
+ * built from request input directly: routes pass the principal's org (access.ts).
+ */
+export type OrgScope = string | 'all';
+const scoped = (scope: OrgScope, column = 'org_id') => (scope === 'all' ? null : column);
+
 export interface CallQuery {
+  /** Required: an org's calls, or 'all'. */
+  org: OrgScope;
   includeEnded?: boolean;
   state?: CallState;
   direction?: 'inbound' | 'outbound';
@@ -84,6 +95,7 @@ interface Row {
   last_attempt: number;
   pack_id: string | null;
   pack_version: number | null;
+  org_id: string | null;
   end_reason: string | null;
   version: number;
   created_at: Date;
@@ -110,6 +122,7 @@ const toRecord = (r: Row): CallRecord => ({
   pendingAttempt: r.pending_attempt,
   lastAttempt: r.last_attempt,
   pack: r.pack_id && r.pack_version ? { id: r.pack_id, version: r.pack_version } : null,
+  orgId: r.org_id,
   endReason: r.end_reason,
   version: r.version,
   createdAt: r.created_at,
@@ -195,6 +208,7 @@ export class Store {
     const where: string[] = [];
     const args: unknown[] = [];
     const arg = (v: unknown) => (args.push(v), `$${args.length}`);
+    if (q.org !== 'all') where.push(`org_id = ${arg(q.org)}`);
     if (q.state) where.push(`state = ${arg(q.state)}`);
     else if (!q.includeEnded) where.push(`state <> 'ended'`);
     if (q.direction) where.push(`direction = ${arg(q.direction)}`);
@@ -246,14 +260,16 @@ export class Store {
   }
 
   /** Accepted callback requests, newest first. The phone comes back to the API only, which reduces it. */
-  async callbacks(status?: 'open' | 'done'): Promise<CallbackRow[]> {
+  async callbacks(scope: OrgScope, status?: 'open' | 'done'): Promise<CallbackRow[]> {
     const filter = status === 'open' ? 'AND s.done_at IS NULL' : status === 'done' ? 'AND s.done_at IS NOT NULL' : '';
+    const org = scoped(scope, 'k.org_id') ? 'AND k.org_id = $1' : '';
     const { rows } = await this.pool.query(
       `SELECT e.seq::int AS seq, e.call_id AS "callId", e.occurred_at AS "requestedAt", coalesce(e.payload->>'when', '') AS "when",
               coalesce(e.payload->>'phone', '') AS phone, k.brief->>'language' AS language, s.done_at AS "doneAt"
          FROM call_events e JOIN calls k ON k.id = e.call_id LEFT JOIN callback_status s ON s.call_event_seq = e.seq
-        WHERE e.type = 'callback_requested' AND e.accepted ${filter}
+        WHERE e.type = 'callback_requested' AND e.accepted ${filter} ${org}
         ORDER BY e.occurred_at DESC, e.seq DESC LIMIT 200`,
+      org ? [scope] : [],
     );
     return rows as CallbackRow[];
   }
@@ -298,9 +314,27 @@ export class Store {
     return new Set(rows.map((r) => r.room));
   }
 
-  async open(): Promise<CallRecord[]> {
-    const { rows } = await this.pool.query<Row>(`SELECT * FROM call_rows WHERE state <> 'ended' ORDER BY created_at`);
+  async open(scope: OrgScope = 'all'): Promise<CallRecord[]> {
+    const { rows } = scope === 'all'
+      ? await this.pool.query<Row>(`SELECT * FROM call_rows WHERE state <> 'ended' ORDER BY created_at`)
+      : await this.pool.query<Row>(`SELECT * FROM call_rows WHERE state <> 'ended' AND org_id = $1 ORDER BY created_at`, [scope]);
     return rows.map(toRecord);
+  }
+
+  /** A call, only if it is in scope; out of scope it does not exist (404, never 403: no existence leak). */
+  async getIn(id: string, scope: OrgScope): Promise<CallRecord> {
+    const call = await this.get(id);
+    if (scope !== 'all' && call.orgId !== scope) throw new CallNotFound(id);
+    return call;
+  }
+
+  /** The org a callback request's call belongs to, or null when there is no such request. */
+  async callbackOrg(seq: number): Promise<string | null | undefined> {
+    const { rows } = await this.pool.query<{ org_id: string | null }>(
+      "SELECT k.org_id FROM call_events e JOIN calls k ON k.id = e.call_id WHERE e.seq = $1 AND e.type = 'callback_requested'",
+      [seq],
+    );
+    return rows[0] ? rows[0].org_id : undefined;
   }
 
   /**

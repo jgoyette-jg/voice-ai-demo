@@ -104,6 +104,10 @@ flowchart LR
   (`MODELS=direct`, the current setup): Deepgram Nova-3 for speech-to-text, GPT-5.4 mini then Gemma 4
   31B for translation and the intake, Inworld then OpenAI for voices, GPT-4.1 mini for answering-machine
   detection. All in `apps/interpreter/src/models.ts`; how they were chosen is in `docs/models.md`.
+- **Access per org** (`docs/decisions.md`, 21): every `/api` request resolves to one principal (operator,
+  org, role) and every query filters on its org: calls, the live stream, history, outbound jobs, packs,
+  number routes and secrets. Identity is pluggable: the desk's own sign-in by default (no passwords, for
+  the demo), or `AUTH_PROVIDER=oidc` for Auth0, Descope or any OpenID Connect issuer.
 - **Billing** (`docs/decisions.md`, 20): usage events go to an append-only ledger in Postgres.
   - Call time is metered inside the state change that ends each stretch of a call; the rest as it is
     reported.

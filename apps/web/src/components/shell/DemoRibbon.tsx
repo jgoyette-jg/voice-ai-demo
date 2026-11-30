@@ -4,7 +4,7 @@ import { DEMO } from '../../lib/demo/mode.ts';
 export function DemoRibbon() {
   return (
     <div className="demo-ribbon" role="note">
-      Demo: synthetic data. No sign-in protects these pages, and anyone can type any name.
+      Demo: synthetic data. Accounts have no passwords: anyone can sign in as anyone.
       {DEMO && <span className="demo-ribbon-mode"> Demo data mode: nothing here reaches the API.</span>}
     </div>
   );

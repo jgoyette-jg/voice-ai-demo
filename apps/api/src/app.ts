@@ -2,7 +2,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { CALL_STATES, CallEvent, HELD_BY_ANOTHER, type Lang, LANGS } from '@desk/domain';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { Forbidden, type IdentityProvider, type Principal, requireAdmin, Unauthenticated } from './access.ts';
 import { type DeskConfig, deskConfig, health, preflight } from './admin.ts';
+import type { OrgScope } from './store.ts';
 import type { UsageEvent } from './billing.ts';
 import type { Bus } from './shared.ts';
 import { billingRoutes } from './billingRoutes.ts';
@@ -67,7 +69,15 @@ export interface AppOptions {
   inference?: InferenceStatus;
   /** Usage events as they are recorded, from every API instance: the live billing view. */
   usageFeed?: Bus<UsageEvent[]>;
+  /**
+   * Who is asking (access.ts). Required to serve /api: every operator route is scoped to the
+   * principal's org. Only tests may leave it out, and then every request sees every org.
+   */
+  identity?: IdentityProvider;
 }
+
+/** The routes anyone may call: liveness, what the deployment can do, and the desk's own sign-in. */
+const PUBLIC_API = new Set(['/api/health', '/api/config', '/api/operators', '/api/operators/:id/sign-in', '/api/auth/sign-out']);
 
 /**
  * Operator routes have no authentication: this runs on one machine for a demo, with synthetic data.
@@ -108,8 +118,32 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     }
   };
 
+  if (!options.identity && !process.env.VITEST) throw new Error('buildApp needs an identity provider: /api is scoped per org');
+  const identity = options.identity;
+  const principals = new WeakMap<object, Principal>();
+  /** The org a request may see; 'all' only in tests without an identity provider. */
+  const scopeOf = (req: object): OrgScope => principals.get(req)?.orgId ?? 'all';
+  const principalOf = (req: object): Principal | undefined => principals.get(req);
+  /** Only an org's admins change its configuration. Tests without identity act as one. */
+  const adminOnly = (req: object) => {
+    const p = principals.get(req);
+    if (p) requireAdmin(p);
+  };
+
   app.addHook('onRequest', async (req, reply) => {
     const path = pathOf(req);
+    if (identity && path.startsWith('/api/') && !PUBLIC_API.has(path)) {
+      try {
+        const p = await identity.resolve(req);
+        if (!p) return reply.code(401).send({ error: 'sign in first' });
+        principals.set(req, p);
+      } catch (err) {
+        if (err instanceof Unauthenticated) return reply.code(401).send({ error: err.message });
+        if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
+        throw err;
+      }
+      return;
+    }
     if (path.startsWith('/admin/') || path === '/admin') {
       if (!adminToken) return reply.code(503).send({ error: 'admin endpoints are off: set ADMIN_TOKEN in .env and restart the API' });
       if (!same(req.headers['x-admin-token'], adminToken)) return reply.code(401).send({ error: 'unauthorized' });
@@ -140,11 +174,12 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   // No query: the open calls, as an array (the queue). Any query: a page of history, `{ calls, nextCursor }`.
   app.get('/api/calls', async (req) => {
     const raw = (req.query ?? {}) as Record<string, unknown>;
-    if (!Object.keys(raw).length) return desk.open();
+    if (!Object.keys(raw).length) return desk.open(scopeOf(req));
     const q = History.parse(raw);
     const pin = q.packVersion?.match(/^(?:([a-z][a-z0-9-]{1,40})[@:])?(\d+)$/);
     const packId = pin?.[1] ?? q.packId;
     return desk.history({
+      org: scopeOf(req),
       includeEnded: q.include === 'ended',
       ...(q.state ? { state: q.state } : {}),
       ...(q.direction ? { direction: q.direction } : {}),
@@ -158,23 +193,23 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
       ...(q.limit ? { limit: q.limit } : {}),
     });
   });
-  app.get('/api/calls/:id', async (req) => desk.call(ReadId.parse(req.params)));
+  app.get('/api/calls/:id', async (req) => desk.call(ReadId.parse(req.params), scopeOf(req)));
   app.get('/api/calls/:id/events', async (req) => {
     const { detail } = z.object({ detail: z.enum(['0', '1']).optional() }).parse(req.query);
-    return desk.events(ReadId.parse(req.params), detail === '1');
+    return desk.events(ReadId.parse(req.params), detail === '1', scopeOf(req));
   });
-  app.get('/api/calls/:id/tool-calls', async (req) => desk.toolCalls(ReadId.parse(req.params)));
-  app.get('/api/calls/:id/stages', async (req) => desk.stages(ReadId.parse(req.params)));
+  app.get('/api/calls/:id/tool-calls', async (req) => desk.toolCalls(ReadId.parse(req.params), scopeOf(req)));
+  app.get('/api/calls/:id/stages', async (req) => desk.stages(ReadId.parse(req.params), scopeOf(req)));
 
   // Callback requests for staff: the phone's last four digits only, never the number.
   app.get('/api/callbacks', async (req) => {
     const { status } = z.object({ status: z.preprocess(blank, z.enum(['open', 'done']).optional()) }).parse(req.query);
-    return desk.callbacks(status);
+    return desk.callbacks(status, scopeOf(req));
   });
   app.patch('/api/callbacks/:seq', async (req, reply) => {
     const { seq } = z.object({ seq: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }).parse(req.params);
     const { status } = z.object({ status: z.enum(['open', 'done']) }).parse(req.body);
-    return (await desk.markCallback(seq, status)) ?? reply.code(404).send({ error: 'no such callback request' });
+    return (await desk.markCallback(seq, status, scopeOf(req))) ?? reply.code(404).send({ error: 'no such callback request' });
   });
 
   // Live updates: one snapshot, then every change. The browser reconnects on its own.
@@ -187,15 +222,20 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     const write = (call: CallSummary) => res.write(`id: ${call.id}:${call.version}\nevent: call\ndata: ${JSON.stringify(call)}\n\n`);
     // Changes that arrive while the snapshot is read wait for it, so the browser always gets the snapshot
     // first; then only those newer than the snapshot's copy of the call are sent.
+    const scope = scopeOf(req);
     let buffered: CallSummary[] | null = [];
-    const onCall = (call: CallSummary) => (buffered ? buffered.push(call) : write(call));
+    const onCall = (call: CallSummary) => {
+      if (scope !== 'all' && call.orgId !== scope) return; // another org's call: never sent
+      if (buffered) buffered.push(call);
+      else write(call);
+    };
     desk.changes.on('call', onCall);
     const keepAlive = setInterval(() => res.write(': ping\n\n'), 15_000);
     req.raw.on('close', () => {
       clearInterval(keepAlive);
       desk.changes.off('call', onCall);
     });
-    const snapshot = await desk.open();
+    const snapshot = await desk.open(scope);
     send('snapshot', snapshot);
     const inSnapshot = new Map(snapshot.map((c) => [c.id, c.version]));
     const pending = buffered;
@@ -206,22 +246,24 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     }
   });
 
+  /** Who acts on a call: the signed-in operator. The body's operatorId is only read in tests without identity. */
+  const actingAs = (req: { body: unknown }): string => principalOf(req)?.operatorId ?? OperatorBody.parse(req.body).operatorId;
+
   app.post('/api/calls/:id/claim', async (req, reply) => {
     const { id } = Id.parse(req.params);
-    const result = await desk.claim(id, OperatorBody.parse(req.body).operatorId);
+    const result = await desk.claim(id, actingAs(req), scopeOf(req));
     return result.status === 'ok' ? result : reply.code(409).send(result);
   });
 
   app.post('/api/calls/:id/release', async (req, reply) => {
     const { id } = Id.parse(req.params);
-    const result = await desk.release(id, OperatorBody.parse(req.body).operatorId);
+    const result = await desk.release(id, actingAs(req), scopeOf(req));
     return result.status === 'rejected' ? reply.code(409).send({ error: result.reason }) : { ok: true };
   });
 
   app.post('/api/calls/:id/hangup', async (req, reply) => {
     const { id } = Id.parse(req.params);
-    const { operatorId } = OperatorBody.parse(req.body);
-    const result = await desk.hangup(id, 'operator', operatorId);
+    const result = await desk.hangup(id, 'operator', actingAs(req), scopeOf(req));
     // Ending a call that has already ended is fine; ending another operator's is not.
     if (result.status === 'rejected' && result.reason === HELD_BY_ANOTHER) return reply.code(409).send({ error: HELD_BY_ANOTHER });
     return { ok: true };
@@ -265,11 +307,11 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     /** The pack its calls use; absent, the desk's. */
     packId: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional(),
   });
-  app.post('/api/outbound', async (req, reply) => packErrors(reply, () => desk.queueOutbound(QueueBody.parse(req.body))));
-  app.get('/api/outbound', async () => desk.outboundJobs());
+  app.post('/api/outbound', async (req, reply) => packErrors(reply, () => desk.queueOutbound(QueueBody.parse(req.body), scopeOf(req))));
+  app.get('/api/outbound', async (req) => desk.outboundJobs(scopeOf(req)));
   app.get('/api/outbound/:jobId', async (req, reply) => {
     const { jobId } = z.object({ jobId: z.string() }).parse(req.params);
-    const job = z.uuid().safeParse(jobId).success ? await desk.outboundJob(jobId) : null;
+    const job = z.uuid().safeParse(jobId).success ? await desk.outboundJob(jobId, scopeOf(req)) : null;
     return job ?? reply.code(404).send({ error: 'no such outbound job' });
   });
 
@@ -290,7 +332,12 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   });
 
   // Orgs, operator accounts and billing (billingRoutes.ts).
-  billingRoutes(app, desk.billing, options.usageFeed, () => new Date());
+  const local = identity && 'issue' in identity ? (identity as unknown as { issue(id: string): string }) : undefined;
+  billingRoutes(app, desk.billing, options.usageFeed, () => new Date(), {
+    // Without an identity provider (tests), sign-in still works so its seat counting can be tested.
+    localSignIn: identity ? (identity.localSignIn ? local : undefined) : { issue: () => 'test-session' },
+    principalOf,
+  });
 
   // Operations, behind ADMIN_TOKEN (x-admin-token). Counts, states and presence only.
   app.get('/admin/health', async () => {
@@ -328,29 +375,40 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
       if (err instanceof PackInvalid) return reply.code(422).send({ error: 'invalid pack', issues: err.issues });
       if (err instanceof PackNotFound) return reply.code(404).send({ error: `no such pack: ${err.message}` });
       if (err instanceof PackNotEnabled) return reply.code(409).send({ error: err.message });
+      if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
       if (err instanceof PackConflict) return reply.code(409).send({ error: err.message, activeVersion: err.activeVersion, latestVersion: err.latestVersion });
       throw err;
     }
   };
-  app.get('/api/packs', async () => packs().list());
-  app.get('/api/packs/:id', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
-  app.get('/api/packs/:id/versions', async (req) => packs().versions(PackId.parse(req.params).id));
+  // An org sees and changes its own packs only; another org's pack is "not found". Reading is for
+  // every operator of the org; publishing, rollback, enabling and numbers are for its admins.
+  const ownPack = async (req: { params: unknown }) => {
+    const { id } = PackId.parse(req.params);
+    await packs().assertIn(id, scopeOf(req));
+    return id;
+  };
+  app.get('/api/packs', async (req) => packs().list(scopeOf(req)));
+  app.get('/api/packs/:id', async (req, reply) => packErrors(reply, async () => packs().active(await ownPack(req))));
+  app.get('/api/packs/:id/versions', async (req, reply) => packErrors(reply, async () => packs().versions(await ownPack(req))));
   app.get('/api/packs/:id/versions/:version', async (req, reply) => {
-    const { id, version } = PackVersion.parse(req.params);
-    return packErrors(reply, () => packs().version(id, version));
+    const { version } = PackVersion.parse(req.params);
+    return packErrors(reply, async () => packs().version(await ownPack(req), version));
   });
   // Which pack answers which of our numbers. Numbers come back as their last 4 digits only.
-  app.get('/api/pack-routes', async () => packs().routes());
+  app.get('/api/pack-routes', async (req) => packs().routes(scopeOf(req)));
   app.put('/api/pack-routes', async (req, reply) => {
     const { number, packId } = z.object({ number: z.string().regex(/^\+?[\d\s().-]{10,20}$/), packId: PackId.shape.id }).parse(req.body);
-    return packErrors(reply, async () => (await packs().setRoute(number, packId), { ok: true }));
+    return packErrors(reply, async () => (adminOnly(req), await packs().setRoute(number, packId, scopeOf(req)), { ok: true }));
   });
   app.delete('/api/pack-routes/:last4', async (req, reply) => {
     const { last4 } = z.object({ last4: z.string().regex(/^\d{4}$/) }).parse(req.params);
-    return (await packs().deleteRoute(last4)) ? { ok: true } : reply.code(404).send({ error: 'no single route ends in those digits' });
+    return packErrors(reply, async () => {
+      adminOnly(req);
+      return (await packs().deleteRoute(last4, scopeOf(req))) ? { ok: true } : reply.code(404).send({ error: 'no single route ends in those digits' });
+    });
   });
   // Evals: workers' eval runner posts results; a pack is enabled only after its active version passed.
-  app.get('/api/packs/:id/evals', async (req) => packs().evals(PackId.parse(req.params).id));
+  app.get('/api/packs/:id/evals', async (req, reply) => packErrors(reply, async () => packs().evals(await ownPack(req))));
   app.post('/internal/packs/:id/evals', async (req, reply) => {
     const run = z
       .object({
@@ -364,13 +422,16 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     const { version, ...rest } = run;
     return packErrors(reply, async () => (await packs().recordEval(PackId.parse(req.params).id, version, rest), { ok: true }));
   });
-  app.post('/api/packs/:id/enable', async (req, reply) => packErrors(reply, async () => (await packs().enable(PackId.parse(req.params).id), { ok: true })));
+  app.post('/api/packs/:id/enable', async (req, reply) => packErrors(reply, async () => (adminOnly(req), await packs().enable(await ownPack(req)), { ok: true })));
   app.post('/api/packs/:id/disable', async (req, reply) => {
     const { id } = PackId.parse(req.params);
     if (desk.packs?.packId === id) return reply.code(409).send({ error: 'this is the desk pack (DESK_PACK): it answers every number without a route' });
-    return packErrors(reply, async () => (await packs().disable(id), { ok: true }));
+    return packErrors(reply, async () => (adminOnly(req), await packs().disable(await ownPack(req)), { ok: true }));
   });
-  app.post('/api/packs/:id/validate', async (req) => ({ issues: await packs().check((req.body as { body?: unknown })?.body) }));
+  app.post('/api/packs/:id/validate', async (req) => {
+    const scope = scopeOf(req);
+    return { issues: await packs().check((req.body as { body?: unknown })?.body, scope === 'all' ? null : scope) };
+  });
 
   // Secrets for pack tools: people set, rotate and remove them, and see names and dates; values never come back.
   const secrets = () => {
@@ -385,10 +446,19 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
       if (err instanceof SecretNotFound) return reply.code(404).send({ error: `no such secret: ${err.message}` });
       if (err instanceof SecretsUnavailable) return reply.code(503).send({ error: err.message });
       if (err instanceof SecretPrecondition) return reply.code(412).send({ error: err.message });
+      if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
       throw err;
     }
   };
-  app.get('/api/secrets', async (_req, reply) => secretErrors(reply, () => secrets().list()));
+  /** The org whose secrets a request manages: the principal's, or (tests without identity) the desk pack's. */
+  const secretOrg = async (req: object): Promise<string> => {
+    const scope = scopeOf(req);
+    if (scope !== 'all') return scope;
+    const org = desk.packs ? await packs().orgOf(desk.packs.packId).catch(() => null) : null;
+    if (!org) throw new SecretsUnavailable('secrets belong to an org, and none is configured');
+    return org;
+  };
+  app.get('/api/secrets', async (req, reply) => secretErrors(reply, async () => (adminOnly(req), secrets().list(await secretOrg(req)))));
   app.put('/api/secrets/:name', async (req, reply) => {
     const { name } = SecretName.parse(req.params);
     const { value } = z.object({ value: z.string().min(1).max(4096) }).parse(req.body);
@@ -397,25 +467,26 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     const replace = req.headers['if-match'] === '*';
     if (create && replace) return reply.code(400).send({ error: 'send If-None-Match or If-Match, not both' });
     const mode: SetMode = create ? 'create' : replace ? 'replace' : 'upsert';
-    return secretErrors(reply, async () => (await secrets().set(name, value, mode), { ok: true }));
+    return secretErrors(reply, async () => (adminOnly(req), await secrets().set(await secretOrg(req), name, value, mode), { ok: true }));
   });
   app.delete('/api/secrets/:name', async (req, reply) => {
     const { name } = SecretName.parse(req.params);
-    return secretErrors(reply, async () => ((await secrets().delete(name)) ? { ok: true } : reply.code(404).send({ error: 'no such secret' })));
+    return secretErrors(reply, async () => (adminOnly(req), (await secrets().delete(await secretOrg(req), name)) ? { ok: true } : reply.code(404).send({ error: 'no such secret' })));
   });
   // Workers only (internal token): the value, recorded with the call and worker that asked.
   app.get('/internal/secrets/:name', async (req, reply) => {
     const { name } = SecretName.parse(req.params);
-    const q = z.object({ callId: z.string().uuid().optional(), worker: z.string().max(100).optional() }).parse(req.query);
-    return secretErrors(reply, async () => ({ value: await secrets().retrieve(name, q) }));
+    // The call names the org: a worker gets the secret of the org whose call it is running, never another's.
+    const q = z.object({ callId: z.string().uuid(), worker: z.string().max(100).optional() }).parse(req.query);
+    return secretErrors(reply, async () => secrets().retrieve(name, q));
   });
   app.post('/api/packs/:id', async (req, reply) => {
     const { body, note, baseVersion } = z.object({ body: z.unknown(), note: z.string().max(200).optional(), baseVersion: z.number().int().min(0).optional() }).parse(req.body);
-    return packErrors(reply, () => packs().publish(PackId.parse(req.params).id, body, note, baseVersion));
+    return packErrors(reply, async () => (adminOnly(req), packs().publish(PackId.parse(req.params).id, body, note, baseVersion, scopeOf(req))));
   });
   app.post('/api/packs/:id/activate', async (req, reply) => {
     const { version, force } = z.object({ version: z.number().int().min(1), force: z.boolean().default(false) }).parse(req.body);
-    return packErrors(reply, async () => (await packs().activate(PackId.parse(req.params).id, version, force), { ok: true }));
+    return packErrors(reply, async () => (adminOnly(req), await packs().activate(await ownPack(req), version, force), { ok: true }));
   });
   app.get('/internal/packs/:id', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
   app.get('/internal/packs/:id/versions/:version', async (req, reply) => {

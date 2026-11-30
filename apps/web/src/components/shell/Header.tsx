@@ -38,7 +38,7 @@ export function ConnectionChip() {
  * Escape closes it and returns focus to the chip; it closes when focus or a click leaves it.
  */
 function NameMenu() {
-  const { operatorId, clearOperatorId } = useOperator();
+  const { operatorId, me, signOut } = useOperator();
   const { isJoined } = useCallSession();
   const { theme, setTheme } = useSettings();
   const [open, setOpen] = useState(false);
@@ -79,7 +79,8 @@ function NameMenu() {
     >
       <button ref={trigger} type="button" className="name-chip" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}>
         <Icon name="person" />
-        <span className="name-chip-label">Your name on the desk:</span> <span className="mono">{operatorId || 'not chosen'}</span>
+        <span className="name-chip-label">Signed in as</span> <span className="mono">{operatorId || 'nobody'}</span>
+        {me && <span className="muted"> · {me.orgId}{me.role === 'admin' ? ', admin' : ''}</span>}
         <Icon name="chevronDown" size={16} />
       </button>
       <div className="menu" id={panelId} hidden={!open}>
@@ -90,11 +91,10 @@ function NameMenu() {
           aria-describedby={isJoined ? 'change-name-reason' : undefined}
           onClick={() => {
             setOpen(false);
-            clearOperatorId();
-            navigate(href.signIn());
+            void signOut().then(() => navigate(href.signIn()));
           }}
         >
-          Change name
+          Sign out
         </button>
         {isJoined && (
           <p id="change-name-reason" className="menu-note">

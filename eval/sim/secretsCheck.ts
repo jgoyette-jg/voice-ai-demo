@@ -10,8 +10,11 @@ import { createServer } from 'node:http';
 import { intakeRegistry } from '../../apps/intake/src/tools.ts';
 import { sign } from '../../apps/intake/src/webhook.ts';
 import { workerSecrets } from '../../apps/interpreter/src/secrets.ts';
+import { signInAs } from './session.ts';
 
 const API = process.env.API_URL!;
+// The desk's /api is per org (docs/decisions.md, 21): this runs as riverside-admin, an admin: it publishes packs or sets secrets.
+await signInAs('riverside-admin');
 const NAME = `check-hook-${Date.now().toString(36)}`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;

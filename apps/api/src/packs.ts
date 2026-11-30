@@ -11,6 +11,7 @@ export interface PackSummary {
   /** Whether it may take calls: routed to a number, named by an outbound job. Set once its eval passed. */
   enabled: boolean;
   enabledAt: Date | null;
+  orgId: string | null;
 }
 
 /** One eval run of a pack version, as `pnpm eval:pack` reports it. */
@@ -54,16 +55,16 @@ export class Packs {
     private readonly pool: pg.Pool,
     private readonly onChange: (id: string, version: number) => Promise<void> = async () => {},
     private readonly allowedHosts: ReadonlySet<string> = allowedWebhookHosts(),
-    /** Which of these secret names exist; a pack may only refer to stored secrets. */
-    private readonly secretsExist: (names: string[]) => Promise<Set<string>> = async () => new Set(),
+    /** Which of these secret names exist in an org; a pack may only refer to its own org's stored secrets. */
+    private readonly secretsExist: (orgId: string | null, names: string[]) => Promise<Set<string>> = async () => new Set(),
   ) {}
 
   /** Everything validatePack checks, plus that every secret a webhook tool names is stored. */
-  async check(body: unknown): Promise<string[]> {
+  async check(body: unknown, orgId: string | null = null): Promise<string[]> {
     const issues = this.validate(body);
     if (issues.length) return issues;
     const names = secretsUsed(body as PackBody);
-    const have = await this.secretsExist(names);
+    const have = await this.secretsExist(orgId, names);
     return names.filter((n) => !have.has(n)).map((n) => `secret "${n}" does not exist: add it under Secrets before publishing`);
   }
 
@@ -99,12 +100,19 @@ export class Packs {
     return validatePack(body, this.allowedHosts);
   }
 
-  async list(): Promise<PackSummary[]> {
+  /** A pack, only if in scope: another org's pack does not exist (PackNotFound). */
+  async assertIn(id: string, scope: string | 'all'): Promise<void> {
+    const org = await this.orgOf(id);
+    if (scope !== 'all' && org !== scope) throw new PackNotFound(id);
+  }
+
+  async list(scope: string | 'all' = 'all'): Promise<PackSummary[]> {
     const { rows } = await this.pool.query(
       `SELECT p.pack_id AS id, v.body->>'name' AS name, p.active_version AS "activeVersion",
               (SELECT count(*)::int FROM pack_versions x WHERE x.pack_id = p.pack_id) AS versions, p.updated_at AS "updatedAt",
-              p.enabled_at IS NOT NULL AS enabled, p.enabled_at AS "enabledAt"
-         FROM packs p JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version ORDER BY p.pack_id`,
+              p.enabled_at IS NOT NULL AS enabled, p.enabled_at AS "enabledAt", p.org_id AS "orgId"
+         FROM packs p JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version WHERE ($1::text IS NULL OR p.org_id = $1) ORDER BY p.pack_id`,
+      [scope === 'all' ? null : scope],
     );
     return rows as PackSummary[];
   }
@@ -138,9 +146,15 @@ export class Packs {
    * With `baseVersion` (the active version the edit began from), refuses with PackConflict if the active
    * version is no longer that one, so one editor never silently replaces another's publish or rollback.
    */
-  async publish(id: string, body: unknown, note?: string, baseVersion?: number): Promise<{ version: number }> {
+  /**
+   * `scope`: the publishing org. An existing pack must be its own; a new pack id becomes its. A pack id
+   * another org uses is refused as taken, without saying whose.
+   */
+  async publish(id: string, body: unknown, note?: string, baseVersion?: number, scope: string | 'all' = 'all'): Promise<{ version: number }> {
     if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) throw new PackInvalid(['pack id: lowercase letters, digits and dashes']);
-    const issues = await this.check(body);
+    const owner = await this.orgOf(id).catch(() => undefined);
+    if (scope !== 'all' && owner !== undefined && owner !== scope) throw new PackInvalid(['pack id: taken; choose another']);
+    const issues = await this.check(body, owner ?? (scope === 'all' ? null : scope));
     if (issues.length) throw new PackInvalid(issues);
     const c = await this.pool.connect();
     let version: number;
@@ -158,9 +172,9 @@ export class Packs {
       if (baseVersion !== undefined && active !== baseVersion) throw new PackConflict(active, version - 1);
       await c.query('INSERT INTO pack_versions (pack_id, version, body, note) VALUES ($1, $2, $3, $4)', [id, version, JSON.stringify(body), note ?? null]);
       await c.query(
-        `INSERT INTO packs (pack_id, active_version) VALUES ($1, $2)
+        `INSERT INTO packs (pack_id, active_version, org_id) VALUES ($1, $2, $3)
          ON CONFLICT (pack_id) DO UPDATE SET active_version = excluded.active_version, updated_at = now()`,
-        [id, version],
+        [id, version, scope === 'all' ? null : scope],
       );
       await c.query('COMMIT');
     } catch (err) {
@@ -251,6 +265,13 @@ export class Packs {
     await this.pool.query('UPDATE packs SET enabled_at = NULL, enabled_version = NULL WHERE pack_id = $1', [id]);
   }
 
+  /** The org a pack belongs to; PackNotFound when there is no such pack. */
+  async orgOf(id: string): Promise<string | null> {
+    const { rows } = await this.pool.query<{ org_id: string | null }>('SELECT org_id FROM packs WHERE pack_id = $1', [id]);
+    if (!rows[0]) throw new PackNotFound(id);
+    return rows[0].org_id;
+  }
+
   /** Refuses a pack that may not take calls. */
   async assertEnabled(id: string): Promise<void> {
     const { rows } = await this.pool.query<{ enabled: boolean }>('SELECT enabled_at IS NOT NULL AS enabled FROM packs WHERE pack_id = $1', [id]);
@@ -268,13 +289,25 @@ export class Packs {
   }
 
   /** Every route, with only the last 4 digits of each number. */
-  async routes(): Promise<Array<{ last4: string; packId: string; updatedAt: Date }>> {
-    const { rows } = await this.pool.query<{ number: string; pack_id: string; updated_at: Date }>('SELECT number, pack_id, updated_at FROM pack_routes ORDER BY pack_id, number');
+  async routes(scope: string | 'all' = 'all'): Promise<Array<{ last4: string; packId: string; updatedAt: Date }>> {
+    const { rows } = await this.pool.query<{ number: string; pack_id: string; updated_at: Date }>(
+      'SELECT r.number, r.pack_id, r.updated_at FROM pack_routes r JOIN packs p ON p.pack_id = r.pack_id WHERE ($1::text IS NULL OR p.org_id = $1) ORDER BY r.pack_id, r.number',
+      [scope === 'all' ? null : scope],
+    );
     return rows.map((r) => ({ last4: r.number.slice(-4), packId: r.pack_id, updatedAt: r.updated_at }));
   }
 
-  async setRoute(number: string, packId: string): Promise<void> {
+  /**
+   * Routes one of our numbers to a pack of the caller's org. A number another org has routed is
+   * refused as taken: numbers are shared infrastructure, and one org never re-routes another's.
+   */
+  async setRoute(number: string, packId: string, scope: string | 'all' = 'all'): Promise<void> {
+    await this.assertIn(packId, scope);
     await this.assertEnabled(packId);
+    if (scope !== 'all') {
+      const { rows } = await this.pool.query<{ org_id: string | null }>('SELECT p.org_id FROM pack_routes r JOIN packs p ON p.pack_id = r.pack_id WHERE r.number = $1', [normalize(number)]);
+      if (rows[0] && rows[0].org_id !== scope) throw new PackNotEnabled('this number is taken');
+    }
     await this.pool.query(
       'INSERT INTO pack_routes (number, pack_id) VALUES ($1, $2) ON CONFLICT (number) DO UPDATE SET pack_id = excluded.pack_id, updated_at = now()',
       [normalize(number), packId],
@@ -282,8 +315,11 @@ export class Packs {
   }
 
   /** Removes a route by its last 4 digits, as screens know it; refuses if that is not one number. */
-  async deleteRoute(last4: string): Promise<boolean> {
-    const { rows } = await this.pool.query<{ number: string }>('SELECT number FROM pack_routes WHERE right(number, 4) = $1', [last4]);
+  async deleteRoute(last4: string, scope: string | 'all' = 'all'): Promise<boolean> {
+    const { rows } = await this.pool.query<{ number: string }>(
+      'SELECT r.number FROM pack_routes r JOIN packs p ON p.pack_id = r.pack_id WHERE right(r.number, 4) = $1 AND ($2::text IS NULL OR p.org_id = $2)',
+      [last4, scope === 'all' ? null : scope],
+    );
     if (rows.length !== 1) return false;
     await this.pool.query('DELETE FROM pack_routes WHERE number = $1', [rows[0]!.number]);
     return true;
@@ -292,7 +328,8 @@ export class Packs {
   /** Pins a call to the active version of its pack, once. Returns the pin either way. */
   async pin(callId: string, packId: string): Promise<{ id: string; version: number }> {
     const { rows } = await this.pool.query<{ pack_id: string; pack_version: number }>(
-      `UPDATE calls SET pack_id = $2, pack_version = (SELECT active_version FROM packs WHERE pack_id = $2)
+      `UPDATE calls SET pack_id = $2, pack_version = (SELECT active_version FROM packs WHERE pack_id = $2),
+                        org_id = (SELECT org_id FROM packs WHERE pack_id = $2)
         WHERE id = $1 AND pack_id IS NULL RETURNING pack_id, pack_version`,
       [callId, packId],
     );

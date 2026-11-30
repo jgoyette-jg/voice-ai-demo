@@ -61,6 +61,8 @@ export interface OutboundJob {
   dialedAt: Date | null;
   /** The pack its calls use; null for the desk's. */
   packId: string | null;
+  /** The org that queued it. */
+  orgId: string | null;
   /** What the job is doing now, in one word: the stored status split by why a queued job is waiting. */
   statusCode: OutboundStatusCode;
 }
@@ -90,7 +92,7 @@ export interface OutboundJobDetail extends OutboundJob {
 /** Every field a screen may see of a job. Never c.phone. */
 const JOB_SELECT = `SELECT j.id, c.label, j.status, j.attempts, j.outcome, j.call_id AS "callId", k.room, k.state AS "callState",
          k.end_reason AS "endReason", j.not_before AS "notBefore", j.reason, c.language, c.us_state AS "usState",
-         j.max_attempts AS "maxAttempts", j.dialed_at AS "dialedAt", j.pack_id AS "packId"
+         j.max_attempts AS "maxAttempts", j.dialed_at AS "dialedAt", j.pack_id AS "packId", j.org_id AS "orgId"
     FROM outbound_jobs j JOIN contacts c ON c.id = j.contact_id LEFT JOIN calls k ON k.id = j.call_id`;
 
 /** The outbound queue. Plain SQL on purpose: SKIP LOCKED and the dial compare-and-set are the point. */
@@ -112,21 +114,19 @@ export class Outbound {
     return policyOf(rows[0]?.policy);
   }
 
-  async addContact(c: { label: string; phone: string; language: Lang; usState?: string | null; consent: boolean; doNotCall?: boolean }): Promise<string> {
+  async addContact(c: { label: string; phone: string; language: Lang; usState?: string | null; consent: boolean; doNotCall?: boolean; orgId?: string | null }): Promise<string> {
     const { rows } = await this.pool.query<{ id: string }>(
-      'INSERT INTO contacts (label, phone, language, us_state, consent, do_not_call) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
-      [c.label, normalize(c.phone), c.language, c.usState ?? null, c.consent, c.doNotCall ?? false],
+      'INSERT INTO contacts (label, phone, language, us_state, consent, do_not_call, org_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+      [c.label, normalize(c.phone), c.language, c.usState ?? null, c.consent, c.doNotCall ?? false, c.orgId ?? null],
     );
     return rows[0]!.id;
   }
 
-  async enqueue(contactId: string, reason: string, notBefore = new Date(), packId: string | null = null): Promise<string> {
-    const { rows } = await this.pool.query<{ id: string }>('INSERT INTO outbound_jobs (contact_id, reason, not_before, pack_id) VALUES ($1, $2, $3, $4) RETURNING id', [
-      contactId,
-      reason,
-      notBefore,
-      packId,
-    ]);
+  async enqueue(contactId: string, reason: string, notBefore = new Date(), packId: string | null = null, orgId: string | null = null): Promise<string> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      'INSERT INTO outbound_jobs (contact_id, reason, not_before, pack_id, org_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [contactId, reason, notBefore, packId, orgId],
+    );
     return rows[0]!.id;
   }
 
@@ -231,8 +231,11 @@ export class Outbound {
   }
 
   /** For screens and tests: never the phone number. */
-  async jobs(now = new Date()): Promise<OutboundJob[]> {
-    const { rows } = await this.pool.query(`${JOB_SELECT} ORDER BY j.updated_at DESC LIMIT 50`);
+  async jobs(now = new Date(), scope: string | 'all' = 'all'): Promise<OutboundJob[]> {
+    const { rows } =
+      scope === 'all'
+        ? await this.pool.query(`${JOB_SELECT} ORDER BY j.updated_at DESC LIMIT 50`)
+        : await this.pool.query(`${JOB_SELECT} WHERE j.org_id = $1 ORDER BY j.updated_at DESC LIMIT 50`, [scope]);
     return (rows as Array<Omit<OutboundJob, 'statusCode'>>).map((r) => ({ ...r, statusCode: statusCode(r, now) }));
   }
 

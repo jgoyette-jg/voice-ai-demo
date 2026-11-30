@@ -19,9 +19,12 @@ import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { execFileSync, spawn } from 'node:child_process';
 import { Audience } from '../../apps/interpreter/src/audience.ts';
 import { synth } from '../models/synth.ts';
+import { signInAs } from './session.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 const API = process.env.API_URL!;
+// The desk's /api is per org (docs/decisions.md, 21): this runs as sim-operator, the account it claims as.
+await signInAs('sim-operator');
 const url = process.env.LIVEKIT_URL!;
 const key = process.env.LIVEKIT_API_KEY!;
 const secret = process.env.LIVEKIT_API_SECRET!;

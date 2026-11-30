@@ -166,7 +166,8 @@ describe('prices and statements', () => {
     const s = await billing.statement('bayview', '2026-11');
     expect(s.lines.map((l) => l.code)).toHaveLength(8);
     expect(s.totalMicros).toBe(0);
-    expect(s.lines.find((l) => l.code === 'SEAT-PROVISIONED')).toMatchObject({ quantity: 2, amountMicros: 0, unitMicros: 0 });
+    // sam and lee, and the org's two built-in demo accounts.
+    expect(s.lines.find((l) => l.code === 'SEAT-PROVISIONED')).toMatchObject({ quantity: 4, amountMicros: 0, unitMicros: 0 });
   });
 
   it('a new price applies from now on; usage already recorded keeps its price', async () => {

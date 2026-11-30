@@ -6,6 +6,7 @@
 import { CODES, ITEM_CODES, periodOf } from '@desk/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { type Principal, SESSION_COOKIE } from './access.ts';
 import { type Billing, OperatorNotFound, type UsageEvent } from './billing.ts';
 import type { Bus } from './shared.ts';
 
@@ -20,7 +21,18 @@ const cell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function billingRoutes(app: FastifyInstance, billing: Billing | undefined, feed: Bus<UsageEvent[]> | undefined, now: () => Date): void {
+/** The desk's own sign-in, when the identity provider has one (access.ts). */
+export interface LocalSignIn {
+  issue(operatorId: string): string;
+}
+
+export function billingRoutes(
+  app: FastifyInstance,
+  billing: Billing | undefined,
+  feed: Bus<UsageEvent[]> | undefined,
+  now: () => Date,
+  access: { localSignIn?: LocalSignIn | undefined; principalOf: (req: object) => Principal | undefined } = { principalOf: () => undefined },
+): void {
   const b = () => {
     if (!billing) throw new Error('billing is not configured');
     return billing;
@@ -34,16 +46,36 @@ export function billingRoutes(app: FastifyInstance, billing: Billing | undefined
     }
   };
 
-  // ---- Accounts: anyone may see whom to sign in as (names only); creating one is admin. ----
-  app.get('/api/operators', async () => (await b().operators()).filter((o) => !o.disabledAt).map(({ id, name, orgId }) => ({ id, name, orgId })));
+  // ---- Signing in. With the desk's own sign-in, anyone may see whom to sign in as (names only) and
+  // choose an account; with a real identity provider (Auth0, Descope) both are off and the provider's
+  // token is the sign-in. Either way, GET /api/me says who the request is, and the first request of a
+  // month that names an account counts its active seat. ----
+  const signInOff = { error: 'sign-in is handled by the identity provider' };
+  app.get('/api/operators', async (_req, reply) =>
+    access.localSignIn ? (await b().operators()).filter((o) => !o.disabledAt).map(({ id, name, orgId }) => ({ id, name, orgId })) : reply.code(404).send(signInOff),
+  );
   app.post('/api/operators/:id/sign-in', async (req, reply) => {
+    if (!access.localSignIn) return reply.code(404).send(signInOff);
     const id = OperatorId.parse((req.params as { id: string }).id);
     return notFound(reply, async () => {
       const o = await b().operator(id);
       if (o.disabledAt) return reply.code(403).send({ error: 'this account is disabled' });
       await b().activeSeat(id, now(), 'sign-in');
-      return { id: o.id, name: o.name, orgId: o.orgId };
+      const token = access.localSignIn!.issue(id);
+      // HttpOnly: page scripts never see it. SameSite=Strict: no other site's page can send it.
+      void reply.header('set-cookie', `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${12 * 3600}`);
+      return { id: o.id, name: o.name, orgId: o.orgId, role: o.role, token };
     });
+  });
+  app.post('/api/auth/sign-out', async (_req, reply) => {
+    void reply.header('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+    return { ok: true };
+  });
+  app.get('/api/me', async (req, reply) => {
+    const p = access.principalOf(req);
+    if (!p) return reply.code(404).send({ error: 'no principal: this API runs without an identity provider' });
+    const o = await b().operator(p.operatorId);
+    return { operatorId: p.operatorId, name: o.name, orgId: p.orgId, role: p.role, via: p.via };
   });
   app.get('/admin/operators', async () => b().operators());
   app.post('/admin/operators', async (req, reply) => {
@@ -58,8 +90,23 @@ export function billingRoutes(app: FastifyInstance, billing: Billing | undefined
   });
   app.patch('/admin/operators/:id', async (req, reply) => {
     const id = OperatorId.parse((req.params as { id: string }).id);
-    const { disabled } = z.object({ disabled: z.boolean() }).parse(req.body);
-    return notFound(reply, () => b().setDisabled(id, disabled, now()));
+    const { disabled, role } = z.object({ disabled: z.boolean().optional(), role: z.enum(['operator', 'admin']).optional() }).parse(req.body);
+    return notFound(reply, async () => {
+      if (role) await b().setRole(id, role);
+      return disabled === undefined ? b().operator(id) : b().setDisabled(id, disabled, now());
+    });
+  });
+  // For an identity provider: which provider identity is which account, and which provider org is which of ours.
+  app.put('/admin/operators/:id/identities', async (req, reply) => {
+    const id = OperatorId.parse((req.params as { id: string }).id);
+    const { issuer, subject } = z.object({ issuer: z.string().url(), subject: z.string().min(1).max(255) }).parse(req.body);
+    return notFound(reply, async () => (await b().linkIdentity(id, issuer, subject), { ok: true }));
+  });
+  app.patch('/admin/orgs/:org', async (req) => {
+    const { org } = OrgParam.parse(req.params);
+    const { externalId } = z.object({ externalId: z.string().min(1).max(255).nullable() }).parse(req.body);
+    await b().setExternalId(org, externalId);
+    return { ok: true };
   });
 
   // ---- Billing ----

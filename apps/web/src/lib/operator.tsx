@@ -1,8 +1,11 @@
 /**
- * The demo identity: a free-text name, no sign-in (S01). Stored in localStorage 'operatorId', the
- * same key the old App.tsx used. Copy rule: 'Your name on the desk', never 'Signed in as'.
+ * Who is at the desk. Signing in (S01) sets an HttpOnly session cookie the page never sees; the account
+ * id is kept in localStorage 'operatorId' for the screens, and GET /api/me says which org and role the
+ * session really has. A 401 from the API (session missing, expired, account disabled) signs out here.
+ * With an identity provider (Auth0, Descope) the provider's sign-in replaces S01; this context stays.
  */
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { onUnauthenticated, request } from './http.ts';
 import { readJson, readString, STORAGE_KEYS, storageAvailable, writeJson, writeString } from './storage.ts';
 
 /** Same as apps/api/src/app.ts OperatorBody. */
@@ -18,6 +21,10 @@ export interface Operator {
   recentNames: string[];
   /** False when this browser will not remember the name. */
   canRemember: boolean;
+  /** The session's org and role, from GET /api/me; null until known (or in ?demo). */
+  me: { orgId: string; role: 'operator' | 'admin'; name: string } | null;
+  /** Ends the session on the API and here. */
+  signOut(): Promise<void>;
 }
 
 const OperatorContext = createContext<Operator | null>(null);
@@ -41,8 +48,39 @@ export function OperatorProvider({ children }: { children: ReactNode }) {
     writeString(STORAGE_KEYS.operatorId, null);
     setId('');
   }, []);
+  const [me, setMe] = useState<Operator['me']>(null);
+  const signOut = useCallback(async () => {
+    await request({ method: 'POST', path: '/api/auth/sign-out', body: {} });
+    setMe(null);
+    clearOperatorId();
+  }, [clearOperatorId]);
 
-  const value = useMemo(() => ({ operatorId, setOperatorId, clearOperatorId, recentNames, canRemember }), [operatorId, setOperatorId, clearOperatorId, recentNames, canRemember]);
+  // A session the API no longer accepts sends the operator back to sign in.
+  useEffect(() => {
+    onUnauthenticated(() => {
+      setMe(null);
+      clearOperatorId();
+    });
+    return () => onUnauthenticated(null);
+  }, [clearOperatorId]);
+  // Whose session this really is: the cookie decides, not what this browser remembers.
+  useEffect(() => {
+    if (!operatorId) return;
+    let live = true;
+    void request<{ operatorId: string; orgId: string; role: 'operator' | 'admin'; name: string }>({ method: 'GET', path: '/api/me' }).then((r) => {
+      if (!live || !r.ok) return;
+      setMe({ orgId: r.data.orgId, role: r.data.role, name: r.data.name });
+      if (r.data.operatorId !== operatorId) setOperatorId(r.data.operatorId);
+    });
+    return () => {
+      live = false;
+    };
+  }, [operatorId, setOperatorId]);
+
+  const value = useMemo(
+    () => ({ operatorId, setOperatorId, clearOperatorId, recentNames, canRemember, me, signOut }),
+    [operatorId, setOperatorId, clearOperatorId, recentNames, canRemember, me, signOut],
+  );
   return <OperatorContext.Provider value={value}>{children}</OperatorContext.Provider>;
 }
 

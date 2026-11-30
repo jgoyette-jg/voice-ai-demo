@@ -6,6 +6,8 @@ import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
 import { Packs } from './packs.ts';
 import { Billing, type UsageEvent } from './billing.ts';
+import { identityProviderFromEnv } from './access.ts';
+import { createHash } from 'node:crypto';
 import { masterKeyFromEnv, Secrets } from './secrets.ts';
 import { defaultPackId } from '@desk/packs';
 import { liveKit } from './livekit.ts';
@@ -24,9 +26,9 @@ const redis = await connectRedis(env('REDIS_URL'));
 // Workers subscribe to this: a publish or rollback is fetched before the next call needs it.
 const packChanges = redisBus<{ id: string; version: number }>(redis, 'desk:packs');
 // Secrets for pack tools: sealed with SECRETS_KEY; a rotation is announced so workers drop the old value.
-const secretChanges = redisBus<{ name: string }>(redis, 'desk:secrets');
-const secrets = new Secrets(store.pool, masterKeyFromEnv(), (name) => secretChanges.publish({ name }));
-const packs = new Packs(store.pool, (id, version) => packChanges.publish({ id, version }), undefined, (names) => secrets.exists(names));
+const secretChanges = redisBus<{ name: string; orgId: string }>(redis, 'desk:secrets');
+const secrets = new Secrets(store.pool, masterKeyFromEnv(), (name, orgId) => secretChanges.publish({ name, orgId }));
+const packs = new Packs(store.pool, (id, version) => packChanges.publish({ id, version }), undefined, (orgId, names) => secrets.exists(orgId, names));
 await packs.seed();
 // Usage events go out on Redis as they are recorded: every instance's live billing view sees them.
 const usageFeed = redisBus<UsageEvent[]>(redis, 'desk:usage');
@@ -58,7 +60,12 @@ function dialAllowlist(): Set<string> {
 const stopListening = await desk.start();
 const lease = redisLease(redis, 'desk:reconciler', 5_000);
 // Workers and preflight report model refusals here; it expires on its own (inference.ts).
-const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis), usageFeed });
+// Who is asking (access.ts): the desk's own sign-in by default; AUTH_PROVIDER=oidc for Auth0, Descope or
+// any OpenID Connect issuer. Sessions are signed with SESSION_SECRET, or a key derived from INTERNAL_TOKEN.
+const sessionSecret = process.env.SESSION_SECRET ?? createHash('sha256').update(`desk-session:${env('INTERNAL_TOKEN')}`).digest('hex');
+const identity = identityProviderFromEnv(store.pool, process.env, sessionSecret);
+console.log(`api: identity by ${identity.name === 'session' ? "the desk's own sign-in (no passwords)" : identity.name}`);
+const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis), usageFeed, identity });
 
 const RECONCILE_MS = 1000;
 // A new month makes every enabled account a provisioned seat again. Checked each minute; idempotent.

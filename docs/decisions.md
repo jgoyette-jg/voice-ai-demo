@@ -873,3 +873,56 @@ shows each as it arrives, and re-rates the month's statement. The ledger of a pe
   still to do.
 - *Usage is stamped with the API's clock.* A worker that reports late shifts a tool call by that
   delay, never across a whole month in practice.
+
+## 21. Access per org, with the identity provider pluggable
+
+**Context.** Billing made orgs real (decision 20), but any operator could still see and change any
+org's calls, packs, numbers and secrets. A real customer would sign in through their own identity
+provider (Auth0, Descope, Okta, Entra), and that should be configuration, not a rewrite.
+
+**One principal per request.** Every `/api` request resolves to a `Principal` (`apps/api/src/access.ts`):
+operator id, org id, role (`operator` or `admin`), and which provider vouched for it. Routes read the
+principal, never headers or cookies. Only health, config and the desk's own sign-in are public; `/admin`
+keeps the platform `ADMIN_TOKEN`, and workers keep `INTERNAL_TOKEN`.
+
+**Pluggable identity providers.** One interface, `resolve(request) -> Principal | null`:
+- `session` (default): the desk's own sign-in. Choosing an account issues a signed, HttpOnly,
+  SameSite=Strict session cookie (or a bearer token for scripts). There are no passwords: it
+  identifies, it does not authenticate, and the screen says so.
+- `oidc`: an access token from any OpenID Connect issuer, verified with the issuer's published keys
+  (RS256 or ES256, via Node's crypto; keys refetched on rotation), checking issuer, audience, expiry
+  and not-before. The provider's person maps to one of our accounts (`operator_identities`: issuer and
+  subject), and the token's org claim must equal the account's org's `external_id` (an Auth0
+  organization id, a Descope tenant id), so a token for one tenant never opens another's data. Set
+  `AUTH_PROVIDER=oidc`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_ORG_CLAIM` (default `org_id`).
+  Tested with a locally generated key standing in for the provider.
+
+Our own tables stay the source of truth for org, role and seats; the provider only says who someone is.
+That keeps billing (seats), disabling and roles in one place whatever the provider.
+
+**Scope enforced in the API and the store, not the screen.** Each row that needs it carries `org_id`:
+calls (set with the pack pin, from the pack's org), outbound jobs and contacts, secrets, and packs.
+Every query an operator can reach filters on the principal's org:
+- calls, the live event stream, history, callbacks, claims, releases, hang-ups;
+- outbound jobs (a job may only name its own org's pack);
+- packs, versions, evals, number routes;
+- secrets: keyed by org and name, so two orgs may each have a `claims-webhook`; a worker retrieves
+  one only for a call of that org, and caches by org and name.
+
+Another org's call, pack or job answers 404, not 403, so its existence does not leak. A claim acts as
+the signed-in operator whatever the body says. Publishing, rollback, enabling, number routes and
+secrets need an org admin; a new pack belongs to the org that published it.
+
+**Checked.** 14 tests: sessions (tampered, expired, disabled), OIDC (wrong audience or issuer,
+expired, forged signature, unknown key, unmapped person, another tenant's token), and the API per org
+(queue, history, detail, events, claim, packs, publish, roles, `/api/me`, the cookie). Secrets per org.
+Live: the conversation simulation passes signed in as an operator; signed in as Bayview's operator,
+the desk shows none of the clinic's 176 calls.
+
+**Not done.**
+- No passwords with the desk's own sign-in: it is for the demo. Production uses `oidc`.
+- The browser holds an OIDC token in memory and sends it as a bearer; the live event stream would
+  then move from EventSource (cookies only) to a fetch stream, as the billing page already does.
+- No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
+- Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
+  application, one indexed column per table.

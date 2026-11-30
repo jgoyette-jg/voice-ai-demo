@@ -10,7 +10,7 @@ let packs: Packs;
 const announced: Array<{ id: string; version: number }> = [];
 beforeAll(async () => {
   ({ store, drop } = await testStore());
-  packs = new Packs(store.pool, async (id, version) => void announced.push({ id, version }), new Set(['hooks.example.com', 'localhost']), async (names) => new Set(names.filter((n) => n === 'claims-hook')));
+  packs = new Packs(store.pool, async (id, version) => void announced.push({ id, version }), new Set(['hooks.example.com', 'localhost']), async (_org, names) => new Set(names.filter((n) => n === 'claims-hook')));
   await packs.seed();
 });
 afterAll(() => drop());

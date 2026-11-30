@@ -10,7 +10,30 @@ import { href } from '../../lib/routes.ts';
 import { readString, STORAGE_KEYS, writeString } from '../../lib/storage.ts';
 import { useDeskStream } from '../../lib/stream.tsx';
 import type { FeatureName } from '../../lib/types.ts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { listPacks } from '../../lib/api.ts';
+import { useOperator } from '../../lib/operator.tsx';
+
+/**
+ * The pack the Packs link opens: the desk pack when it is this org's, else the org's first pack. The
+ * API lists only the signed-in org's packs, so another org's pack is never linked.
+ */
+function useHomePack(deskPack: string): string {
+  const { operatorId } = useOperator();
+  const [home, setHome] = useState(deskPack);
+  useEffect(() => {
+    if (!operatorId) return;
+    let live = true;
+    void listPacks().then((r) => {
+      if (!live || !r.ok || !r.data.length) return;
+      setHome(r.data.some((p) => p.id === deskPack) ? deskPack : r.data[0]!.id);
+    });
+    return () => {
+      live = false;
+    };
+  }, [operatorId, deskPack]);
+  return home;
+}
 import { IconButton } from '../Button.tsx';
 import { Icon, type GlyphName } from '../icons.tsx';
 
@@ -34,6 +57,7 @@ export const NAV_ID = 'app-nav';
 export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null; mobileOpen?: boolean }) {
   const { isJoined } = useCallSession();
   const { feature, deskPack } = useConfig();
+  const homePack = useHomePack(deskPack);
   const { calls } = useDeskStream();
   const [userCollapsed, setUserCollapsed] = useState(() => readString(STORAGE_KEYS.navCollapsed) === '1');
   const collapsed = !mobileOpen && (isJoined || userCollapsed);
@@ -58,8 +82,8 @@ export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null;
     {
       title: 'Configure',
       items: [
-        { label: 'Packs', icon: 'packs', href: href.pack(deskPack), match: ['pack', 'pack.versions', 'pack.version', 'pack.edit', 'pack.edit.section', 'pack.review', 'pack.compare'] },
-        { label: 'Tools', icon: 'tools', href: href.packTools(deskPack), match: ['pack.tools', 'pack.tool'] },
+        { label: 'Packs', icon: 'packs', href: href.pack(homePack), match: ['pack', 'pack.versions', 'pack.version', 'pack.edit', 'pack.edit.section', 'pack.review', 'pack.compare'] },
+        { label: 'Tools', icon: 'tools', href: href.packTools(homePack), match: ['pack.tools', 'pack.tool'] },
         { label: 'Secrets', icon: 'secrets', href: href.secrets(), match: ['secrets'] },
       ],
     },

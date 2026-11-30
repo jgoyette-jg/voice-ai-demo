@@ -108,6 +108,7 @@ export interface Operator {
   id: string;
   orgId: string;
   name: string;
+  role: 'operator' | 'admin';
   createdAt: Date;
   disabledAt: Date | null;
 }
@@ -120,10 +121,15 @@ export interface PriceRow extends Price {
 }
 
 /** What the demo's built-in packs belong to. A real deployment creates orgs through the admin API. */
-const BUILT_IN_ORGS: Array<{ id: string; name: string; packs: string[]; operators: Array<[id: string, name: string]> }> = [
+const BUILT_IN_ORGS: Array<{ id: string; name: string; packs: string[]; operators: Array<[id: string, name: string, role: 'operator' | 'admin']> }> = [
   // The simulations take calls as these (eval/sim/conversation.ts, handover.ts).
-  { id: 'riverside', name: 'Riverside Clinic', packs: ['clinic'], operators: [['ana', 'Ana (simulations)'], ['sim-operator', 'Simulated operator']] },
-  { id: 'bayview', name: 'Bayview Demo Insurance', packs: ['claims'], operators: [] },
+  {
+    id: 'riverside',
+    name: 'Riverside Clinic',
+    packs: ['clinic'],
+    operators: [['ana', 'Ana (simulations)', 'operator'], ['sim-operator', 'Simulated operator', 'operator'], ['riverside-admin', 'Riverside admin (demo)', 'admin']],
+  },
+  { id: 'bayview', name: 'Bayview Demo Insurance', packs: ['claims'], operators: [['bayview-admin', 'Bayview admin (demo)', 'admin'], ['bayview-ops', 'Bayview operator (demo)', 'operator']] },
 ];
 
 export class Billing {
@@ -152,7 +158,7 @@ export class Billing {
     for (const o of BUILT_IN_ORGS) {
       await this.pool.query('INSERT INTO orgs (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [o.id, o.name]);
       await this.pool.query('UPDATE packs SET org_id = $1 WHERE pack_id = ANY($2) AND org_id IS NULL', [o.id, o.packs]);
-      for (const [id, name] of o.operators) await this.pool.query('INSERT INTO operators (id, org_id, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, o.id, name]);
+      for (const [id, name, role] of o.operators) await this.pool.query('INSERT INTO operators (id, org_id, name, role) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [id, o.id, name, role]);
     }
     // Operators who took calls before accounts existed belong to the org whose pack their calls used.
     await this.pool.query(
@@ -186,7 +192,7 @@ export class Billing {
 
   async operators(orgId?: string): Promise<Operator[]> {
     const { rows } = await this.pool.query(
-      `SELECT id, org_id AS "orgId", name, created_at AS "createdAt", disabled_at AS "disabledAt" FROM operators
+      `SELECT id, org_id AS "orgId", name, role, created_at AS "createdAt", disabled_at AS "disabledAt" FROM operators
         WHERE ($1::text IS NULL OR org_id = $1) ORDER BY name`,
       [orgId ?? null],
     );
@@ -194,7 +200,7 @@ export class Billing {
   }
 
   async operator(id: string): Promise<Operator> {
-    const { rows } = await this.pool.query('SELECT id, org_id AS "orgId", name, created_at AS "createdAt", disabled_at AS "disabledAt" FROM operators WHERE id = $1', [id]);
+    const { rows } = await this.pool.query('SELECT id, org_id AS "orgId", name, role, created_at AS "createdAt", disabled_at AS "disabledAt" FROM operators WHERE id = $1', [id]);
     if (!rows[0]) throw new OperatorNotFound(id);
     return rows[0] as Operator;
   }
@@ -211,6 +217,25 @@ export class Billing {
     if (!rowCount) throw new OperatorNotFound(id);
     if (!disabled) await this.provisionSeats(at);
     return this.operator(id);
+  }
+
+  async setRole(id: string, role: 'operator' | 'admin'): Promise<void> {
+    const { rowCount } = await this.pool.query('UPDATE operators SET role = $2 WHERE id = $1', [id, role]);
+    if (!rowCount) throw new OperatorNotFound(id);
+  }
+
+  /** Maps an identity provider's subject to an account (access.ts, oidcProvider). */
+  async linkIdentity(operatorId: string, issuer: string, subject: string): Promise<void> {
+    await this.operator(operatorId);
+    await this.pool.query(
+      'INSERT INTO operator_identities (issuer, subject, operator_id) VALUES ($1, $2, $3) ON CONFLICT (issuer, subject) DO UPDATE SET operator_id = excluded.operator_id',
+      [issuer, subject, operatorId],
+    );
+  }
+
+  /** The identity provider's id for an org (Auth0 organization, Descope tenant); tokens must carry it. */
+  async setExternalId(orgId: string, externalId: string | null): Promise<void> {
+    await this.pool.query('UPDATE orgs SET external_id = $2 WHERE id = $1', [orgId, externalId]);
   }
 
   /** Each enabled account, once per month. Run on account changes and by the leader each minute. */

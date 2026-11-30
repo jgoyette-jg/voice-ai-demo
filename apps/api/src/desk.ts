@@ -5,10 +5,10 @@ import type { LiveKit } from './livekit.ts';
 import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness, type WorkerReport } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
-import { PackInvalid, type Packs } from './packs.ts';
+import { PackInvalid, PackNotFound, type Packs } from './packs.ts';
 import type { Billing } from './billing.ts';
 import type { Secrets } from './secrets.ts';
-import { type ApplyResult, type CallQuery, type CallRecord, CallNotFound, type OutboundAttempt, type Store } from './store.ts';
+import { type ApplyResult, type CallQuery, type CallRecord, CallNotFound, type OrgScope, type OutboundAttempt, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
 /** How a call arrived, for choosing its pack. The dialed number is used for that and never stored. */
@@ -21,6 +21,8 @@ export interface CallOrigin {
 
 export interface CallSummary {
   id: string;
+  /** The org the call belongs to: the live stream sends each browser only its own org's calls. */
+  orgId: string | null;
   direction: 'inbound' | 'outbound';
   state: CallState;
   brief: CallRecord['brief'];
@@ -47,6 +49,7 @@ export interface CallSummary {
 }
 export const summarize = (c: CallRecord): CallSummary => ({
   id: c.id,
+  orgId: c.orgId,
   direction: c.direction,
   state: c.state,
   brief: c.brief,
@@ -234,21 +237,30 @@ export class Desk {
   }
 
   /** Queues a call to a (synthetic) patient. The gate decides later whether and when it is placed. */
-  async queueOutbound(c: { label: string; phone: string; language: Lang; usState?: string | null; consent: boolean; doNotCall?: boolean; reason: string; packId?: string | undefined }) {
+  async queueOutbound(
+    c: { label: string; phone: string; language: Lang; usState?: string | null; consent: boolean; doNotCall?: boolean; reason: string; packId?: string | undefined },
+    scope: OrgScope = 'all',
+  ) {
     if (!this.outbound) throw new Error('outbound calling is not configured');
     // A job may only name a pack that takes calls; none named is the desk's own. Its reason must be one
     // the pack can explain on the phone.
     if (this.packs) {
       if (c.packId) await this.packs.store.assertEnabled(c.packId);
-      const pack = await this.packs.store.active(c.packId ?? this.packs.packId);
+      const packId = c.packId ?? this.packs.packId;
+      // An org places calls only for its own packs; another org's pack is "not found", as if absent.
+      const orgOfPack = await this.packs.store.orgOf(packId);
+      if (scope !== 'all' && orgOfPack !== scope) throw new PackNotFound(packId);
+      const pack = await this.packs.store.active(packId);
       if (!(c.reason in pack.body.outbound.reasons)) throw new PackInvalid([`reason: ${pack.id} has no outbound reason "${c.reason}"`]);
+      const contact = await this.outbound.queue.addContact({ ...c, orgId: orgOfPack });
+      return { jobId: await this.outbound.queue.enqueue(contact, c.reason, new Date(this.now()), c.packId ?? null, orgOfPack) };
     }
     const contact = await this.outbound.queue.addContact(c);
     return { jobId: await this.outbound.queue.enqueue(contact, c.reason, new Date(this.now()), c.packId ?? null) };
   }
 
-  async outboundJobs() {
-    return (await this.outbound?.queue.jobs(new Date(this.now()))) ?? [];
+  async outboundJobs(scope: OrgScope = 'all') {
+    return (await this.outbound?.queue.jobs(new Date(this.now()), scope)) ?? [];
   }
 
   /** The intake asks for the number to dial. Exactly one intake per attempt gets it. */
@@ -266,8 +278,8 @@ export class Desk {
     return this.bus.subscribe((call) => this.changes.emit('call', call));
   }
 
-  async open(): Promise<CallSummary[]> {
-    return (await this.store.open()).map(summarize);
+  async open(scope: OrgScope = 'all'): Promise<CallSummary[]> {
+    return (await this.store.open(scope)).map(summarize);
   }
 
   /** Called by the intake agent when it answers. Idempotent per room. */
@@ -292,10 +304,10 @@ export class Desk {
     return result;
   }
 
-  async claim(id: string, operatorId: string): Promise<ClaimResult> {
+  async claim(id: string, operatorId: string, scope: OrgScope = 'all'): Promise<ClaimResult> {
     // One claim per operator per offer per interpreter generation: a retry or reload deduplicates, and a
     // claim after this operator released the call is a new event that applies.
-    const before = await this.store.get(id);
+    const before = await this.store.getIn(id, scope);
     // With billing on, only an enabled operator account may take a call: its time and its seat are billed.
     if (this.billing) {
       const account = await this.billing.operator(operatorId).catch(() => null);
@@ -321,22 +333,23 @@ export class Desk {
     return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId) };
   }
 
-  async release(id: string, operatorId: string): Promise<ApplyResult> {
-    return this.apply(id, { type: 'released', operatorId }, `released-${operatorId}-${(await this.store.get(id)).bridgeAttempt}`);
+  async release(id: string, operatorId: string, scope: OrgScope = 'all'): Promise<ApplyResult> {
+    return this.apply(id, { type: 'released', operatorId }, `released-${operatorId}-${(await this.store.getIn(id, scope)).bridgeAttempt}`);
   }
 
   /**
    * Ends the call. From the desk, `operatorId` says who: the state machine refuses it when another
    * operator holds the call. Whichever hangup applies first ends it; the rest are refused.
    */
-  async hangup(id: string, reason: string, operatorId?: string): Promise<ApplyResult> {
+  async hangup(id: string, reason: string, operatorId?: string, scope: OrgScope = 'all'): Promise<ApplyResult> {
+    await this.store.getIn(id, scope);
     // A desk hangup has its own id per operator: one refused for another's call never stands in for the holder's.
     return this.apply(id, { type: 'hangup', reason, ...(operatorId ? { operatorId } : {}) }, operatorId ? `hangup-${operatorId}` : 'hangup');
   }
 
   /** Any call, open or ended. Throws CallNotFound. */
-  async call(id: string): Promise<CallSummary> {
-    return summarize(await this.store.get(id));
+  async call(id: string, scope: OrgScope = 'all'): Promise<CallSummary> {
+    return summarize(await this.store.getIn(id, scope));
   }
 
   /** The call history, newest first, a page at a time. */
@@ -355,8 +368,8 @@ export class Desk {
    * a callback's phone is cut to its last four digits; the brief and facts (health details) come only
    * with `detail`.
    */
-  async events(id: string, detail = false): Promise<TimelineEvent[]> {
-    await this.store.get(id); // 404 for a call that does not exist
+  async events(id: string, detail = false, scope: OrgScope = 'all'): Promise<TimelineEvent[]> {
+    await this.store.getIn(id, scope); // 404 for a call that does not exist, or is another org's
     return (await this.store.events(id)).map((e) => {
       const fields: Record<string, unknown> = { ...e.payload };
       let hasDetail = false;
@@ -384,14 +397,14 @@ export class Desk {
     });
   }
 
-  async toolCalls(id: string) {
-    await this.store.get(id);
+  async toolCalls(id: string, scope: OrgScope = 'all') {
+    await this.store.getIn(id, scope);
     return (await this.store.toolCalls(id)).map((t) => ({ ...t, recordedAt: t.recordedAt.toISOString() }));
   }
 
   /** Stage timings: every row, and per direction the median and 95th percentile of each stage (null: no data). */
-  async stages(id: string): Promise<StageReport> {
-    await this.store.get(id);
+  async stages(id: string, scope: OrgScope = 'all'): Promise<StageReport> {
+    await this.store.getIn(id, scope);
     const { rows, summary } = await this.store.stages(id);
     const empty = (): StageSet => ({ stt: null, commit: null, llm: null, tts: null, queue: null, total: null });
     const medians: Record<string, StageSet> = { caller: empty(), operator: empty() };
@@ -405,8 +418,8 @@ export class Desk {
   }
 
   /** Callback requests for staff. The phone never leaves the API whole: its last four digits only. */
-  async callbacks(status?: 'open' | 'done'): Promise<CallbackItem[]> {
-    return (await this.store.callbacks(status)).map((c) => ({
+  async callbacks(status?: 'open' | 'done', scope: OrgScope = 'all'): Promise<CallbackItem[]> {
+    return (await this.store.callbacks(scope, status)).map((c) => ({
       seq: c.seq,
       callId: c.callId,
       requestedAt: c.requestedAt.toISOString(),
@@ -419,15 +432,17 @@ export class Desk {
   }
 
   /** Null when `seq` is not a callback request. */
-  async markCallback(seq: number, status: 'open' | 'done'): Promise<{ status: 'open' | 'done'; doneAt: string | null } | null> {
+  async markCallback(seq: number, status: 'open' | 'done', scope: OrgScope = 'all'): Promise<{ status: 'open' | 'done'; doneAt: string | null } | null> {
+    const org = await this.store.callbackOrg(seq);
+    if (org === undefined || (scope !== 'all' && org !== scope)) return null;
     const r = await this.store.markCallback(seq, status === 'done');
     return r ? { status, doneAt: r.doneAt?.toISOString() ?? null } : null;
   }
 
-  async outboundJob(jobId: string) {
+  async outboundJob(jobId: string, scope: OrgScope = 'all') {
     if (!this.outbound) return null;
     const job = await this.outbound.queue.job(jobId, new Date(this.now()), this.outbound.allowlist);
-    if (!job) return null;
+    if (!job || (scope !== 'all' && job.orgId !== scope)) return null;
     const { callIds, ...rest } = job;
     return { ...rest, calls: (await this.store.byIds(callIds)).map(summarize) };
   }

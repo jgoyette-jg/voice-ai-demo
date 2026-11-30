@@ -87,6 +87,13 @@ const reasonOf = (status: number, json: unknown): string => {
   return `The API answered ${status}.`;
 };
 
+/**
+ * Told when the API says the session is missing or no longer valid (401 on /api): the operator signs in
+ * again. One listener, the OperatorProvider.
+ */
+let unauthenticated: (() => void) | null = null;
+export const onUnauthenticated = (listener: (() => void) | null) => void (unauthenticated = listener);
+
 export async function request<T, E = ApiErrorBody>(req: TransportRequest): Promise<ApiResult<T, E>> {
   let res: TransportResponse;
   try {
@@ -95,6 +102,7 @@ export async function request<T, E = ApiErrorBody>(req: TransportRequest): Promi
     return { ok: false, status: 0, error: 'The API did not answer.', body: null, missing: false, serverDate: null };
   }
   if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status, data: res.json as T, serverDate: res.date };
+  if (res.status === 401 && req.path.startsWith('/api/')) unauthenticated?.();
   const missing = isMissingRoute(res.status, res.json);
   return {
     ok: false,
