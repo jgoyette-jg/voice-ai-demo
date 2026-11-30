@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { CallEventBody, CallState, Lang } from '@desk/domain';
+import { type CallEventBody, type CallState, isLang, type Lang } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
 import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness, type WorkerReport } from './shared.ts';
@@ -653,7 +653,7 @@ export class Desk {
   private async dispatch(call: CallRecord, attempt: number): Promise<void> {
     await this.liveness.requested(call.id, attempt, this.now());
     try {
-      const language = call.brief?.language === 'en' || call.brief?.language === 'es' ? call.brief.language : undefined;
+      const language = isLang(call.brief?.language) ? call.brief.language : undefined;
       await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt, ...(language ? { language } : {}), ...(call.pack ? { pack: call.pack } : {}) });
     } catch (err) {
       // The reconciler sees no heartbeat within its join limit and asks again.

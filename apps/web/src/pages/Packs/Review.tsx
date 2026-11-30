@@ -12,7 +12,7 @@ import { href, type MatchedRoute } from '../../lib/routes.ts';
 import type { Pack, PackBody } from '../../lib/types.ts';
 import { inProgressSentence, usePackData } from './data.tsx';
 import { bodyHash, discardDraft, patchDraft } from './draft.ts';
-import { callouts, type ChangeGroup, diffPacks, type FieldChange, GROUP_LABELS, missingSecretOf, sectionOfPath, shapeIssues, toolIndexOfPath, voicemailWarnings, wordDiff, LIMITS } from './model.ts';
+import { callouts, type ChangeGroup, diffPacks, type FieldChange, GROUP_LABELS, missingSecretOf, packLangs, sectionOfPath, shapeIssues, toolIndexOfPath, voicemailWarnings, wordDiff, LIMITS } from './model.ts';
 import { ConflictBanner, PackSubnav } from './parts.tsx';
 import { useWorking } from './working.tsx';
 
@@ -146,7 +146,7 @@ function Callouts({ from, to, secrets, ticks, onTick }: { from: PackBody; to: Pa
         <div>
           <p className="pk-callout-title">Voicemail changed</p>
           <p>A voicemail plays to anyone who hears it. Check it names nobody and gives no reason.</p>
-          {(['en', 'es'] as const).flatMap((l) => voicemailWarnings(to.outbound.voicemail[l]).map((m) => (
+          {packLangs(to).flatMap((l) => voicemailWarnings(to.outbound.voicemail[l] ?? '').map((m) => (
             <p key={`${l}-${m}`} className="pk-warn">
               <Icon name="alert" size={16} />
               <span>

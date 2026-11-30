@@ -1,3 +1,4 @@
+import { isLang } from '@desk/domain';
 import { type JobContext, defineAgent, inference, voice } from '@livekit/agents';
 import { Audience } from '@desk/interpreter/audience.ts';
 import { phoneLeg } from '@desk/interpreter/bridge.ts';
@@ -5,7 +6,7 @@ import { deskClient } from '@desk/interpreter/deskClient.ts';
 import { onHangup } from '@desk/interpreter/hangup.ts';
 import { initTelemetry, startTelemetry } from '@desk/interpreter/otel.ts';
 import { onPackPublished, packFor } from '@desk/interpreter/packs.ts';
-import { renderOpening, renderPreamble } from '@desk/packs';
+import { inLang, languagesOf, renderOpening, renderPreamble } from '@desk/packs';
 import { asAudio, greetingAudio, greetingText, prerender, renderLine } from './greeting.ts';
 import { CALLEE, dialAndDetect, type DialTarget } from './outbound.ts';
 import { IntakeAgent } from './intake.ts';
@@ -21,8 +22,8 @@ const OFFER_TIMEOUT_MS = Number(process.env.OFFER_TIMEOUT_MS ?? 90_000);
  * provider directly) is models.ts's decision; every model there is watched for a credits refusal,
  * not only the session, because a fallback adapter's own error drops the provider's words.
  */
-function models(voices: Record<Lang, string>) {
-  const voice = makeTTS({ language: 'en', voice: voices.en });
+function models(first: Lang, voiceOf: (l: Lang) => string) {
+  const voice = makeTTS({ language: first, voice: voiceOf(first) });
   return { stt: makeSTT({ language: 'multi' }), llm: makeLLM(), tts: voice.tts, setVoice: voice.setVoice };
 }
 
@@ -93,9 +94,11 @@ export default defineAgent({
 
     // The call's pack: the version it was pinned to when it started, from this process's cache.
     const pack = await packFor(pin);
-    const VOICES = pack.body.voices;
+    const voiceOf = (l: Lang) => inLang(pack.body, pack.body.voices, l);
+    // The intake answers in the pack's first caller language until the caller shows another.
+    const first = languagesOf(pack.body).callers[0]!;
     console.log(`intake: call ${callId.slice(0, 8)} uses pack ${pack.id}@${pack.version}`);
-    const { stt, llm: model, tts, setVoice } = models(VOICES);
+    const { stt, llm: model, tts, setVoice } = models(first, voiceOf);
     const session = new voice.AgentSession({
       stt,
       llm: model,
@@ -111,7 +114,8 @@ export default defineAgent({
       desk,
       phase: resume ? 'waiting' : 'intake',
       ...(target ? { language: target.language, preamble: renderPreamble(pack.body, target), outbound: true } : {}),
-      onLanguage: (l) => setVoice(l, VOICES[l]),
+      language: target?.language ?? first,
+      onLanguage: (l) => setVoice(l, voiceOf(l)),
       onEnd: () => (ending = true),
     });
 
@@ -153,16 +157,16 @@ export default defineAgent({
     // Outbound: the opening and the voicemail message are known before anyone answers, so they are
     // rendered while the phone rings. A person hears the agent ~1 s sooner (decisions.md, 17).
     const ready = (text: string, language: string) => {
-      const frames = renderLine(text, language, VOICES[language as Lang]);
+      const frames = renderLine(text, language, voiceOf(language as Lang));
       frames.catch((err) => console.error('could not prerender', err)); // spoken by the live voice instead
       return { text, audio: () => frames.then(asAudio, () => undefined) };
     };
     const opening = target ? ready(renderOpening(pack.body, target.language, target.label), target.language) : undefined;
-    const voicemail = target ? ready(pack.body.outbound.voicemail[target.language], target.language) : undefined;
+    const voicemail = target ? ready(inLang(pack.body, pack.body.outbound.voicemail, target.language), target.language) : undefined;
 
     if (target) {
       // Outbound: dial, find out who answered, and only talk to a person.
-      setVoice(target.language, VOICES[target.language]);
+      setVoice(target.language, voiceOf(target.language));
       const { outcome, detail } = await dialAndDetect(room, session, target);
       console.log(`intake: outbound ${target.jobId.slice(0, 8)} ${outcome} (${detail})`);
       // Report how the attempt went before any hangup: the API settles an ended call as failed otherwise.
@@ -193,14 +197,16 @@ export default defineAgent({
       () => void handOver(),
       1000,
       (beat) => {
-        if (beat.language === 'es' && agent.currentLanguage !== 'es') agent.context.setLanguage('es');
+        // The desk learned the caller's language (an operator's brief): speak it, if the pack serves it.
+        const told = beat.language;
+        if (isLang(told) && told !== agent.currentLanguage && languagesOf(pack.body).callers.includes(told)) agent.context.setLanguage(told);
         gotBeat();
         if (beat.state === 'bridging' && !bridgingSaid) {
           bridgingSaid = true;
           agent.beginHandover();
           session.input.setAudioEnabled(false);
           void session.interrupt({ force: true }).await.catch(() => {});
-          session.say(pack.body.intake.bridging[agent.currentLanguage], { allowInterruptions: false });
+          session.say(inLang(pack.body, pack.body.intake.bridging, agent.currentLanguage), { allowInterruptions: false });
         }
         if (beat.state === 'offered' && bridgingSaid) {
           // The handoff fell through and the call is back in the queue: keep talking with the caller.
@@ -249,7 +255,7 @@ export default defineAgent({
       if (!bridgingSaid) {
         bridgingSaid = true;
         void session.interrupt({ force: true }).await.catch(() => {});
-        session.say(pack.body.intake.bridging[agent.currentLanguage], { allowInterruptions: false });
+        session.say(inLang(pack.body, pack.body.intake.bridging, agent.currentLanguage), { allowInterruptions: false });
         await new Promise((r) => setTimeout(r, 300)); // let it start before waiting for it to end
       }
       await new Promise<void>((resolve) => {

@@ -4,7 +4,10 @@ import { z } from 'zod';
 export { LANGS, type Lang };
 export const PHASES = ['intake', 'waiting'] as const;
 
-const perLang = z.object({ en: z.string().min(1), es: z.string().min(1) });
+const LangEnum = z.enum(LANGS as [Lang, ...Lang[]]);
+/** One text per language the pack speaks (`languages`); publishing checks that none is missing. */
+const perLang = z.partialRecord(LangEnum, z.string().min(1));
+export type PerLang = Partial<Record<Lang, string>>;
 const text = (max: number) => z.string().min(1).max(max);
 
 /** A tool's action: one built into the code, or an HTTPS endpoint the pack names. */
@@ -69,6 +72,11 @@ export type ToolSpec = z.infer<typeof ToolSpec>;
  */
 export const PackBody = z.object({
   name: text(80),
+  /**
+   * The languages this pack works in, from those the code supports (packages/domain/src/languages.ts):
+   * the one its staff speak, and those it answers callers in. Absent in early versions (guard.ts).
+   */
+  languages: z.object({ staff: LangEnum, callers: z.array(LangEnum).min(1).max(8) }).optional(),
   voices: perLang,
   /** Canonical term: the forms it is spoken in. Prompted to speech-to-text; kept exactly in translation. */
   glossary: z.record(z.string(), z.array(z.string().min(1)).min(1)),
@@ -86,7 +94,7 @@ export const PackBody = z.object({
     instructions: text(8000),
     waiting: text(2000),
     bridging: perLang,
-    greeting: z.array(z.object({ text: text(300), language: z.enum(LANGS as [Lang, ...Lang[]]) })).min(1),
+    greeting: z.array(z.object({ text: text(300), language: LangEnum })).min(1),
   }),
   outbound: z.object({
     preamble: text(4000),
@@ -122,10 +130,27 @@ export const BUILTIN_CONTRACTS: Record<string, Record<string, 'string' | 'array'
   end_call: {},
 };
 
-const PLACEHOLDERS: Array<[string, (b: PackBody) => string, string[]]> = [
-  ['outbound.preamble', (b) => b.outbound.preamble, ['label', 'why']],
-  ['outbound.opening.en', (b) => b.outbound.opening.en, ['label']],
-  ['outbound.opening.es', (b) => b.outbound.opening.es, ['label']],
+const placeholders = (b: PackBody): Array<[string, string, string[]]> => [
+  ['outbound.preamble', b.outbound.preamble, ['label', 'why']],
+  ...Object.entries(b.outbound.opening).map(([l, t]): [string, string, string[]] => [`outbound.opening.${l}`, t ?? '', ['label']]),
+];
+
+/** The pack's languages, staff first. Versions from before the field: English staff, English and Spanish callers. */
+export function languagesOf(b: Pick<PackBody, 'languages'>): { staff: Lang; callers: Lang[]; all: Lang[] } {
+  const l = b.languages ?? { staff: 'en' as Lang, callers: ['en', 'es'] as Lang[] };
+  return { staff: l.staff, callers: l.callers, all: [...new Set([l.staff, ...l.callers])] };
+}
+
+/** A per-language text in `lang`, or the staff language's when the pack has none in it. */
+export function inLang(b: Pick<PackBody, 'languages'>, texts: PerLang, lang: Lang): string {
+  return texts[lang] ?? texts[languagesOf(b).staff] ?? Object.values(texts)[0] ?? '';
+}
+
+const PER_LANG: Array<[string, (b: PackBody) => PerLang]> = [
+  ['voices', (b) => b.voices],
+  ['intake.bridging', (b) => b.intake.bridging],
+  ['outbound.opening', (b) => b.outbound.opening],
+  ['outbound.voicemail', (b) => b.outbound.voicemail],
 ];
 
 /** Local addresses a webhook may use over plain HTTP (development only). */
@@ -141,8 +166,15 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
   const b = parsed.data;
   const issues: string[] = [];
 
-  for (const [where, get, allowed] of PLACEHOLDERS) {
-    const used = [...get(b).matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]!);
+  const langs = languagesOf(b);
+  for (const [where, get] of PER_LANG) {
+    for (const l of langs.all) if (!get(b)[l]) issues.push(`${where}.${l}: missing; the pack works in ${langs.all.join(', ')}`);
+  }
+  for (const [i, g] of b.intake.greeting.entries()) {
+    if (!langs.all.includes(g.language)) issues.push(`intake.greeting.${i}: ${g.language} is not one of the pack's languages (${langs.all.join(', ')})`);
+  }
+  for (const [where, value, allowed] of placeholders(b)) {
+    const used = [...value.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]!);
     for (const u of used) if (!allowed.includes(u)) issues.push(`${where}: {${u}} is not a placeholder here (allowed: ${allowed.map((a) => `{${a}}`).join(', ')})`);
   }
   if (!b.outbound.preamble.includes('{label}')) issues.push('outbound.preamble: must name the person with {label}');
@@ -168,6 +200,11 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
       z.fromJSONSchema(t.parameters as never);
     } catch (err) {
       issues.push(`${at}.parameters: not a usable JSON Schema (${err instanceof Error ? err.message : String(err)})`);
+    }
+    if (t.handler.kind === 'builtin' && t.handler.name === 'set_language') {
+      const offered = ((t.parameters.properties as Record<string, { enum?: string[] }> | undefined)?.language?.enum ?? []) as string[];
+      const stray = offered.filter((l) => !langs.all.includes(l as Lang));
+      if (stray.length) issues.push(`${at}.parameters: offers ${stray.join(', ')}, which the pack does not work in`);
     }
     if (t.handler.kind === 'builtin') {
       const contract = BUILTIN_CONTRACTS[t.handler.name];

@@ -1,5 +1,5 @@
 import { voice } from '@livekit/agents';
-import type { PackBody } from '@desk/packs';
+import { languagesOf, type PackBody } from '@desk/packs';
 import type { ToolRegistry } from '@desk/tools';
 import type { IntakeContext, Lang, Phase } from './tools.ts';
 
@@ -48,13 +48,14 @@ export class IntakeAgent extends voice.Agent {
       outbound?: boolean;
     },
   ) {
-    const language = deps.language ?? 'en';
+    const language = deps.language ?? languagesOf(deps.pack).callers[0]!;
     const phase = deps.phase ?? 'intake';
     const self: { agent?: IntakeAgent } = {};
     const context: IntakeContext = {
       callId: deps.callId,
       desk: deps.desk,
       language: () => self.agent!.language,
+      languages: () => languagesOf(deps.pack).callers,
       setLanguage: (l) => {
         self.agent!.language = l;
         deps.onLanguage?.(l);

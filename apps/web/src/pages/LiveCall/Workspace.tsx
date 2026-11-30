@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, ConfirmDialog, Icon, MicButton, Tabs } from '../../components/index.ts';
 import type { ApiResult } from '../../lib/api.ts';
 import { useCallSession } from '../../lib/callSession.tsx';
-import { type BadgeState, deriveAudibility, deriveBand, isWithOperator, knownLanguage, languageLabel, recoveryStopped } from '../../lib/derive.ts';
+import { type BadgeState, deriveAudibility, deriveBand, isWithOperator, knownLanguage, languageLabel, recoveryStopped, STAFF } from '../../lib/derive.ts';
 import { useHotkeys } from '../../lib/keyboard.ts';
 import { navigate } from '../../lib/router.ts';
 import { href } from '../../lib/routes.ts';
@@ -41,8 +41,8 @@ function goodbyeSentence(callerLanguage: string | null, state: string): string {
   if (state === 'degraded') return 'The caller cannot hear you now: the interpreter was lost.';
   if (state === 'claimed' || state === 'bridging') return 'The caller cannot hear you yet.';
   const k = knownLanguage(callerLanguage);
-  if (k === 'en') return 'Say goodbye first: they hear you directly.';
-  if (k === 'es') return `Say goodbye through the interpreter first: they speak ${languageLabel(callerLanguage)}.`;
+  if (k === STAFF) return 'Say goodbye first: they hear you directly.';
+  if (k) return `Say goodbye through the interpreter first: they speak ${languageLabel(callerLanguage)}.`;
   return 'Say goodbye through the interpreter first.';
 }
 

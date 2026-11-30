@@ -1,4 +1,4 @@
-import type { Lang, PackBody } from './schema.ts';
+import { inLang, type Lang, type PackBody } from './schema.ts';
 
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{([a-z]+)\}/g, (m, k: string) => values[k] ?? m);
 
@@ -8,7 +8,7 @@ export function renderPreamble(b: PackBody, t: { label: string; reason: string }
 }
 
 export function renderOpening(b: PackBody, lang: Lang, label: string): string {
-  return fill(b.outbound.opening[lang], { label });
+  return fill(inLang(b, b.outbound.opening, lang), { label });
 }
 
 /** The glossary as the translation prompt lists it. */

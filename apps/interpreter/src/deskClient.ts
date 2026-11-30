@@ -1,10 +1,11 @@
 /** How workers report to the API. Failures are logged, never fatal: a call must not drop because the API blinked. */
+import type { Lang } from '@desk/domain';
 export interface DeskClient {
   /**
    * Outbound: asks for the number to dial. 'taken' means another intake already dialed this attempt;
    * undefined means the API could not be reached. Either way: do not dial.
    */
-  claimDial(callId: string): Promise<{ jobId: string; phone: string; language: 'en' | 'es'; label: string; reason: string } | 'taken' | undefined>;
+  claimDial(callId: string): Promise<{ jobId: string; phone: string; language: Lang; label: string; reason: string } | 'taken' | undefined>;
   dialOutcome(callId: string, outcome: string): Promise<void>;
   /** Registers the call; the answer includes the pack version it is pinned to. */
   /** `dialed`: our number the caller rang, which picks the call's pack. */

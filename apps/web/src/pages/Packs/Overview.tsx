@@ -13,7 +13,7 @@ import type { Pack, PackBody, PackVersionInfo } from '../../lib/types.ts';
 import { usePackData } from './data.tsx';
 import { isDirty, startDraft, useDraft } from './draft.ts';
 import { MakeLiveDialog } from './MakeLive.tsx';
-import { EFFECT_WORDS, hostOf, isDevUrl, PHASE_WORDS, recipientHosts, toolEnabled } from './model.ts';
+import { EFFECT_WORDS, hostOf, packLangs, isDevUrl, PHASE_WORDS, recipientHosts, toolEnabled } from './model.ts';
 import { PackSubnav } from './parts.tsx';
 import { TakingCallsPanel } from './Routing.tsx';
 
@@ -52,14 +52,12 @@ export function PackCards({ body }: { body: PackBody }) {
       </Panel>
       <Panel title="Voices" className="pk-card">
         <dl className="pk-dl">
-          <div className="pk-dl-row">
-            <dt><LanguageChip code="en" /></dt>
-            <dd>{body.voices.en}</dd>
-          </div>
-          <div className="pk-dl-row">
-            <dt><LanguageChip code="es" /></dt>
-            <dd>{body.voices.es}</dd>
-          </div>
+          {packLangs(body).map((l) => (
+            <div key={l} className="pk-dl-row">
+              <dt><LanguageChip code={l} /></dt>
+              <dd>{body.voices[l]}</dd>
+            </div>
+          ))}
         </dl>
       </Panel>
       <Panel title={`Tools (${enabled.length} on, ${disabled.length} off)`} className="pk-card">
@@ -282,7 +280,7 @@ function VersionDetails({ body }: { body: PackBody }) {
       </Panel>
       <Panel title="Bridging line">
         <dl className="pk-dl">
-          {(['en', 'es'] as const).map((l) => (
+          {packLangs(body).map((l) => (
             <div key={l} className="pk-dl-row">
               <dt>
                 <LanguageChip code={l} />
@@ -323,22 +321,18 @@ function VersionDetails({ body }: { body: PackBody }) {
       </Panel>
       <Panel title="Outbound">
         <dl className="pk-dl">
-          <div className="pk-dl-row">
-            <dt>Opening EN</dt>
-            <dd lang="en">{body.outbound.opening.en}</dd>
-          </div>
-          <div className="pk-dl-row">
-            <dt>Opening ES</dt>
-            <dd lang="es">{body.outbound.opening.es}</dd>
-          </div>
-          <div className="pk-dl-row">
-            <dt>Voicemail EN</dt>
-            <dd lang="en">{body.outbound.voicemail.en}</dd>
-          </div>
-          <div className="pk-dl-row">
-            <dt>Voicemail ES</dt>
-            <dd lang="es">{body.outbound.voicemail.es}</dd>
-          </div>
+          {packLangs(body).map((l) => (
+            <div key={`opening-${l}`} className="pk-dl-row">
+              <dt>Opening {l.toUpperCase()}</dt>
+              <dd lang={l}>{body.outbound.opening[l]}</dd>
+            </div>
+          ))}
+          {packLangs(body).map((l) => (
+            <div key={`voicemail-${l}`} className="pk-dl-row">
+              <dt>Voicemail {l.toUpperCase()}</dt>
+              <dd lang={l}>{body.outbound.voicemail[l]}</dd>
+            </div>
+          ))}
           {Object.entries(body.outbound.reasons).map(([k, v]) => (
             <div key={k} className="pk-dl-row">
               <dt className="mono">{k}</dt>

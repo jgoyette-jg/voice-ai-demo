@@ -1,12 +1,13 @@
 import { type llm, stt as sttTypes, telemetry, type tts as ttsTypes } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { type Context, context as otelContext, trace } from '@opentelemetry/api';
-import { BUILT_IN, type PackBody } from '@desk/packs';
+import { BUILT_IN, languagesOf, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
 import { type GuardReport, type Playback, captionId, reasonsOf } from './topics.ts';
 import { guardedTranslate, invented, inventedFindings, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 
-export type Lang = 'en' | 'es';
+export type { Lang } from '@desk/domain';
+import { isLang, type Lang } from '@desk/domain';
 
 /** Who said what, recently, in both directions. Gives the translator the conversation's context. */
 export class Conversation {
@@ -199,6 +200,7 @@ function channel<T>(): Channel<T> {
 export function cascade(deps: CascadeDeps, dir: Direction) {
   const pack = deps.pack ?? BUILT_IN.clinic!;
   const roles = pack.interpretation;
+  const langs = languagesOf(pack);
   return async function* (frames: AsyncIterable<AudioFrame>, signal: AbortSignal): AsyncIterable<AudioFrame> {
     const stt = deps.stt();
     const stream = stt.stream();
@@ -259,8 +261,8 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           act?.touch();
           deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: captionId(attempt, 0) });
         } else if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT) {
-          if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && (alt.language === 'es' || alt.language === 'en')) {
-            deps.conversation.callerLanguage = alt.language as Lang; // detected from the caller's own speech
+          if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && isLang(alt.language) && langs.callers.includes(alt.language)) {
+            deps.conversation.callerLanguage = alt.language; // detected from the caller's own speech
             deps.onLanguage?.(alt.language as Lang);
           }
           pending = `${pending} ${alt.text.trim()}`;
@@ -294,8 +296,8 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     }
 
     async function produce(text: string, id: string, stamps: Job['stamps'], ch: Channel<AudioFrame>): Promise<void> {
-      const from = dir.from() ?? 'en';
-      const to = dir.to() ?? 'en';
+      const from = dir.from() ?? langs.staff;
+      const to = dir.to() ?? langs.staff;
       if (from === to) {
         // Same language both sides (for example an English caller detected late): re-speak, never drop.
         deps.conversation.add(dir.speaker, text);

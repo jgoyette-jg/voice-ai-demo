@@ -3,15 +3,15 @@
  * centre, every caller-facing string rendered through @desk/packs render on the right, and the draft
  * footer (Check with Ctrl/Cmd+S, Review and publish). Advanced is the raw JSON escape hatch.
  */
-import { renderOpening, renderPreamble } from '@desk/packs';
+import { languagesOf, renderOpening, renderPreamble } from '@desk/packs';
 import { type JSX, useEffect, useId, useMemo, useState } from 'react';
-import { Band, Button, Chip, CountBadge, FieldIssue, Icon, InlineError, LanguageChip, OnCallLockNote, Page, PageHeader, Panel, Select, StatusLine, TextArea, TextField } from '../../components/index.ts';
+import { Band, Button, Checkbox, Chip, CountBadge, FieldIssue, Icon, InlineError, LanguageChip, OnCallLockNote, Page, PageHeader, Panel, Select, StatusLine, TextArea, TextField } from '../../components/index.ts';
 import { storageAvailable } from '../../lib/storage.ts';
 import { href, type MatchedRoute, PACK_SECTIONS, type PackSection } from '../../lib/routes.ts';
 import type { PackBody } from '../../lib/types.ts';
 import { usePackData } from './data.tsx';
 import { GlossaryTable, GreetingPartsEditor, PlaceholderChips, ReasonsEditor } from './fields.tsx';
-import { isSafetyRule, LIMITS, SAMPLE_LABEL, SECTION_LABELS, shapeIssues, structuralIssues, toolMentions, voicemailWarnings } from './model.ts';
+import { isSafetyRule, LANG_OPTIONS, type Lang, langName, LIMITS, packLangs, SAMPLE_LABEL, SECTION_LABELS, shapeIssues, structuralIssues, toolMentions, voicemailWarnings } from './model.ts';
 import { ConflictBanner, DraftFooter, PackSubnav, SpokenText } from './parts.tsx';
 import { useWorking } from './working.tsx';
 
@@ -22,16 +22,44 @@ function IdentitySection() {
   return (
     <>
       <TextField label="Name" help="Said in the greeting and shown in the desk header." value={w.body.name} maxLength={LIMITS.name} showCount onChange={(e) => w.edit((b) => void (b.name = e.target.value))} error={err(w.issuesUnder('name'))} />
+      <LanguagesField />
       <fieldset className="pk-fieldset">
         <legend className="field-label">Voices</legend>
         <p className="field-help">The text-to-speech voice for each language, by its name at the speech provider.</p>
         <div className="pk-two">
-          {(['en', 'es'] as const).map((l) => (
-            <TextField key={l} label={l === 'en' ? 'English voice' : 'Spanish voice'} value={w.body.voices[l]} onChange={(e) => w.edit((b) => void (b.voices[l] = e.target.value))} error={err(w.issuesUnder(`voices.${l}`))} />
+          {packLangs(w.body).map((l) => (
+            <TextField key={l} label={`${langName(l)} voice`} value={w.body.voices[l] ?? ''} onChange={(e) => w.edit((b) => void (b.voices[l] = e.target.value))} error={err(w.issuesUnder(`voices.${l}`))} />
           ))}
         </div>
       </fieldset>
     </>
+  );
+}
+
+/** The staff's language and the callers'. Each language added asks for its own voice and lines. */
+function LanguagesField() {
+  const w = useWorking();
+  const { staff, callers } = languagesOf(w.body);
+  const setLangs = (next: { staff: Lang; callers: Lang[] }) => w.edit((b) => void (b.languages = next));
+  return (
+    <fieldset className="pk-fieldset">
+      <legend className="field-label">Languages</legend>
+      <p className="field-help">Staff read and speak one language; the AI and the interpreter serve callers in the ones ticked. Only languages the guard can read numbers in are offered.</p>
+      <Select id="pk-staff-lang" label="Staff language" value={staff} onChange={(e) => setLangs({ staff: e.target.value as Lang, callers })} options={LANG_OPTIONS} disabled={w.locked} />
+      <div className="pk-two">
+        {LANG_OPTIONS.map((o) => (
+          <Checkbox
+            key={o.value}
+            id={`pk-caller-${o.value}`}
+            label={`Callers may speak ${o.label}`}
+            checked={callers.includes(o.value)}
+            disabled={w.locked || (callers.length === 1 && callers.includes(o.value))}
+            onChange={(on) => setLangs({ staff, callers: on ? [...callers, o.value] : callers.filter((c) => c !== o.value) })}
+          />
+        ))}
+      </div>
+      {err(w.issuesUnder('languages')) && <FieldIssue>{err(w.issuesUnder('languages'))}</FieldIssue>}
+    </fieldset>
   );
 }
 
@@ -89,8 +117,8 @@ function IntakeSection() {
         <legend className="field-label">Bridging line</legend>
         <p className="field-help">Spoken to the caller as the person from the desk joins.</p>
         <div className="pk-two">
-          {(['en', 'es'] as const).map((l) => (
-            <TextArea key={l} label={l === 'en' ? 'Bridging line, English' : 'Bridging line, Spanish'} value={i.bridging[l]} rows={2} lang={l} onChange={(e) => w.edit((b) => void (b.intake.bridging[l] = e.target.value))} error={err(w.issuesUnder(`intake.bridging.${l}`))} />
+          {packLangs(w.body).map((l) => (
+            <TextArea key={l} label={`Bridging line, ${langName(l)}`} value={i.bridging[l] ?? ''} rows={2} lang={l} onChange={(e) => w.edit((b) => void (b.intake.bridging[l] = e.target.value))} error={err(w.issuesUnder(`intake.bridging.${l}`))} />
           ))}
         </div>
       </fieldset>
@@ -165,10 +193,10 @@ function OutboundSection() {
         <p className="field-help">
           The first thing the person hears. Only <code className="mono">{'{label}'}</code> is filled here.
         </p>
-        {(['en', 'es'] as const).map((l) => (
+        {packLangs(w.body).map((l) => (
           <div key={l}>
-            <TextArea id={`${open}-${l}`} label={l === 'en' ? 'Opening, English' : 'Opening, Spanish'} value={o.opening[l]} rows={2} lang={l} onChange={(e) => w.edit((b) => void (b.outbound.opening[l] = e.target.value))} error={err(w.issuesUnder(`outbound.opening.${l}`))} />
-            <PlaceholderChips target={`${open}-${l}`} value={o.opening[l]} onChange={(v) => w.edit((b) => void (b.outbound.opening[l] = v))} disabled={w.locked} tokens={[{ token: '{label}', help: 'the name the desk typed for the person' }]} />
+            <TextArea id={`${open}-${l}`} label={`Opening, ${langName(l)}`} value={o.opening[l] ?? ''} rows={2} lang={l} onChange={(e) => w.edit((b) => void (b.outbound.opening[l] = e.target.value))} error={err(w.issuesUnder(`outbound.opening.${l}`))} />
+            <PlaceholderChips target={`${open}-${l}`} value={o.opening[l] ?? ''} onChange={(v) => w.edit((b) => void (b.outbound.opening[l] = v))} disabled={w.locked} tokens={[{ token: '{label}', help: 'the name the desk typed for the person' }]} />
           </div>
         ))}
       </fieldset>
@@ -177,11 +205,11 @@ function OutboundSection() {
         <p className="field-help pk-warn-inline">
           <Icon name="alert" size={14} /> Voicemail plays to anyone: no names, no reasons. Placeholders are not filled.
         </p>
-        {(['en', 'es'] as const).map((l) => {
-          const warnings = voicemailWarnings(o.voicemail[l]);
+        {packLangs(w.body).map((l) => {
+          const warnings = voicemailWarnings(o.voicemail[l] ?? '');
           return (
             <div key={l}>
-              <TextArea label={l === 'en' ? 'Voicemail, English' : 'Voicemail, Spanish'} value={o.voicemail[l]} rows={3} lang={l} onChange={(e) => w.edit((b) => void (b.outbound.voicemail[l] = e.target.value))} error={err(w.issuesUnder(`outbound.voicemail.${l}`))} />
+              <TextArea label={`Voicemail, ${langName(l)}`} value={o.voicemail[l] ?? ''} rows={3} lang={l} onChange={(e) => w.edit((b) => void (b.outbound.voicemail[l] = e.target.value))} error={err(w.issuesUnder(`outbound.voicemail.${l}`))} />
               {warnings.map((m) => (
                 <p key={m} className="pk-warn">
                   <Icon name="alert" size={16} />
@@ -314,26 +342,26 @@ function Preview() {
       </section>
       <section className="pk-prev-block">
         <h3 className="pk-prev-title">As a person joins</h3>
-        {(['en', 'es'] as const).map((l) => (
+        {packLangs(b).map((l) => (
           <p key={l} className="pk-prev-line">
-            <LanguageChip code={l} /> <SpokenText text={b.intake.bridging[l]} lang={l} />
+            <LanguageChip code={l} /> <SpokenText text={b.intake.bridging[l] ?? ''} lang={l} />
           </p>
         ))}
       </section>
       <section className="pk-prev-block">
         <h3 className="pk-prev-title">Outbound opening</h3>
         <TextField label="Sample name for the preview" value={label} onChange={(e) => setLabel(e.target.value)} help="Synthetic. Not saved." />
-        {(['en', 'es'] as const).map((l) => (
+        {packLangs(b).map((l) => (
           <p key={l} className="pk-prev-line">
-            <LanguageChip code={l} /> <SpokenText text={safe(() => renderOpening(b, l, label), b.outbound.opening[l])} lang={l} />
+            <LanguageChip code={l} /> <SpokenText text={safe(() => renderOpening(b, l, label), b.outbound.opening[l] ?? '')} lang={l} />
           </p>
         ))}
       </section>
       <section className="pk-prev-block">
         <h3 className="pk-prev-title">Voicemail</h3>
-        {(['en', 'es'] as const).map((l) => (
+        {packLangs(b).map((l) => (
           <p key={l} className="pk-prev-line">
-            <LanguageChip code={l} /> <SpokenText text={b.outbound.voicemail[l]} lang={l} />
+            <LanguageChip code={l} /> <SpokenText text={b.outbound.voicemail[l] ?? ''} lang={l} />
           </p>
         ))}
       </section>

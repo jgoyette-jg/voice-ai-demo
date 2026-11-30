@@ -1,4 +1,5 @@
-import { guardFor, keyterms, type PackBody } from '@desk/packs';
+import { isLang } from '@desk/domain';
+import { guardFor, inLang, keyterms, languagesOf, type PackBody } from '@desk/packs';
 import { packFor } from './packs.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent } from '@livekit/agents';
@@ -38,7 +39,6 @@ type LegProcess = (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => As
 /** Models chosen by measurement: docs/models.md. */
 /** Models chosen by measurement; the call's pack supplies the voices and the terms prompted to speech-to-text. */
 function models(pack: PackBody) {
-  const VOICES = pack.voices;
   const KEYTERMS = keyterms(pack);
   // Where each comes from (LiveKit Inference or each provider directly) is models.ts's decision.
   return {
@@ -47,7 +47,7 @@ function models(pack: PackBody) {
     // (a hint only; decisions.md, 11). It costs about 0.05 s on final transcripts.
     stt: (language: string, diarize = false) => makeSTT({ language, keyterms: KEYTERMS, diarize }),
     llm: makeLLM(),
-    tts: (language: Lang) => makeTTS({ language, voice: VOICES[language] }).tts,
+    tts: (language: Lang) => makeTTS({ language, voice: inLang(pack, pack.voices, language) }).tts,
   };
 }
 
@@ -153,9 +153,14 @@ export default defineAgent({
     });
 
     const testing = process.env.INTERPRETER_TEST?.startsWith('tone') ?? false;
-    const known = job?.language === 'es' || job?.language === 'en' ? (job.language as Lang) : undefined;
-    // An English caller needs no interpreter in the path: plain passthrough has the least delay.
-    const translating = !testing && known !== 'en';
+    // The pack's languages: the staff's, and those its callers may speak.
+    const langs = languagesOf(pack.body);
+    const staff = langs.staff;
+    const known = isLang(job?.language) && langs.callers.includes(job.language) ? job.language : undefined;
+    // A caller in the staff's language needs no interpreter in the path: passthrough has the least delay.
+    const translating = !testing && known !== staff;
+    // When nobody knows the caller's language yet and one must be chosen: the pack's first other one.
+    const otherLanguage = langs.callers.find((l) => l !== staff) ?? staff;
     const otel = startTelemetry('desk-interpreter', { 'call.id': callId ?? 'none', 'room.name': room.name ?? '' });
     ctx.addShutdownCallback(() => otel.shutdown());
 
@@ -173,17 +178,17 @@ export default defineAgent({
     // Only an active interpreter speaks for the call: a standby says nothing until it takes over.
     const sendSession = () => {
       if (!active) return;
-      const callerLanguage = engine === 's2s' && translating ? (known ?? 'es') : (conversation?.callerLanguage ?? known);
+      const callerLanguage = engine === 's2s' && translating ? (known ?? otherLanguage) : (conversation?.callerLanguage ?? known);
       sendTo(TOPICS.session)(sessionInfo({ engine, testing, translating, attempt, callerLanguage }));
     };
     if (translating && engine === 's2s') {
       const key = process.env.OPENAI_API_KEY;
       if (!key) throw new Error('engine s2s needs OPENAI_API_KEY');
       // The caller's language is detected by the service; the reply needs a target, so a call whose
-      // language nobody knows yet is assumed Spanish (the only other language this desk serves).
-      const callerLanguage: Lang = known ?? 'es';
-      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000, attempt, onGuardReport: sendGuard, guard: guardFor(pack.body) });
-      toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000, attempt, onGuardReport: sendGuard, guard: guardFor(pack.body) });
+      // language nobody knows yet is assumed to be the pack's first one other than the staff's.
+      const callerLanguage: Lang = known ?? otherLanguage;
+      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => staff, onCaption: sendCaption, idBase: 1_000_000, attempt, onGuardReport: sendGuard, guard: guardFor(pack.body) });
+      toCustomer = s2s({ key, speaker: 'operator', from: () => staff, to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000, attempt, onGuardReport: sendGuard, guard: guardFor(pack.body) });
     } else if (translating) {
       const m = models(pack.body);
       conversation = new Conversation(known);
@@ -219,9 +224,9 @@ export default defineAgent({
       toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
         speaker: 'caller',
         from: () => talk.callerLanguage,
-        to: () => 'en',
+        to: () => staff,
       });
-      toCustomer = cascade({ ...deps, stt: () => m.stt('en') }, { speaker: 'operator', from: () => 'en', to: () => talk.callerLanguage });
+      toCustomer = cascade({ ...deps, stt: () => m.stt(staff) }, { speaker: 'operator', from: () => staff, to: () => talk.callerLanguage });
     }
     if (standby) console.log(`interpreter ${attempt}: standing by in ${room.name}`);
     // Both tracks are published now; listening starts when this attempt is active.

@@ -4,6 +4,7 @@
  * back end lands. Never add a phone number field: the API never returns one, and neither does the demo.
  */
 import type { CallState } from '@desk/domain';
+import type { Lang } from '@desk/domain';
 import type { Pack, PackBody, ToolSpec } from '@desk/packs';
 
 export type { CallState, Pack, PackBody, ToolSpec };
@@ -166,7 +167,7 @@ export interface OutboundJob {
   notBefore: string;
   // Phase 2:
   reason?: OutboundReason | string;
-  language?: 'en' | 'es';
+  language?: Lang;
   usState?: string | null;
   maxAttempts?: number;
   dialedAt?: string | null;
@@ -185,7 +186,7 @@ export interface QueueOutboundBody {
   label: string;
   /** Sent once, never stored in the page after submit. */
   phone: string;
-  language: 'en' | 'es';
+  language: Lang;
   usState: string | null;
   consent: boolean;
   doNotCall: boolean;

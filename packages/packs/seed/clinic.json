@@ -1,5 +1,12 @@
 {
   "name": "Riverside Clinic",
+  "languages": {
+    "staff": "en",
+    "callers": [
+      "en",
+      "es"
+    ]
+  },
   "voices": {
     "en": "Ashley",
     "es": "Diego"

@@ -3,6 +3,7 @@
  * words from here, never their own, so every screen says the same thing for the same state.
  * No React, no clock, no I/O: tested in derive.test.ts.
  */
+import { isLang, type Lang, languageName } from '@desk/domain';
 import type { CallState, GuardReasonKind, OutboundJob, OutboundStatusCode, Speaker } from './types.ts';
 
 /** The reconciler's replacement limit (apps/api/src/reconcile.ts LIMITS.maxAttempts). */
@@ -93,16 +94,23 @@ export function wrapUpHeadline(cause: LeaveCause): string {
 
 // ---- Languages ----
 
-export type KnownLanguage = 'en' | 'es';
+/** A language the desk supports (packages/domain/src/languages.ts). */
+export type KnownLanguage = Lang;
 export const knownLanguage = (code: string | null | undefined): KnownLanguage | null => {
   const base = (code ?? '').toLowerCase().split('-')[0];
-  return base === 'en' || base === 'es' ? base : null;
+  return isLang(base) ? base : null;
 };
+
+/**
+ * The staff's language. Every pack today has English staff; a call's own pack says otherwise
+ * (languagesOf), and callers of these helpers pass it when they know it.
+ */
+export const STAFF: KnownLanguage = 'en';
 
 /** 'Spanish', 'English', or 'Language unknown' for 'und' and anything else. */
 export function languageLabel(code: string | null | undefined): string {
   const k = knownLanguage(code);
-  return k === 'es' ? 'Spanish' : k === 'en' ? 'English' : 'Language unknown';
+  return k ? languageName(k) : 'Language unknown';
 }
 
 /** 'ES', 'EN', or 'Language unknown'. */
@@ -112,27 +120,25 @@ export function languageShort(code: string | null | undefined): string {
 }
 
 /** The long LanguageChip form: what the interpreter will do. */
-export function languageSentence(code: string | null | undefined): string {
+export function languageSentence(code: string | null | undefined, staff: KnownLanguage = STAFF): string {
   const k = knownLanguage(code);
-  if (k === 'es') return 'Spanish: the interpreter translates to English';
-  if (k === 'en') return 'English: no interpretation, you talk to the caller directly';
-  return 'Language unknown: the interpreter will try to detect it';
+  if (!k) return 'Language unknown: the interpreter will try to detect it';
+  if (k === staff) return `${languageName(k)}: no interpretation, you talk to the caller directly`;
+  return `${languageName(k)}: the interpreter translates to ${languageName(staff)}`;
 }
 
 /** 'Spanish to English' for the call header. */
-export function languagePair(callerLanguage: string | null | undefined): string {
+export function languagePair(callerLanguage: string | null | undefined, staff: KnownLanguage = STAFF): string {
   const k = knownLanguage(callerLanguage);
-  if (k === 'es') return 'Spanish to English';
-  if (k === 'en') return 'English';
-  return 'Language unknown';
+  if (!k) return 'Language unknown';
+  return k === staff ? languageName(k) : `${languageName(k)} to ${languageName(staff)}`;
 }
 
 /** 'ES to EN' for the dock. */
-export function languagePairShort(callerLanguage: string | null | undefined): string {
+export function languagePairShort(callerLanguage: string | null | undefined, staff: KnownLanguage = STAFF): string {
   const k = knownLanguage(callerLanguage);
-  if (k === 'es') return 'ES to EN';
-  if (k === 'en') return 'EN';
-  return 'Language unknown';
+  if (!k) return 'Language unknown';
+  return k === staff ? k.toUpperCase() : `${k.toUpperCase()} to ${staff.toUpperCase()}`;
 }
 
 /** 'Caller to you (ES to EN)' / 'You to caller (EN to ES)'. */
@@ -339,7 +345,7 @@ export const reasonWords = (kind: HeldReason['kind']): string => KNOWN_REASONS[k
 /** The direction sentence on a held card (copyGuidelines 3). */
 export function heldDirectionSentence(speaker: Speaker, callerLanguage: string | null | undefined = 'es'): string {
   if (speaker === 'operator') return 'The caller heard nothing for this. Say it again.';
-  const lang = knownLanguage(callerLanguage) === 'en' ? 'English' : languageLabel(callerLanguage) === 'Language unknown' ? 'original language' : languageLabel(callerLanguage);
+  const lang = knownLanguage(callerLanguage) === STAFF ? languageName(STAFF) : languageLabel(callerLanguage) === 'Language unknown' ? 'original language' : languageLabel(callerLanguage);
   return `You heard no translation for this. You heard only the original ${lang}.`;
 }
 

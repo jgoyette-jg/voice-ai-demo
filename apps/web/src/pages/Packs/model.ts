@@ -2,7 +2,8 @@
  * Pure helpers for the Packs area: limits, section and issue mapping, safety-rule detection, webhook
  * hosts, template leftovers, and the field-level diff that review and compare show.
  */
-import { BUILT_IN, BUILTIN_CONTRACTS, PackBody as PackBodySchema, secretsUsed } from '@desk/packs';
+import { type Lang, languageName, LANGS } from '@desk/domain';
+import { BUILT_IN, BUILTIN_CONTRACTS, languagesOf, PackBody as PackBodySchema, secretsUsed } from '@desk/packs';
 import type { PackSection } from '../../lib/routes.ts';
 import type { PackBody, ToolSpec } from '../../lib/types.ts';
 
@@ -21,11 +22,14 @@ export const LIMITS = {
   note: 200,
 } as const;
 
-export const LANG_OPTIONS = [
-  { value: 'en', label: 'English (EN)' },
-  { value: 'es', label: 'Spanish (ES)' },
-] as const;
-export type Lang = 'en' | 'es';
+/** Every language the code supports (packages/domain/src/languages.ts); a pack works in some of them. */
+export const LANG_OPTIONS = LANGS.map((l) => ({ value: l, label: `${languageName(l)} (${l.toUpperCase()})` }));
+export type { Lang };
+/** Every language either version works in, for comparing them. */
+export const bothLangsOf = (a: PackBody, b: PackBody): Lang[] => [...new Set([...packLangs(a), ...packLangs(b)])];
+/** The pack's languages, staff first. */
+export const packLangs = (b: PackBody): Lang[] => languagesOf(b).all;
+export const langName = (l: Lang): string => languageName(l);
 
 export const SECTION_LABELS: Record<PackSection, string> = {
   identity: 'Identity',
@@ -50,7 +54,7 @@ export const toolEnabled = (t: Pick<ToolSpec, 'enabled'> | { enabled?: boolean }
 /** Which page or section a validate issue path belongs to. */
 export function sectionOfPath(path: string): PackSection | 'tools' | null {
   const head = path.split('.')[0] ?? '';
-  if (head === 'name' || head === 'voices') return 'identity';
+  if (head === 'name' || head === 'voices' || head === 'languages') return 'identity';
   if (head === 'intake') return 'intake';
   if (head === 'interpretation') return 'interpretation';
   if (head === 'glossary' || head === 'guard') return 'glossary';
@@ -247,7 +251,7 @@ export interface FieldChange {
   long?: boolean;
 }
 
-const langWord = (l: string) => (l === 'es' ? 'ES' : l === 'en' ? 'EN' : l.toUpperCase());
+const langWord = (l: string) => l.toUpperCase();
 
 function text(changes: FieldChange[], c: Omit<FieldChange, 'before' | 'after'>, before: string | undefined | null, after: string | undefined | null) {
   const b = before ?? null;
@@ -265,6 +269,7 @@ export function describeTool(t: ToolSpec): string {
 
 /** Every field that differs between two pack bodies, caller-facing strings first. */
 export function diffPacks(from: PackBody, to: PackBody): FieldChange[] {
+  const bothLangs = bothLangsOf(from, to);
   const c: FieldChange[] = [];
   // What callers hear.
   const ga = from.intake.greeting;
@@ -275,9 +280,9 @@ export function diffPacks(from: PackBody, to: PackBody): FieldChange[] {
     const label = `Greeting part ${i + 1}`;
     text(c, { key: `greeting.${i}`, group: 'caller', label: `${label}${b ? ` (${langWord(b.language)})` : a ? ` (${langWord(a.language)})` : ''}`, section: 'intake' }, a ? (a.language !== b?.language && b ? `[${langWord(a.language)}] ${a.text}` : a.text) : null, b ? (a && a.language !== b.language ? `[${langWord(b.language)}] ${b.text}` : b.text) : null);
   }
-  for (const l of ['en', 'es'] as const) text(c, { key: `bridging.${l}`, group: 'caller', label: `Bridging line (${langWord(l)})`, section: 'intake' }, from.intake.bridging[l], to.intake.bridging[l]);
-  for (const l of ['en', 'es'] as const) text(c, { key: `opening.${l}`, group: 'caller', label: `Outbound opening (${langWord(l)})`, section: 'outbound' }, from.outbound.opening[l], to.outbound.opening[l]);
-  for (const l of ['en', 'es'] as const) text(c, { key: `voicemail.${l}`, group: 'caller', label: `Voicemail (${langWord(l)})`, section: 'outbound' }, from.outbound.voicemail[l], to.outbound.voicemail[l]);
+  for (const l of bothLangs) text(c, { key: `bridging.${l}`, group: 'caller', label: `Bridging line (${langWord(l)})`, section: 'intake' }, from.intake.bridging[l], to.intake.bridging[l]);
+  for (const l of bothLangs) text(c, { key: `opening.${l}`, group: 'caller', label: `Outbound opening (${langWord(l)})`, section: 'outbound' }, from.outbound.opening[l], to.outbound.opening[l]);
+  for (const l of bothLangs) text(c, { key: `voicemail.${l}`, group: 'caller', label: `Voicemail (${langWord(l)})`, section: 'outbound' }, from.outbound.voicemail[l], to.outbound.voicemail[l]);
   // Instructions.
   text(c, { key: 'instructions', group: 'ai', label: 'Intake instructions', section: 'intake' }, from.intake.instructions, to.intake.instructions);
   text(c, { key: 'waiting', group: 'ai', label: 'While waiting for a person', section: 'intake' }, from.intake.waiting, to.intake.waiting);
@@ -294,7 +299,7 @@ export function diffPacks(from: PackBody, to: PackBody): FieldChange[] {
   for (const [k, label] of roles) text(c, { key: `interp.${k}`, group: 'ai', label, section: 'interpretation' }, from.interpretation[k], to.interpretation[k]);
   // Identity.
   text(c, { key: 'name', group: 'identity', label: 'Name', section: 'identity' }, from.name, to.name);
-  for (const l of ['en', 'es'] as const) text(c, { key: `voice.${l}`, group: 'identity', label: `Voice (${langWord(l)})`, section: 'identity' }, from.voices[l], to.voices[l]);
+  for (const l of bothLangs) text(c, { key: `voice.${l}`, group: 'identity', label: `Voice (${langWord(l)})`, section: 'identity' }, from.voices[l], to.voices[l]);
   // Glossary.
   for (const k of [...new Set([...Object.keys(from.glossary), ...Object.keys(to.glossary)])].sort())
     text(c, { key: `glossary.${k}`, group: 'glossary', label: `Term ${k}`, section: 'glossary' }, from.glossary[k]?.join(', '), to.glossary[k]?.join(', '));
@@ -356,7 +361,7 @@ export function callouts(from: PackBody, to: PackBody): Callouts {
     safetyRemoved,
     guardedOff,
     newHosts: recipientHosts(to).filter((h) => !before.has(h)),
-    voicemailChanged: from.outbound.voicemail.en !== to.outbound.voicemail.en || from.outbound.voicemail.es !== to.outbound.voicemail.es,
+    voicemailChanged: bothLangsOf(from, to).some((l) => from.outbound.voicemail[l] !== to.outbound.voicemail[l]),
     preambleChanged: from.outbound.preamble !== to.outbound.preamble,
     secretsUsed: allSecretsUsed(to),
   };

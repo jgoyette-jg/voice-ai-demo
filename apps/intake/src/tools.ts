@@ -1,4 +1,4 @@
-import { Brief } from '@desk/domain';
+import { Brief, type Lang, LANGS } from '@desk/domain';
 import type { DeskClient } from '@desk/interpreter/deskClient.ts';
 import type { BriefField, PackBody, ToolSpec } from '@desk/packs';
 import { type ToolDefinition, ToolRegistry } from '@desk/tools';
@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { type SecretLookup, workerSecrets } from '@desk/interpreter/secrets.ts';
 import { webhookExecute } from './webhook.ts';
 
-export type Lang = 'en' | 'es';
+export type { Lang };
 /** `intake`: finding out why they called. `waiting`: a person has been asked for. */
 export type Phase = 'intake' | 'waiting';
 
@@ -16,6 +16,8 @@ export interface IntakeContext {
   desk: Pick<DeskClient, 'event' | 'toolCall'>;
   language(): Lang;
   setLanguage(language: Lang): void;
+  /** The languages the call's pack serves callers in; set_language refuses others. */
+  languages?(): Lang[];
   phase(): Phase;
   setPhase(phase: Phase): void;
   /** Counts offers to a person, so each new offer is a new event, not a duplicate of the first. */
@@ -79,7 +81,9 @@ function requestPerson(fields: BriefField[]): Handler {
 export const BUILTIN_HANDLERS: Record<string, Handler> = {
   set_language: {
     execute: async (args, ctx) => {
-      const { language } = z.object({ language: z.enum(['en', 'es']) }).parse(args);
+      const { language } = z.object({ language: z.enum(LANGS as [Lang, ...Lang[]]) }).parse(args);
+      const served = ctx.languages?.() ?? LANGS;
+      if (!served.includes(language)) throw new Error(`this line does not serve callers in ${language}; say so in the caller's language and offer a callback`);
       ctx.setLanguage(language);
       return { language };
     },

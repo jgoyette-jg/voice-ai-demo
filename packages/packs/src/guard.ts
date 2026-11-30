@@ -1,6 +1,6 @@
 import { type Guard, guardOf, type GuardRules } from '@desk/domain';
 import seed from '../seed/clinic.json' with { type: 'json' };
-import type { GuardSpec, PackBody } from './schema.ts';
+import { type GuardSpec, languagesOf, type PackBody } from './schema.ts';
 
 /**
  * Versions published before packs carried a guard were all the clinic's, and the guard then read the
@@ -32,5 +32,6 @@ export const keepRule = (body: PackBody): string => body.interpretation.keep ?? 
  * The editor starts a draft from this, so publishing an old version's edit keeps its behavior.
  */
 export function withCurrentFields(body: PackBody): PackBody {
-  return { ...body, guard: body.guard ?? BEFORE_PACKS_CARRIED_IT, interpretation: { ...body.interpretation, keep: keepRule(body) } };
+  const { staff, callers } = languagesOf(body);
+  return { ...body, languages: { staff, callers }, guard: body.guard ?? BEFORE_PACKS_CARRIED_IT, interpretation: { ...body.interpretation, keep: keepRule(body) } };
 }

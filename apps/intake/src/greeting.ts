@@ -1,4 +1,4 @@
-import type { Pack, PackBody } from '@desk/packs';
+import { inLang, type Pack, type PackBody } from '@desk/packs';
 import { makeTTS } from '@desk/interpreter/models.ts';
 import type { AudioFrame } from '@livekit/rtc-node';
 import { ReadableStream } from 'node:stream/web';
@@ -42,7 +42,7 @@ export function asAudio(frames: AudioFrame[]): ReadableStream<AudioFrame> {
 
 async function render(pack: Pack): Promise<AudioFrame[]> {
   const frames: AudioFrame[] = [];
-  for (const part of pack.body.intake.greeting) frames.push(...(await renderLine(part.text, part.language, pack.body.voices[part.language])));
+  for (const part of pack.body.intake.greeting) frames.push(...(await renderLine(part.text, part.language, inLang(pack.body, pack.body.voices, part.language))));
   return frames;
 }
 

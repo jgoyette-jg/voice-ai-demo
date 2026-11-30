@@ -3,6 +3,7 @@
  * only as 'ending 0142' with no reveal; staff check the number with the caller. 'Start outbound
  * reminder' carries label and language only: staff type the phone.
  */
+import { isLang } from '@desk/domain';
 import { useState } from 'react';
 import { ApiMissingState, Button, CallLink, EmptyState, ErrorState, Icon, InlineError, LanguageChip, LinkButton, LoadingState, Mono, Page, PageHeader, PiiMask, ShortId, Tabs, useAnnouncer } from '../../components/index.ts';
 import { listCallbacks, setCallbackStatus } from '../../lib/api.ts';
@@ -17,7 +18,7 @@ import { CALLBACK_CHECK_NOTE } from './words.ts';
 type Status = 'open' | 'done';
 
 /** The new-call form reads label and language from its hash query; the phone is never carried. */
-const reminderHref = (c: CallbackRequest) => href.outboundNew({ label: 'Callback request', ...(c.language === 'es' || c.language === 'en' ? { language: c.language } : {}) });
+const reminderHref = (c: CallbackRequest) => href.outboundNew({ label: 'Callback request', ...(isLang(c.language) ? { language: c.language } : {}) });
 
 function CallbackCard({ c, onChanged }: { c: CallbackRequest; onChanged: (seq: number, next: CallbackRequest) => void }) {
   const [pending, setPending] = useState(false);

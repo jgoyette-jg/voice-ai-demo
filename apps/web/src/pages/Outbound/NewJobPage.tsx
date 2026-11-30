@@ -3,8 +3,9 @@
  * is an Estimate from gate.ts; the API checks again when the call is due. The phone is held only in this
  * form's state, sent once, cleared after submit and never echoed.
  */
+import { isLang, type Lang, languageName, LANGS } from '@desk/domain';
 import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useState } from 'react';
-import { renderOpening } from '@desk/packs';
+import { languagesOf, renderOpening } from '@desk/packs';
 import {
   Button,
   Checkbox,
@@ -43,7 +44,7 @@ const PHONE_HELP = 'Only allowlisted numbers can ring. The number is sent once a
 interface FormState {
   label: string;
   phone: string;
-  language: 'en' | 'es';
+  language: Lang;
   usState: string;
   reason: OutboundReason;
   consent: boolean;
@@ -114,13 +115,18 @@ export function NewJobPage() {
   const [f, setF] = useState<FormState>(() => ({
     ...PRISTINE,
     label: (query.label ?? '').slice(0, LABEL_MAX),
-    language: query.language === 'en' || query.language === 'es' ? query.language : PRISTINE.language,
+    language: isLang(query.language) ? query.language : PRISTINE.language,
   }));
   const [submit, setSubmit] = useState<Submit>({ kind: 'idle' });
   const [issues, setIssues] = useState<Record<string, string>>({});
   const packs = useEnabledPacks();
   const { pack, error: packError } = useDeskPack(f.packId || deskPack);
   const reasons = pack ? Object.keys(pack.body.outbound.reasons) : [];
+  // The pack's caller languages: the call is placed in one of them.
+  const callerLangs = pack ? languagesOf(pack.body).callers : LANGS;
+  useEffect(() => {
+    if (!callerLangs.includes(f.language)) setF((s) => ({ ...s, language: callerLangs[0]! }));
+  }, [callerLangs.join('|'), f.language]);
   // A pack's reasons are its own: when the pack changes, start from its first one.
   useEffect(() => {
     if (reasons.length && !reasons.includes(f.reason)) setF((s) => ({ ...s, reason: reasons[0]! }));
@@ -251,14 +257,11 @@ export function NewJobPage() {
             onChange={(e) => set('phone', e.target.value)}
             error={issues.phone ?? null}
           />
-          <Segmented<'en' | 'es'>
+          <Segmented<Lang>
             legend="Language"
             value={f.language}
             onChange={(v) => set('language', v)}
-            options={[
-              { value: 'en', label: 'EN English' },
-              { value: 'es', label: 'ES Spanish' },
-            ]}
+            options={callerLangs.map((l) => ({ value: l, label: `${l.toUpperCase()} ${languageName(l)}` }))}
           />
           <Select
             id="ob-usState"

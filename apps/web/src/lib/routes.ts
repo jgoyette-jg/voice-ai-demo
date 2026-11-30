@@ -2,6 +2,7 @@
  * Every route in the app: its pattern, the page area that renders it, and a typed link builder.
  * App.tsx maps each area to apps/web/src/pages/<Area>/index.tsx. Pages read their params with useRoute().
  */
+import type { Lang } from '@desk/domain';
 import { buildHash, type HashLocation, useHashRoute } from './router.ts';
 
 export type Area = 'Desk' | 'LiveCall' | 'History' | 'Outbound' | 'Packs' | 'Secrets' | 'Operations' | 'Settings';
@@ -113,7 +114,7 @@ export const href = {
   callbacks: (q: { status?: 'open' | 'done' } = {}) => buildHash('/callbacks', q),
   outbound: (q: { job?: string } = {}) => buildHash('/outbound', q),
   /** Prefill for the new-call form (label and language only: a phone is never carried in a link). */
-  outboundNew: (q: { label?: string; language?: 'en' | 'es' } = {}) => buildHash('/outbound/new', q),
+  outboundNew: (q: { label?: string; language?: Lang } = {}) => buildHash('/outbound/new', q),
   outboundJob: (jobId: string) => `#/outbound/${e(jobId)}`,
   pack: (id: string) => `#/packs/${e(id)}`,
   packVersions: (id: string) => `#/packs/${e(id)}/versions`,
