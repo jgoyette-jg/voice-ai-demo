@@ -1,13 +1,14 @@
 /**
- * S01 Sign in: choose your operator account. Accounts belong to an org; they are the seats it is billed
- * for and the names history shows, and only an enabled account may take a call. Signing in records an
- * active seat for the month (once). There are no passwords: an unmistakable note says so. Stores
- * localStorage 'operatorId' (the account id; unchanged contract) and goes to the queue.
+ * S01 Sign in. With Descope (the desk): its sign-in flow (DescopeSignIn.tsx). In ?demo, which has no
+ * backend: choose one of the fixture accounts. There are no passwords there: an unmistakable note says
+ * so. Either way, stores localStorage 'operatorId' (the account id; unchanged contract) and goes to the
+ * queue.
  */
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button, Icon } from '../../components/index.ts';
 import { listOperatorAccounts, type OperatorAccount, signInOperator } from '../../lib/api.ts';
 import { useCallSession } from '../../lib/callSession.tsx';
+import { usesDescope } from '../../lib/identity.tsx';
 import { isWithOperator } from '../../lib/derive.ts';
 import { plural } from '../../lib/format.ts';
 import { useOperator } from '../../lib/operator.tsx';
@@ -15,12 +16,18 @@ import { usePackInfo } from '../../lib/packInfo.ts';
 import { navigate } from '../../lib/router.ts';
 import { href } from '../../lib/routes.ts';
 import { useDeskStream } from '../../lib/stream.tsx';
+import { DescopeSignIn } from './DescopeSignIn.tsx';
 
 export const NO_SIGN_IN_WARNING =
   'There are no passwords: anyone can choose any account, and acts as that person. All operators join the call room under one shared identity, so a second browser on the same call pushes the first one out.';
 const ON_CALL_NAME_LOCK = 'You are on a call. Finish it before you change accounts.';
 
 export function SignIn() {
+  return usesDescope ? <DescopeSignIn /> : <AccountPicker />;
+}
+
+/** ?demo only: the fixture accounts, no passwords. */
+function AccountPicker() {
   const { operatorId, setOperatorId, canRemember } = useOperator();
   const session = useCallSession();
   const stream = useDeskStream();

@@ -6,14 +6,14 @@
  * publish.
  *   tsx --env-file=.env scripts/packGlossaryByLanguage.ts
  */
-import { signInAs } from '../eval/sim/session.ts';
+import { signIn } from '../eval/sim/session.ts';
 import { BUILT_IN, type Pack, withCurrentFields } from '../packages/packs/src/index.ts';
 
 const api = process.env.API_URL ?? 'http://127.0.0.1:8787';
 // Each pack is its org's: published by that org's admin (docs/decisions.md, 21).
-const ADMIN: Record<string, string> = { clinic: 'riverside-admin', claims: 'bayview-admin' };
+const ORG: Record<string, string> = { clinic: 'riverside', claims: 'bayview' };
 for (const [id, builtIn] of Object.entries(BUILT_IN)) {
-  await signInAs(ADMIN[id] ?? 'riverside-admin');
+  await signIn(ORG[id] ?? 'riverside');
   const live = (await (await fetch(`${api}/api/packs/${id}`)).json()) as Pack;
   const anyLanguage = Object.values(live.body.glossary).some((e) => Array.isArray(e));
   if (!anyLanguage) {

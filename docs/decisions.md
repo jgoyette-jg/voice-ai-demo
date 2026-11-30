@@ -885,20 +885,26 @@ operator id, org id, role (`operator` or `admin`), and which provider vouched fo
 principal, never headers or cookies. Only health, config and the desk's own sign-in are public; `/admin`
 keeps the platform `ADMIN_TOKEN`, and workers keep `INTERNAL_TOKEN`.
 
-**One identity provider, behind a seam.** The desk's own sign-in: choosing an account issues a
-signed, HttpOnly, SameSite=Strict session cookie (or a bearer token for scripts). There are no
-passwords: it identifies, it does not authenticate, and the screen says so. It sits behind one
-interface, `IdentityProvider.resolve(request) -> Principal | null`, and nothing else in the API reads
-credentials. Switching to Auth0 or Descope later is one new provider (verify its session, map its
-person to one of our accounts) passed to `buildApp` in `main.ts`; routes, scoping and billing do not
-change. A test stands in a fake provider to show the API scopes by whatever principal it returns.
+**Descope is the identity provider, and the source of truth for who someone is.** One provider, chosen
+concretely rather than abstracted over:
+- each org is a Descope tenant with the same id (`riverside`, `bayview`), so nothing maps one to the other;
+- each person is a Descope user with the role `operator` or `admin` in their tenant;
+- the browser signs in with the project's `sign-in` flow (magic link or Google, for people an admin has
+  added). The React SDK refreshes the session (10-minute tokens) and keeps it in the `DS` cookie, which
+  `/api` requests and the live event stream carry through the same-origin proxy: no token exchange;
+- the API validates the token with `@descope/node-sdk` (signature, expiry, audience = the project) and
+  reads the tenant and role from it. A person in several tenants works in the one chosen at sign-in
+  (`dct`); no tenant, no desk role, or a tenant the desk has no org for is refused;
+- the simulations exchange a Descope access key for a session in the org they name (`selectedTenant`).
 
-An earlier version also carried an OIDC verifier, a token exchange and identity-mapping tables. They
-were removed (migration 012): two sign-in paths to keep correct, for a provider not yet chosen. The
-choice of provider decides how its tokens reach the browser, so that work waits for the choice.
+`IdentityProvider.resolve(request) -> Principal | null` stays the one place credentials are read, so
+the tests stand in their own provider. An earlier version carried the desk's own password-less sign-in,
+a generic OIDC verifier and a token exchange; all were removed in favour of this one target.
 
-Our own tables stay the source of truth for org, role and seats; the provider only says who someone is.
-That keeps billing (seats), disabling and roles in one place whatever the provider.
+Our operators table mirrors each person on their first request (id = the Descope user id; name = the
+email; org and role as the token says, updated when they change). Billing counts seats from it and
+calls name who claimed them; an account disabled there is refused even while Descope vouches for it.
+The first request of a month counts the account's active seat.
 
 **Scope enforced in the API and the store, not the screen.** Each row that needs it carries `org_id`:
 calls (set with the pack pin, from the pack's org), outbound jobs and contacts, secrets, and packs.
@@ -913,13 +919,14 @@ Another org's call, pack or job answers 404, not 403, so its existence does not 
 the signed-in operator whatever the body says. Publishing, rollback, enabling, number routes and
 secrets need an org admin; a new pack belongs to the org that published it.
 
-**Checked.** Tests: sessions (tampered, wrong key, expired, disabled), a swapped-in provider, and the
-API per org (queue, history, detail, events, claim, packs, publish, roles, `/api/me`, the cookie).
-Secrets per org. Live: the conversation simulation passes signed in as an operator; signed in as Bayview's operator,
+**Checked.** Tests: Descope sessions with a stand-in for the SDK (tenant and role, audience, cookie or
+bearer, several tenants and `dct`, no org, no role, unknown org, disabled, the mirror), and the API per
+org (queue, history, detail, events, claim, packs, publish, roles, `/api/me`, the active seat). Secrets per org. Live: the conversation simulation passes signed in as an operator; signed in as Bayview's operator,
 the desk shows none of the clinic's 176 calls.
 
 **Not done.**
-- No passwords with the desk's own sign-in: it is for the demo. Production needs a real provider.
+- People are added and given roles in Descope, not on the desk; the desk's Operator accounts admin
+  routes still create rows nobody can sign in as.
 - No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.

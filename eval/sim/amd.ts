@@ -9,12 +9,12 @@ import { initializeLogger } from '@livekit/agents';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { intervalWords, percentile, wilson } from '@desk/domain';
 import { Callee, line } from './callee.ts';
-import { signInAs } from './session.ts';
+import { signIn } from './session.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 const API = process.env.API_URL!;
 // The desk's /api is per org (docs/decisions.md, 21): this runs as riverside-admin, the clinic org, as the desk sees it.
-await signInAs('riverside-admin');
+await signIn();
 const creds = { url: process.env.LIVEKIT_URL!, key: process.env.LIVEKIT_API_KEY!, secret: process.env.LIVEKIT_API_SECRET! };
 const repeats = Number(process.argv[2] ?? 2);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

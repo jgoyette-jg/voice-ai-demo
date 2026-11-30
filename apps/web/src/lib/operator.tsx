@@ -1,11 +1,11 @@
 /**
- * Who is at the desk. Signing in (S01) sets an HttpOnly session cookie the page never sees; the account
- * id is kept in localStorage 'operatorId' for the screens, and GET /api/me says which org and role the
- * session really has. A 401 from the API (session missing, expired, account disabled) signs out here.
- * With an identity provider (Auth0, Descope) the provider's sign-in replaces S01; this context stays.
+ * Who is at the desk. Signing in (S01) runs a Descope flow (identity.tsx); the account id is kept in
+ * localStorage 'operatorId' for the screens, and GET /api/me says which org and role the session really
+ * has. A 401 from the API (session missing, expired, account disabled) signs out here.
  */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onUnauthenticated, request } from './http.ts';
+import { descopeLogout, usesDescope } from './identity.tsx';
 import { readJson, readString, STORAGE_KEYS, storageAvailable, writeJson, writeString } from './storage.ts';
 
 /** Same as apps/api/src/app.ts OperatorBody. */
@@ -50,7 +50,7 @@ export function OperatorProvider({ children }: { children: ReactNode }) {
   }, []);
   const [me, setMe] = useState<Operator['me']>(null);
   const signOut = useCallback(async () => {
-    await request({ method: 'POST', path: '/api/auth/sign-out', body: {} });
+    if (usesDescope) await descopeLogout();
     setMe(null);
     clearOperatorId();
   }, [clearOperatorId]);

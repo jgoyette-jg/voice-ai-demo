@@ -40,6 +40,7 @@
     "eval:secrets": "tsx --env-file=.env eval/sim/secretsCheck.ts"
   },
   "devDependencies": {
+    "@descope/node-sdk": "^2.22.0",
     "@livekit/agents": "1.10.1",
     "@livekit/protocol": "1.54.1",
     "@livekit/rtc-node": "1.2.3",

@@ -8,12 +8,12 @@ import { initializeLogger } from '@livekit/agents';
 import { AudioFrame, AudioSource, LocalAudioTrack, Room, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken } from 'livekit-server-sdk';
 import { synth } from '../models/synth.ts';
-import { signInAs } from './session.ts';
+import { signIn } from './session.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 const API = process.env.API_URL!;
 // The desk's /api is per org (docs/decisions.md, 21): this runs as ana, the clinic org, as the desk sees it.
-await signInAs('ana');
+await signIn();
 const internal = { 'content-type': 'application/json', 'x-internal-token': process.env.INTERNAL_TOKEN! };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const post = async (path: string, body: object) => {

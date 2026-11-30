@@ -6,13 +6,14 @@
 import { CODES, ITEM_CODES, periodOf } from '@desk/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { type Principal, sessionCookie } from './access.ts';
+import type { Principal } from './access.ts';
 import { type Billing, OperatorNotFound, type UsageEvent } from './billing.ts';
 import type { Bus } from './shared.ts';
 
 const OrgParam = z.object({ org: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/) });
 const Period = z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() });
-const OperatorId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'lower case letters, digits, dots, dashes');
+/** Our own ids are lower case; Descope user ids (the mirror, access.ts) are mixed case. */
+const OperatorId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, 'letters, digits, dots, dashes');
 
 /** A value safe in a CSV cell: quoted when needed, and never read as a formula by a spreadsheet. */
 const cell = (v: unknown) => {
@@ -26,11 +27,7 @@ export function billingRoutes(
   billing: Billing | undefined,
   feed: Bus<UsageEvent[]> | undefined,
   now: () => Date,
-  access: {
-    /** The desk's own sign-in (choose an account), when the identity provider has one. */
-    signIn?: ((operatorId: string) => { token: string; seconds: number }) | undefined;
-    principalOf: (req: object) => Principal | undefined;
-  } = { principalOf: () => undefined },
+  access: { principalOf: (req: object) => Principal | undefined } = { principalOf: () => undefined },
 ): void {
   const b = () => {
     if (!billing) throw new Error('billing is not configured');
@@ -45,29 +42,8 @@ export function billingRoutes(
     }
   };
 
-  // ---- Signing in. With the desk's own sign-in, anyone may see whom to sign in as (names only) and
-  // choose an account; with a provider that has its own sign-in page (access.ts) both are off. Either way, GET /api/me says who the request is, and the first request of a
-  // month that names an account counts its active seat. ----
-  const signInOff = { error: 'sign-in is handled by the identity provider' };
-  app.get('/api/operators', async (_req, reply) =>
-    access.signIn ? (await b().operators()).filter((o) => !o.disabledAt).map(({ id, name, orgId }) => ({ id, name, orgId })) : reply.code(404).send(signInOff),
-  );
-  app.post('/api/operators/:id/sign-in', async (req, reply) => {
-    if (!access.signIn) return reply.code(404).send(signInOff);
-    const id = OperatorId.parse((req.params as { id: string }).id);
-    return notFound(reply, async () => {
-      const o = await b().operator(id);
-      if (o.disabledAt) return reply.code(403).send({ error: 'this account is disabled' });
-      await b().activeSeat(id, now(), 'sign-in');
-      const { token, seconds } = access.signIn!(id);
-      void reply.header('set-cookie', sessionCookie(token, seconds));
-      return { id: o.id, name: o.name, orgId: o.orgId, role: o.role, token };
-    });
-  });
-  app.post('/api/auth/sign-out', async (_req, reply) => {
-    void reply.header('set-cookie', sessionCookie('', 0));
-    return { ok: true };
-  });
+  // ---- Who is asking. Signing in and out happen in the browser with Descope (access.ts); this only
+  // says who the request is. ----
   app.get('/api/me', async (req, reply) => {
     const p = access.principalOf(req);
     if (!p) return reply.code(404).send({ error: 'no principal: this API runs without an identity provider' });

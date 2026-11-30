@@ -9,12 +9,12 @@
 import { initializeLogger } from '@livekit/agents';
 import { AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
 import { Callee, line } from './callee.ts';
-import { signInAs } from './session.ts';
+import { signIn } from './session.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 const API = process.env.API_URL!;
 // The desk's /api is per org (docs/decisions.md, 21): this runs as riverside-admin, the clinic org, as the desk sees it.
-await signInAs('riverside-admin');
+await signIn();
 const url = process.env.LIVEKIT_URL!;
 const key = process.env.LIVEKIT_API_KEY!;
 const secret = process.env.LIVEKIT_API_SECRET!;

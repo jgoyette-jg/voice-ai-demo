@@ -31,7 +31,7 @@ const PAGES: Record<Area, LazyExoticComponent<ComponentType>> = {
 
 /** The browser tab's title per route (WCAG 2.4.2): '<page> · Call desk'. */
 const PAGE_TITLES: Record<RouteName, string> = {
-  'sign-in': 'Choose your name',
+  'sign-in': 'Sign in',
   desk: 'Calls',
   'call.live': 'On a call',
   'call.wrapup': 'Wrap-up',

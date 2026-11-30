@@ -1,11 +1,12 @@
 /**
- * Access per org (docs/decisions.md, 21): who is asking (the desk's sign-in), and that everything an
- * operator sees or changes is their own org's.
+ * Access per org (docs/decisions.md, 21): who is asking (Descope, standing in with a fake that returns
+ * the claims a real session carries), and that everything an operator sees or changes is their own org's.
  */
+import type { AuthenticationInfo } from '@descope/node-sdk';
 import { BUILT_IN } from '@desk/packs';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type IdentityProvider, sessionProvider, Unauthenticated } from '../src/access.ts';
+import { bearer, descopeProvider, type DescopeSessions, Forbidden, type IdentityProvider, Unauthenticated } from '../src/access.ts';
 import { buildApp } from '../src/app.ts';
 import { Billing } from '../src/billing.ts';
 import { Desk } from '../src/desk.ts';
@@ -26,32 +27,74 @@ afterAll(() => drop());
 
 const req = (headers: Record<string, string>) => ({ headers });
 
-describe('the desk sign-in (sessions)', () => {
-  const sessions = () => sessionProvider(store.pool, 'test-secret');
+describe('Descope sessions', () => {
+  const PROJECT = 'P-test';
+  // A session token is a key into these claims; the real SDK checks signature, expiry and audience.
+  const claims: Record<string, Record<string, unknown>> = {
+    'one-tenant': { sub: 'U1Admin', email: 'admin@riverside.test', tenants: { riverside: { roles: ['admin'] } } },
+    'two-tenants': { sub: 'U2Both', email: 'both@example.test', tenants: { riverside: { roles: ['operator'] }, bayview: { roles: ['admin'] } } },
+    'two-chosen': { sub: 'U2Both', email: 'both@example.test', dct: 'bayview', tenants: { riverside: { roles: ['operator'] }, bayview: { roles: ['admin'] } } },
+    'no-tenant': { sub: 'U3None', email: 'none@example.test' },
+    'no-role': { sub: 'U4NoRole', tenants: { riverside: { roles: ['Tenant Admin'] } } },
+    'unknown-org': { sub: 'U5Elsewhere', tenants: { elsewhere: { roles: ['admin'] } } },
+    'access-key': { sub: 'K6Sims', dct: 'riverside', tenants: { riverside: { roles: ['admin'] }, bayview: { roles: ['admin'] } } },
+  };
+  let audience: unknown;
+  const fake: DescopeSessions = {
+    validateSession: async (token, options) => {
+      audience = options?.audience;
+      const c = claims[token];
+      if (!c) throw new Error('invalid');
+      return { jwt: token, token: c } as AuthenticationInfo;
+    },
+  };
+  const descope = () => descopeProvider(store.pool, PROJECT, fake);
+  const as = (t: string) => req({ authorization: `Bearer ${t}` });
 
-  it("resolves to the account's org and role, read fresh", async () => {
-    const p = await sessions().resolve(req({ authorization: `Bearer ${sessions().issue('bayview-admin')}` }));
-    expect(p).toEqual({ operatorId: 'bayview-admin', orgId: 'bayview', role: 'admin', via: 'session' });
-    const viaCookie = await sessions().resolve(req({ cookie: `other=1; desk_session=${sessions().issue('ana')}` }));
-    expect(viaCookie).toMatchObject({ operatorId: 'ana', orgId: 'riverside', role: 'operator' });
+  it('reads the org and role from the tenant, checks the audience, and mirrors the person into operators', async () => {
+    expect(await descope().resolve(as('one-tenant'))).toEqual({ operatorId: 'U1Admin', orgId: 'riverside', role: 'admin', via: 'descope' });
+    expect(audience).toBe(PROJECT);
+    const { rows } = await store.pool.query("SELECT org_id, name, role FROM operators WHERE id = 'U1Admin'");
+    expect(rows).toEqual([{ org_id: 'riverside', name: 'admin@riverside.test', role: 'admin' }]);
   });
 
-  it('no credentials is no principal; a tampered, expired or disabled one is refused', async () => {
-    expect(await sessions().resolve(req({}))).toBeNull();
-    const token = sessions().issue('ana');
-    await expect(sessions().resolve(req({ authorization: `Bearer ${token.slice(0, -2)}xx` }))).rejects.toThrow(Unauthenticated);
-    await expect(sessionProvider(store.pool, 'another-secret').resolve(req({ authorization: `Bearer ${token}` }))).rejects.toThrow(Unauthenticated);
-    const old = sessions().issue('ana', Date.now() - 13 * 3600_000);
-    await expect(sessions().resolve(req({ authorization: `Bearer ${old}` }))).rejects.toThrow(/expired/);
-    await store.pool.query("INSERT INTO operators (id, org_id, name, disabled_at) VALUES ('gone', 'riverside', 'Gone', now())");
-    await expect(sessions().resolve(req({ authorization: `Bearer ${sessions().issue('gone')}` }))).rejects.toThrow(/disabled/);
+  it("the browser's DS cookie works as well as a bearer; no credentials is no principal; a bad token is refused", async () => {
+    expect(await descope().resolve(req({ cookie: 'other=1; DS=one-tenant' }))).toMatchObject({ operatorId: 'U1Admin' });
+    expect(await descope().resolve(req({}))).toBeNull();
+    await expect(descope().resolve(as('forged'))).rejects.toThrow(Unauthenticated);
+  });
+
+  it('a person in several tenants works in the one chosen at sign-in (dct), and the mirror follows', async () => {
+    await expect(descope().resolve(as('two-tenants'))).rejects.toThrow(/several orgs/);
+    expect(await descope().resolve(as('two-chosen'))).toMatchObject({ orgId: 'bayview', role: 'admin' });
+    const { rows } = await store.pool.query("SELECT org_id, role FROM operators WHERE id = 'U2Both'");
+    expect(rows).toEqual([{ org_id: 'bayview', role: 'admin' }]);
+    expect(await descope().resolve(as('access-key'))).toMatchObject({ operatorId: 'K6Sims', orgId: 'riverside', role: 'admin' });
+  });
+
+  it('refuses no org, no desk role, an org the desk does not have, and an account disabled here', async () => {
+    await expect(descope().resolve(as('no-tenant'))).rejects.toThrow(/no org/);
+    await expect(descope().resolve(as('no-role'))).rejects.toThrow(/no desk role/);
+    await expect(descope().resolve(as('unknown-org'))).rejects.toThrow(Forbidden);
+    await store.pool.query("UPDATE operators SET disabled_at = now() WHERE id = 'U1Admin'");
+    await expect(descope().resolve(as('one-tenant'))).rejects.toThrow(/disabled/);
   });
 });
 
 describe('the API, per org', () => {
   let app: FastifyInstance;
-  const sessions = sessionProvider({ query: (...a: Parameters<Store['pool']['query']>) => store.pool.query(...a) } as never, 'api-secret');
-  const as = (operatorId: string) => ({ authorization: `Bearer ${sessions.issue(operatorId)}` });
+  // The API only sees principals: a stand-in provider whose bearer token is the account id.
+  const accounts: IdentityProvider = {
+    name: 'test',
+    resolve: async (r) => {
+      const id = bearer(r);
+      if (!id) return null;
+      const { rows } = await store.pool.query<{ org_id: string; role: 'operator' | 'admin' }>('SELECT org_id, role FROM operators WHERE id = $1', [id]);
+      if (!rows[0]) throw new Unauthenticated('no such account');
+      return { operatorId: id, orgId: rows[0].org_id, role: rows[0].role, via: 'test' };
+    },
+  };
+  const as = (operatorId: string) => ({ authorization: `Bearer ${operatorId}` });
   const fakeLiveKit: LiveKit = {
     url: 'wss://example.invalid',
     dispatchInterpreter: async () => {},
@@ -76,7 +119,7 @@ describe('the API, per org', () => {
     const packs = new Packs(store.pool);
     const billing = new Billing(store.pool);
     const desk = new Desk(store, fakeLiveKit, Date.now, memoryLiveness(), memoryBus(), undefined, { store: packs, packId: 'clinic' }, undefined, billing);
-    app = buildApp(desk, 'internal', { env: {}, identity: sessions });
+    app = buildApp(desk, 'internal', { env: {}, identity: accounts });
     clinicCall = await offeredCall('clinic');
     claimsCall = await offeredCall('claims');
   });
@@ -125,32 +168,13 @@ describe('the API, per org', () => {
   });
 
   it('GET /api/me says who and which org', async () => {
-    expect((await app.inject({ url: '/api/me', headers: as('bayview-admin') })).json()).toMatchObject({ operatorId: 'bayview-admin', orgId: 'bayview', role: 'admin', via: 'session' });
+    expect((await app.inject({ url: '/api/me', headers: as('bayview-admin') })).json()).toMatchObject({ operatorId: 'bayview-admin', orgId: 'bayview', role: 'admin', via: 'test' });
   });
 
-  it('signing in sets an HttpOnly session cookie', async () => {
-    const r = await app.inject({ method: 'POST', url: '/api/operators/ana/sign-in', payload: {} });
-    expect(r.statusCode).toBe(200);
-    expect(String(r.headers['set-cookie'])).toMatch(/^desk_session=[^;]+; Path=\/; HttpOnly; SameSite=Strict/);
-  });
-});
-
-describe('swapping the identity provider', () => {
-  // What a later Auth0 or Descope provider looks like to the API: resolve() only, its own sign-in page.
-  const external: IdentityProvider = {
-    name: 'external',
-    resolve: async (r) => (r.headers.authorization === 'Bearer ok' ? { operatorId: 'bayview-ops', orgId: 'bayview', role: 'operator', via: 'external' } : null),
-  };
-  let app: FastifyInstance;
-  beforeAll(() => {
-    const desk = new Desk(store, {} as LiveKit, Date.now, memoryLiveness(), memoryBus(), undefined, { store: new Packs(store.pool), packId: 'clinic' }, undefined, new Billing(store.pool));
-    app = buildApp(desk, 'internal', { env: {}, identity: external });
-  });
-
-  it("the API scopes by whatever principal it returns, and the desk's account picker is off", async () => {
-    expect((await app.inject({ url: '/api/me', headers: { authorization: 'Bearer ok' } })).json()).toMatchObject({ operatorId: 'bayview-ops', orgId: 'bayview', via: 'external' });
-    expect((await app.inject({ url: '/api/calls' })).statusCode).toBe(401);
-    expect((await app.inject({ url: '/api/operators' })).statusCode).toBe(404);
-    expect((await app.inject({ method: 'POST', url: '/api/operators/ana/sign-in', payload: {} })).statusCode).toBe(404);
+  it("the first request of a month counts the account's active seat, once", async () => {
+    await app.inject({ url: '/api/me', headers: as('bayview-ops') });
+    await app.inject({ url: '/api/calls', headers: as('bayview-ops') });
+    const { rows } = await store.pool.query("SELECT count(*)::int n FROM usage_events WHERE item_code = 'SEAT-ACTIVE' AND operator_id = 'bayview-ops'");
+    expect(rows[0].n).toBe(1);
   });
 });

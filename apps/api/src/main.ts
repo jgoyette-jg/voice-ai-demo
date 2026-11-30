@@ -6,8 +6,8 @@ import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
 import { Packs } from './packs.ts';
 import { Billing, type UsageEvent } from './billing.ts';
-import { sessionProvider } from './access.ts';
-import { createHash } from 'node:crypto';
+import DescopeClient from '@descope/node-sdk';
+import { descopeProvider } from './access.ts';
 import { masterKeyFromEnv, Secrets } from './secrets.ts';
 import { defaultPackId } from '@desk/packs';
 import { liveKit } from './livekit.ts';
@@ -60,10 +60,9 @@ function dialAllowlist(): Set<string> {
 const stopListening = await desk.start();
 const lease = redisLease(redis, 'desk:reconciler', 5_000);
 // Workers and preflight report model refusals here; it expires on its own (inference.ts).
-// Who is asking (access.ts): the desk's own sign-in. This is the one line to change for Auth0 or Descope.
-// Sessions are signed with SESSION_SECRET, or a key derived from INTERNAL_TOKEN.
-const sessionSecret = process.env.SESSION_SECRET ?? createHash('sha256').update(`desk-session:${env('INTERNAL_TOKEN')}`).digest('hex');
-const identity = sessionProvider(store.pool, sessionSecret);
+// Who is asking (access.ts): Descope sessions. The project id is public (the browser has it too).
+const descopeProject = env('DESCOPE_PROJECT_ID');
+const identity = descopeProvider(store.pool, descopeProject, DescopeClient({ projectId: descopeProject }));
 const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis), usageFeed, identity });
 
 const RECONCILE_MS = 1000;

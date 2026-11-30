@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
+  // The repo's .env, of which the browser gets only DESCOPE_PROJECT_ID (public) and VITE_* names.
+  envDir: '../..',
+  envPrefix: ['VITE_', 'DESCOPE_PROJECT_ID'],
   server: {
     host: '127.0.0.1',
     port: 5173,

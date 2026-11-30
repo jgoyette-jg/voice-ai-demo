@@ -4,17 +4,19 @@
  * Every /api request resolves to one Principal. Routes read the principal, never headers or cookies,
  * and every query that returns org data filters on the principal's org.
  *
- * There is one identity provider: the desk's own sign-in (`sessionProvider`). Choosing an account issues
- * a signed session cookie. There are no passwords: it identifies, it does not authenticate. For a demo.
+ * Descope is the source of truth for who someone is, which org they belong to, and their role there:
+ * - an org is a Descope tenant with the same id (riverside, bayview);
+ * - a person is a Descope user, with the role `operator` or `admin` in their tenant;
+ * - the browser signs in with a Descope flow, and its SDK keeps the session token in the `DS` cookie,
+ *   which the same-origin /api proxy and the live event stream carry; scripts send it as a bearer
+ *   (an access key exchanged for a session, eval/sim/session.ts).
  *
- * To switch to Auth0, Descope or another provider later, write one more IdentityProvider whose
- * `resolve` verifies that provider's session and returns the same Principal (our operators table stays
- * the source of truth for org and role), and pass it to buildApp in main.ts instead. Nothing else reads
- * credentials, so nothing else changes.
+ * Our operators table mirrors each person on their first request: billing counts seats from it, and
+ * calls name who claimed them. Disabling an account here locks it out even while Descope still vouches.
  *
  * The platform admin is not a principal here: /admin routes keep their own ADMIN_TOKEN.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { AuthenticationInfo } from '@descope/node-sdk';
 import type pg from 'pg';
 
 export type Role = 'operator' | 'admin';
@@ -23,25 +25,20 @@ export interface Principal {
   operatorId: string;
   orgId: string;
   role: Role;
-  /** Which provider vouched for them (today always 'session'). */
+  /** Which provider vouched for them: 'descope' (tests use their own). */
   via: string;
 }
 
 export class Unauthenticated extends Error {}
 export class Forbidden extends Error {}
 
-type Req = { headers: Record<string, string | string[] | undefined> };
+export type Req = { headers: Record<string, string | string[] | undefined> };
 
-/** The seam for swapping identity providers. */
+/** Where a principal comes from. One implementation runs (Descope); tests supply their own. */
 export interface IdentityProvider {
   readonly name: string;
   /** The principal for a request, or null when it carries no credentials. Throws Unauthenticated on bad ones. */
   resolve(req: Req): Promise<Principal | null>;
-  /**
-   * The desk's own sign-in (choose an account): a session token and how long it lasts. A provider with
-   * its own sign-in page leaves this out, and the account picker turns off.
-   */
-  signIn?(operatorId: string): { token: string; seconds: number };
 }
 
 /** Only admins of an org change its configuration. */
@@ -49,14 +46,7 @@ export function requireAdmin(p: Principal): void {
   if (p.role !== 'admin') throw new Forbidden('this needs an org admin');
 }
 
-/** The account behind an operator id, as the org and role it has now (an account can be disabled or moved). */
-async function account(pool: Pick<pg.Pool, 'query'>, operatorId: string): Promise<{ orgId: string; role: Role } | null> {
-  const { rows } = await pool.query<{ org_id: string; role: Role; disabled_at: Date | null }>('SELECT org_id, role, disabled_at FROM operators WHERE id = $1', [operatorId]);
-  const r = rows[0];
-  return r && !r.disabled_at ? { orgId: r.org_id, role: r.role } : null;
-}
-
-const cookie = (req: Req, name: string): string | undefined => {
+export const cookie = (req: Req, name: string): string | undefined => {
   const raw = req.headers.cookie;
   const header = Array.isArray(raw) ? raw.join(';') : (raw ?? '');
   for (const part of header.split(';')) {
@@ -65,46 +55,75 @@ const cookie = (req: Req, name: string): string | undefined => {
   }
   return undefined;
 };
-const bearer = (req: Req): string | undefined => {
+export const bearer = (req: Req): string | undefined => {
   const h = req.headers.authorization;
   const v = Array.isArray(h) ? h[0] : h;
   return v?.startsWith('Bearer ') ? v.slice(7).trim() : undefined;
 };
 
-export const SESSION_COOKIE = 'desk_session';
-/** A working day. */
-export const SESSION_SECONDS = 12 * 3600;
+/** The Descope web SDK's session cookie (sessionTokenViaCookie). */
+export const DESCOPE_SESSION_COOKIE = 'DS';
 
-/** The Set-Cookie value for a session: HttpOnly (no page script reads it), SameSite=Strict (no other site sends it). */
-export const sessionCookie = (token: string, seconds: number) => `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}`;
+/** The part of the Descope Node SDK this uses; tests pass a stand-in. */
+export interface DescopeSessions {
+  validateSession(token: string, options?: { audience?: string | string[] }): Promise<AuthenticationInfo>;
+}
 
 /**
- * Signed sessions: `<payload>.<hmac>`, the payload naming the account and when it expires. The
- * account's org and role are read fresh on every request, so disabling or moving an account takes
- * effect at once. Browsers send it as a cookie; scripts may send it as a bearer token.
+ * Validates a Descope session token (signature, expiry, audience = the project), then reads the
+ * person's tenant and role from it. A person in several tenants signs in to one: the token's current
+ * tenant (`dct`, chosen in the flow) decides. A tenant that is not one of our orgs, or a person with no
+ * desk role in it, is refused.
  */
-export function sessionProvider(pool: Pick<pg.Pool, 'query'>, secret: string) {
-  const sign = (payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
-  const issue = (operatorId: string, now = Date.now()) => {
-    const payload = Buffer.from(JSON.stringify({ sub: operatorId, exp: Math.floor(now / 1000) + SESSION_SECONDS })).toString('base64url');
-    return `${payload}.${sign(payload)}`;
-  };
+export function descopeProvider(pool: Pick<pg.Pool, 'query'>, projectId: string, sessions: DescopeSessions): IdentityProvider {
   return {
-    name: 'session',
-    issue,
-    signIn: (operatorId: string) => ({ token: issue(operatorId), seconds: SESSION_SECONDS }),
-    async resolve(req: Req): Promise<Principal | null> {
-      const token = bearer(req) ?? cookie(req, SESSION_COOKIE);
+    name: 'descope',
+    async resolve(req) {
+      const token = bearer(req) ?? cookie(req, DESCOPE_SESSION_COOKIE);
       if (!token) return null;
-      const [payload = '', mac = ''] = token.split('.');
-      const expected = Buffer.from(sign(payload));
-      const given = Buffer.from(mac);
-      if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new Unauthenticated('the session is not valid; sign in again');
-      const claims = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub: string; exp: number };
-      if (claims.exp * 1000 < Date.now()) throw new Unauthenticated('the session expired; sign in again');
-      const a = await account(pool, claims.sub);
-      if (!a) throw new Unauthenticated('this account is disabled or no longer exists');
-      return { operatorId: claims.sub, orgId: a.orgId, role: a.role, via: 'session' };
+      let info: AuthenticationInfo;
+      try {
+        info = await sessions.validateSession(token, { audience: projectId });
+      } catch {
+        throw new Unauthenticated('the session is not valid or has expired; sign in again');
+      }
+      const t = info.token;
+      const subject = t.sub;
+      if (!subject) throw new Unauthenticated('the session names no one');
+      const tenants = (t.tenants ?? {}) as Record<string, { roles?: string[] }>;
+      const ids = Object.keys(tenants);
+      const current = typeof t.dct === 'string' && t.dct ? t.dct : ids.length === 1 ? ids[0] : undefined;
+      if (!current || !(current in tenants)) {
+        throw new Forbidden(ids.length ? 'this account belongs to several orgs: choose one when signing in' : 'this account belongs to no org yet; ask an admin to add it');
+      }
+      const roles = tenants[current]?.roles ?? [];
+      const role: Role | undefined = roles.includes('admin') ? 'admin' : roles.includes('operator') ? 'operator' : undefined;
+      if (!role) throw new Forbidden('this account has no desk role (operator or admin) in its org');
+      const name = typeof t.email === 'string' && t.email ? t.email : subject;
+      return mirror(pool, { operatorId: subject, orgId: current, role, name, via: 'descope' });
     },
-  } satisfies IdentityProvider & { issue(operatorId: string, now?: number): string };
+  };
+}
+
+/**
+ * Keeps our operators row in step with what the provider says (org, role, name), and refuses an account
+ * disabled here. One statement: it writes only when something changed.
+ */
+async function mirror(pool: Pick<pg.Pool, 'query'>, p: Principal & { name: string }): Promise<Principal> {
+  let rows: Array<{ disabled_at: Date | null }>;
+  try {
+    ({ rows } = await pool.query<{ disabled_at: Date | null }>(
+      `INSERT INTO operators (id, org_id, name, role) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET org_id = excluded.org_id, name = excluded.name, role = excluded.role
+         WHERE (operators.org_id, operators.name, operators.role) IS DISTINCT FROM (excluded.org_id, excluded.name, excluded.role)
+       RETURNING disabled_at`,
+      [p.operatorId, p.orgId, p.name, p.role],
+    ));
+    if (!rows.length) ({ rows } = await pool.query<{ disabled_at: Date | null }>('SELECT disabled_at FROM operators WHERE id = $1', [p.operatorId]));
+  } catch (err) {
+    if ((err as { code?: string }).code === '23503') throw new Forbidden(`the org ${p.orgId} is not set up on the desk`);
+    throw err;
+  }
+  if (rows[0]?.disabled_at) throw new Forbidden('this account is disabled on the desk');
+  return { operatorId: p.operatorId, orgId: p.orgId, role: p.role, via: p.via };
 }

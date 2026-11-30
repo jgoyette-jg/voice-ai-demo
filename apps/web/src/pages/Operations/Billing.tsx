@@ -330,8 +330,8 @@ function Accounts({ org }: { org: string }) {
   return (
     <Panel title="Operator accounts">
       <p className="muted">
-        Each enabled account is a provisioned seat each month (<Mono>SEAT-PROVISIONED</Mono>); one that signs in or takes a call that month is also an active seat (<Mono>SEAT-ACTIVE</Mono>). There are no passwords: an
-        account is who someone says they are on the desk.
+        Each enabled account is a provisioned seat each month (<Mono>SEAT-PROVISIONED</Mono>); one that signs in or takes a call that month is also an active seat (<Mono>SEAT-ACTIVE</Mono>). People sign in with Descope:
+        an admin adds them there, as a user of the org's tenant with the role operator or admin, and each appears here on first sign-in.
       </p>
       <ul className="hx-list">
         {mine.map((o) => (

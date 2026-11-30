@@ -106,8 +106,8 @@ flowchart LR
   detection. All in `apps/interpreter/src/models.ts`; how they were chosen is in `docs/models.md`.
 - **Access per org** (`docs/decisions.md`, 21): every `/api` request resolves to one principal (operator,
   org, role) and every query filters on its org: calls, the live stream, history, outbound jobs, packs,
-  number routes and secrets. One identity provider, the desk's own sign-in (no passwords, for the
-  demo), behind one interface so Auth0 or Descope can replace it later (`apps/api/src/access.ts`).
+  number routes and secrets. People sign in with Descope: each org is a Descope tenant, each person a
+  user with the role operator or admin in it (`apps/api/src/access.ts`, `DESCOPE_PROJECT_ID`).
 - **Billing** (`docs/decisions.md`, 20): usage events go to an append-only ledger in Postgres.
   - Call time is metered inside the state change that ends each stretch of a call; the rest as it is
     reported.

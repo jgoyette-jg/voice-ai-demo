@@ -9,12 +9,12 @@ import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
 import { synth } from '../models/synth.ts';
-import { signInAs } from './session.ts';
+import { signIn } from './session.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 const API = process.env.API_URL!;
 // The desk's /api is per org (docs/decisions.md, 21): this runs as ana, the clinic org, as the desk sees it.
-await signInAs('ana');
+await signIn();
 const url = process.env.LIVEKIT_URL!;
 const key = process.env.LIVEKIT_API_KEY!;
 const secret = process.env.LIVEKIT_API_SECRET!;

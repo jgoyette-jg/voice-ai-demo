@@ -76,8 +76,8 @@ export interface AppOptions {
   identity?: IdentityProvider;
 }
 
-/** The routes anyone may call: liveness, what the deployment can do, and the desk's own sign-in. */
-const PUBLIC_API = new Set(['/api/health', '/api/config', '/api/operators', '/api/operators/:id/sign-in', '/api/auth/sign-out']);
+/** The routes anyone may call: liveness, and what the deployment can do (the sign-in page reads it). */
+const PUBLIC_API = new Set(['/api/health', '/api/config']);
 
 /**
  * Operator routes have no authentication: this runs on one machine for a demo, with synthetic data.
@@ -130,6 +130,17 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     if (p) requireAdmin(p);
   };
 
+  // An account's first request of a month makes it an active seat (billing.ts; idempotent per month).
+  // Remembered here so the ledger is asked once per account and month per API instance.
+  const seated = new Set<string>();
+  const countSeat = async (operatorId: string) => {
+    const now = new Date();
+    const key = `${operatorId}:${now.toISOString().slice(0, 7)}`;
+    if (!desk.billing || seated.has(key)) return;
+    await desk.billing.activeSeat(operatorId, now, 'sign-in');
+    seated.add(key);
+  };
+
   app.addHook('onRequest', async (req, reply) => {
     const path = pathOf(req);
     if (identity && path.startsWith('/api/') && !PUBLIC_API.has(path)) {
@@ -137,6 +148,7 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
         const p = await identity.resolve(req);
         if (!p) return reply.code(401).send({ error: 'sign in first' });
         principals.set(req, p);
+        await countSeat(p.operatorId);
       } catch (err) {
         if (err instanceof Unauthenticated) return reply.code(401).send({ error: err.message });
         if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
@@ -333,8 +345,6 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
 
   // Orgs, operator accounts and billing (billingRoutes.ts).
   billingRoutes(app, desk.billing, options.usageFeed, () => new Date(), {
-    // Without an identity provider (tests), sign-in still works so its seat counting can be tested.
-    signIn: identity ? identity.signIn : () => ({ token: 'test-session', seconds: 3600 }),
     principalOf,
   });
 

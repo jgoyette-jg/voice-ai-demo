@@ -4,11 +4,11 @@
  * a bot. Both calls are hung up after 45 s whatever happens. Never prints the number.
  *   tsx --env-file=.env eval/sim/outboundLoopback.ts
  */
-import { signInAs } from './session.ts';
+import { signIn } from './session.ts';
 
 const API = process.env.API_URL!;
 // The desk's /api is per org (docs/decisions.md, 21): this runs as riverside-admin, the clinic org, as the desk sees it.
-await signInAs('riverside-admin');
+await signIn();
 const own = process.env.PHONE_NUMBER;
 if (!own) throw new Error('PHONE_NUMBER is not set');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
