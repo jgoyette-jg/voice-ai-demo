@@ -112,6 +112,11 @@ export function DeskAlertsProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [health, preflight, reported, noTranslationTimes, now]);
 
+  // Tell the call room: with models refusing, the caller's own voice is all the operator can follow.
+  const refusing = alerts.some((a) => a.kind === 'credits');
+  const { setModelsRefusing } = useCallSession();
+  useEffect(() => setModelsRefusing(refusing), [refusing, setModelsRefusing]);
+
   const value = useMemo(() => ({ alerts, health, healthStatus, preflight, refresh: () => setNonce((n) => n + 1) }), [alerts, health, healthStatus, preflight]);
   return <AlertsContext.Provider value={value}>{children}</AlertsContext.Provider>;
 }

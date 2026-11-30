@@ -127,7 +127,7 @@ export default function SettingsPage() {
             Caller’s original voice under the interpretation: <span className="mono">{Math.round(settings.originalVolume * 100)}%</span>
           </label>
           <input id="original-volume" type="range" min={0} max={100} step={5} value={Math.round(settings.originalVolume * 100)} onChange={(e) => update({ originalVolume: Number(e.target.value) / 100 })} />
-          <p className="field-help">Default 30%. Tone and emotion come through; the words come from the interpreter.</p>
+          <p className="field-help">Off by default. Turned up, tone and emotion come through; the words still come from the interpreter. When nothing is being translated (no interpreter, an English call, or models refusing) the caller plays at full volume whatever this says.</p>
         </div>
         <Switch label="Sound a cue when a sentence is held back" checked={settings.heldCue} onChange={(v) => update({ heldCue: v })} help="Played to your output only. Off by default." />
         <Switch label="Push to talk (hold F2)" checked={settings.pushToTalk} onChange={(v) => update({ pushToTalk: v })} help="Your mic stays muted except while F2 is held. Never Space." />

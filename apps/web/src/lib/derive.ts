@@ -172,7 +172,7 @@ export interface Audibility {
 export function deriveAudibility(state: AudibilityState, interpreterPresent: boolean, mode: InterpreterMode = null, opts: { callerLanguage?: string | null; originalVolume?: number } = {}): Audibility {
   const lang = languageLabel(opts.callerLanguage ?? 'es');
   const vol = Math.round((opts.originalVolume ?? 0.3) * 100);
-  const nobody = (sentence: string, callerHears: string, youHear = 'You hear: the caller’s original voice.'): Audibility => ({ sentence, micAudience: 'nobody', callerHears, youHear });
+  const nobody = (sentence: string, callerHears: string, youHear = 'You hear: the caller’s own voice.'): Audibility => ({ sentence, micAudience: 'nobody', callerHears, youHear });
   switch (state) {
     case 'joining':
       return nobody('Nobody can hear you yet.', 'Caller hears: the AI.', 'You hear: nothing yet.');
@@ -181,7 +181,7 @@ export function deriveAudibility(state: AudibilityState, interpreterPresent: boo
     case 'bridging':
       return nobody('The caller hears the connecting message. They cannot hear you yet.', 'Caller hears: the connecting message.');
     case 'degraded':
-      return nobody('The caller cannot hear you: the interpreter was lost.', 'Caller hears: nothing from you (no interpreter).', 'You hear: the caller’s original voice, untranslated.');
+      return nobody('The caller cannot hear you: the interpreter was lost.', 'Caller hears: nothing from you (no interpreter).', 'You hear: the caller’s own voice at full volume, untranslated.');
     case 'live':
       if (!interpreterPresent) return nobody('The caller cannot hear you: the interpreter is not in the room.', 'Caller hears: nothing from you (no interpreter).');
       if (mode === 'passthrough')
@@ -190,7 +190,7 @@ export function deriveAudibility(state: AudibilityState, interpreterPresent: boo
         sentence: lang === 'Language unknown' ? 'The caller hears you through the interpreter.' : `The caller hears you in ${lang} through the interpreter.`,
         micAudience: 'interpreter',
         callerHears: 'Caller hears: the interpreter.',
-        youHear: `You hear: interpretation (full) + caller original (${vol}%)`,
+        youHear: vol > 0 ? `You hear: the interpretation, with the caller’s own voice under it (${vol}%).` : 'You hear: the interpretation only.',
       };
     case 'ended':
       return nobody('The call has ended. Nobody can hear you.', 'Caller hears: nothing (call ended).', 'You hear: nothing.');

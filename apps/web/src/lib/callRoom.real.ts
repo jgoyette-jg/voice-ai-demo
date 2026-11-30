@@ -278,6 +278,16 @@ const isPermissionError = (err: unknown) => {
  * One connection to the call room. The returned handle's state changes in place; `onChange` fires
  * after every change. Everything after dispose() is ignored.
  */
+/**
+ * How loud the caller's own voice plays for the operator: the chosen level (which may be off) while an
+ * interpreter is translating, and full volume whenever nothing is (no interpreter in the room, or an
+ * English call passed straight through). Models refusing for credits is handled by the caller of this,
+ * which passes 1 as the setting (callSession.tsx).
+ */
+export function callerVolumeFor(interpreterPresent: boolean, mode: 'translating' | 'passthrough' | 'tone' | null, setting: number): number {
+  return interpreterPresent && mode !== 'passthrough' ? setting : 1;
+}
+
 export function connectCallRoom(room: Room, join: CallJoin, deps: ConnectDeps): RoomHandle {
   const now = deps.now ?? (() => Date.now());
   let state: ConnectionState = { ...INITIAL_CONNECTION, mic: { ...INITIAL_CONNECTION.mic, deviceId: deps.micDeviceId ?? '' } };
@@ -287,9 +297,20 @@ export function connectCallRoom(room: Room, join: CallJoin, deps: ConnectDeps): 
   const elements = new Map<string, { el: HTMLMediaElement; caller: boolean }>();
   let meter: { track: LocalAudioTrack; stop: () => void } | null = null;
 
+  /**
+   * The caller's own voice: at the operator's chosen level (it may be off) while an interpreter is
+   * translating, and at full volume whenever there is no translation to listen to (no interpreter in
+   * the room, or an English call passed straight through). Then it is all the operator has.
+   */
+  const callerVolume = () => callerVolumeFor(state.interpreter.present, deps.store.state.session?.mode ?? null, originalVolume);
+  const applyVolumes = () => {
+    for (const { el, caller } of elements.values()) if (caller) el.volume = callerVolume();
+  };
+
   const patch = (p: Partial<ConnectionState>) => {
     if (disposed) return;
     state = { ...state, ...p };
+    applyVolumes();
     deps.onChange();
   };
   const patchMic = (p: Partial<MicState>) => patch({ mic: { ...state.mic, ...p } });
@@ -330,8 +351,8 @@ export function connectCallRoom(room: Room, join: CallJoin, deps: ConnectDeps): 
     if (track.kind === Track.Kind.Audio && deps.audioParent !== null) {
       const el = track.attach();
       const caller = who.kind === ParticipantKind.SIP;
-      // The caller's own voice plays under the interpretation, so tone and emotion still come through.
-      el.volume = caller ? originalVolume : 1;
+      // The caller's own voice under the interpretation (optional), or at full volume with none: callerVolume().
+      el.volume = caller ? callerVolume() : 1;
       (deps.audioParent ?? document.body).appendChild(el);
       elements.set(pub.trackSid, { el, caller });
     }
@@ -352,7 +373,10 @@ export function connectCallRoom(room: Room, join: CallJoin, deps: ConnectDeps): 
     } catch {
       return;
     }
-    if (deps.store.receive(topic, msg)) deps.onChange();
+    if (deps.store.receive(topic, msg)) {
+      applyVolumes(); // the session topic says whether this call is translated or passed through
+      deps.onChange();
+    }
   };
 
   const startMeter = (track: LocalAudioTrack | undefined) => {
@@ -524,7 +548,7 @@ export function connectCallRoom(room: Room, join: CallJoin, deps: ConnectDeps): 
     },
     setOriginalVolume: (v) => {
       originalVolume = v;
-      for (const { el, caller } of elements.values()) if (caller) el.volume = v;
+      applyVolumes();
     },
     setOutputDevice: (id) => {
       void room.switchActiveDevice('audiooutput', id || 'default').catch(() => {});

@@ -9,7 +9,10 @@ import { readJson, readString, STORAGE_KEYS, storageAvailable, writeJson, writeS
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
 export interface DeskSettings {
-  /** Caller's original voice under the interpretation, 0..1. Default 0.3. */
+  /**
+   * Caller's own voice under the interpretation, 0..1. Off by default (operators found it jarring). With
+   * no translation to listen to it plays at full volume regardless: callRoom.real.ts, callerVolume().
+   */
   originalVolume: number;
   /** Optional cue on held-back items, to the operator's output only. Off by default. */
   heldCue: boolean;
@@ -22,7 +25,7 @@ export interface DeskSettings {
   singleKeyShortcuts: boolean;
 }
 
-export const DEFAULT_SETTINGS: DeskSettings = { originalVolume: 0.3, heldCue: false, pushToTalk: false, micDeviceId: '', outputDeviceId: '', singleKeyShortcuts: true };
+export const DEFAULT_SETTINGS: DeskSettings = { originalVolume: 0, heldCue: false, pushToTalk: false, micDeviceId: '', outputDeviceId: '', singleKeyShortcuts: true };
 
 interface SettingsState {
   theme: ThemeChoice;

@@ -1113,3 +1113,17 @@
   background: var(--alarm-band);
   color: var(--on-alarm);
 }
+
+/* The optional undercurrent of the caller's own voice: a plain checkbox with a full-size target. */
+.lc-under {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hit);
+}
+.lc-under input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}

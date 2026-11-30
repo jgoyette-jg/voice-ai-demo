@@ -9,6 +9,7 @@ import { Icon } from '../../components/index.ts';
 import type { AttentionItem, Caption, CallRoom, SentenceTiming } from '../../lib/callRoom.ts';
 import { ACK_NOTE, ALREADY_HEARD_TITLE, type Audibility, directionLabel, DOSE_CHECK_DISCLAIMER, voicesSummary, VOICES_HINT } from '../../lib/derive.ts';
 import { formatMs, plural, timeOfDay } from '../../lib/format.ts';
+import { useSettings } from '../../lib/settings.tsx';
 import { type StageName, STAGES, type Speaker } from '../../lib/types.ts';
 import { type Ack, AckControls, ReasonChips, ReadBack, flagSentence } from './Captions.tsx';
 import { ackWords, type FlagAcks, scrollToCaption } from './model.ts';
@@ -135,12 +136,24 @@ export function VoicesSection({ voices }: { voices: number }) {
   );
 }
 
+/** Under the interpretation, when it is on. With nothing translating it plays at full volume anyway. */
+const UNDER_LEVEL = 0.3;
+
 export function AudioPathSection({ aud }: { aud: Audibility }) {
+  const { settings, update } = useSettings();
+  const id = useId();
+  const translating = aud.micAudience === 'interpreter';
   return (
     <section className="lc-rail-section">
       <h2 className="section-label">Audio path</h2>
       <p>{aud.youHear}</p>
       <p>{aud.callerHears}</p>
+      {translating && (
+        <p className="lc-under">
+          <input id={id} type="checkbox" checked={settings.originalVolume > 0} onChange={(e) => update({ originalVolume: e.target.checked ? UNDER_LEVEL : 0 })} />
+          <label htmlFor={id}>Hear the caller’s own voice under the interpretation</label>
+        </p>
+      )}
     </section>
   );
 }

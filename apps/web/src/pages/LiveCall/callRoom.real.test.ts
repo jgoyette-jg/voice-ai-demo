@@ -6,7 +6,7 @@
  */
 import type { Room } from 'livekit-client';
 import { describe, expect, it } from 'vitest';
-import { attentionOf, CaptionStore, connectCallRoom, TOPICS } from '../../lib/callRoom.real.ts';
+import { attentionOf, CaptionStore, callerVolumeFor, connectCallRoom, TOPICS } from '../../lib/callRoom.real.ts';
 
 type Perm = { participantIdentity: string; allowAll: boolean };
 type Call = ['perm', boolean, Perm[]] | ['mic', boolean];
@@ -96,6 +96,19 @@ function start(room: FakeRoom, attempt = 1) {
   const h = connectCallRoom(room as unknown as Room, JOIN, { store, bridgeAttempt: () => attempt, originalVolume: 0.3, onChange: () => changes++, audioParent: null });
   return { h, store, changes: () => changes };
 }
+
+describe("the caller's own voice for the operator", () => {
+  it('plays at the chosen level, which may be off, only while an interpreter is translating', () => {
+    expect(callerVolumeFor(true, 'translating', 0)).toBe(0);
+    expect(callerVolumeFor(true, 'translating', 0.3)).toBe(0.3);
+    expect(callerVolumeFor(true, null, 0)).toBe(0); // before the interpreter reports its mode
+  });
+  it('plays at full volume when nothing is being translated, whatever the setting', () => {
+    expect(callerVolumeFor(false, 'translating', 0)).toBe(1); // interpreter lost
+    expect(callerVolumeFor(false, null, 0)).toBe(1); // not joined yet
+    expect(callerVolumeFor(true, 'passthrough', 0)).toBe(1); // an English call, no interpretation
+  });
+});
 
 describe('connectCallRoom: who may hear the operator', () => {
   it('denies everyone before the mic is published, then grants only interpreters', async () => {

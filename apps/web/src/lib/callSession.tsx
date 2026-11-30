@@ -53,6 +53,11 @@ export interface CallSession {
    * includes the offer round, so a re-claim after a release applies); the desk says it starts a new claim.
    */
   releasedByMe: ReadonlySet<string>;
+  /**
+   * Models are refusing (out of credits or quota): an interpreter may be in the room and translate
+   * nothing, so the caller's own voice plays at full volume whatever the setting. Set by the desk alerts.
+   */
+  setModelsRefusing(refusing: boolean): void;
 }
 
 const CallSessionContext = createContext<CallSession | null>(null);
@@ -64,6 +69,7 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
   const [joined, setJoined] = useState<CallJoin | null>(null);
   const [lastLeave, setLastLeave] = useState<LastLeave | null>(null);
   const [rejoinCandidate, setRejoinCandidate] = useState<string | null>(() => readString(JOINED_KEY, 'session'));
+  const [modelsRefusing, setModelsRefusing] = useState(false);
   const [releasedByMe, setReleasedByMe] = useState<Set<string>>(() => new Set(readJson<string[]>(STORAGE_KEYS.releasedByMe, [], 'session')));
   // While joined, the joined call; after leaving, keep following it so wrap-up sees the final state.
   const streamed = useStreamCall(joined?.callId ?? lastLeave?.callId);
@@ -74,7 +80,8 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
   const call = joined ? tracked : undefined;
   const room = useCallRoom(joined, {
     bridgeAttempt: call?.bridgeAttempt ?? 0,
-    originalVolume: settings.originalVolume,
+    // Off by default; at full volume when nothing is being translated (see setModelsRefusing and callRoom.real.ts).
+    originalVolume: modelsRefusing ? 1 : settings.originalVolume,
     micDeviceId: settings.micDeviceId,
     outputDeviceId: settings.outputDeviceId,
     startMuted: settings.pushToTalk,
@@ -170,7 +177,7 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
   }, [joined, operatorId, leave, call]);
 
   const value = useMemo<CallSession>(
-    () => ({ joined, isJoined: joined !== null, call, room, claim, release, hangUp, leave, lastLeave, rejoinCandidate, releasedByMe }),
+    () => ({ joined, isJoined: joined !== null, call, room, claim, release, hangUp, leave, lastLeave, rejoinCandidate, releasedByMe, setModelsRefusing }),
     [joined, call, room, claim, release, hangUp, leave, lastLeave, rejoinCandidate, releasedByMe],
   );
   return <CallSessionContext.Provider value={value}>{children}</CallSessionContext.Provider>;
