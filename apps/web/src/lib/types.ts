@@ -17,6 +17,8 @@ export interface Brief {
   language: string;
   facts: string[];
   openQuestions: string[];
+  /** The pack's own fields, labelled (packages/domain/src/events.ts). Absent before packs had them. */
+  details?: Array<{ label: string; value: string }>;
 }
 
 /** Phase 2: the outbound job behind an outbound call. */

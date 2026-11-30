@@ -1069,3 +1069,20 @@
   gap: 12px;
   padding: 4px 0;
 }
+
+/* ---- The pack's own brief fields ---- */
+.brief-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 12px;
+}
+.brief-details > div {
+  display: contents;
+}
+.brief-details dt {
+  color: var(--ink-muted);
+}
+.brief-details dd {
+  margin: 0;
+}

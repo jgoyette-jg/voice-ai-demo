@@ -9,6 +9,7 @@ export { CharCounter, Checkbox, FieldIssue, issuesByPath, RadioGroup, Segmented,
 export { HOLD_MS, HoldToConfirm, type HoldToConfirmProps } from './HoldToConfirm.tsx';
 export { EarAlert, Glyph, Icon, ICON_ADMIN, ICON_STROKE, ICON_WORKSPACE, MicNobody, type GlyphName } from './icons.tsx';
 export { InputLevelMeter, MicButton } from './MicButton.tsx';
+export { BriefDetails } from './BriefDetails.tsx';
 export { DoseText, Elapsed, Mono, OpenTimer, PiiMask, ShortId } from './Mono.tsx';
 export { Page, PageHeader, PagePlaceholder, Panel } from './Page.tsx';
 export { FreshnessLine, StaleOverlay, useStale, useStreamFreshness, useStreamFreshnessText } from './StaleOverlay.tsx';

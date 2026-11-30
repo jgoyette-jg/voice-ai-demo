@@ -7,7 +7,7 @@
  * questions become local tick boxes: 'Your notes, not saved').
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, Checkbox, DoseText, Icon, NewChip } from '../../components/index.ts';
+import { BriefDetails, Button, Checkbox, DoseText, Icon, NewChip } from '../../components/index.ts';
 import { AI_SUMMARY_LABEL, endReasonWords, READ_BACK_FOOTER } from '../../lib/derive.ts';
 import type { CallSummary } from '../../lib/types.ts';
 import { baselineFacts, markFactsSeen, newFactsOf, useFactsSeenVersion } from './factsSeen.ts';
@@ -103,6 +103,7 @@ export function BriefPanel({ call, mode = 'preview', guardWords = [], readOnlyHo
           <p className="brief-reason">
             <DoseText text={brief.reason} guardWords={guardWords} />
           </p>
+          <BriefDetails details={brief.details} guardWords={guardWords} />
 
           <div className="brief-section">
             <h3 className="section-label">

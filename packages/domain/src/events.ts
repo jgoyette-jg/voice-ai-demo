@@ -6,6 +6,8 @@ export const Brief = z.object({
   language: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/),
   facts: z.array(z.string().max(300)).max(20).default([]),
   openQuestions: z.array(z.string().max(300)).max(10).default([]),
+  /** The pack's own fields (a policy number), labelled as the pack named them when the call happened. */
+  details: z.array(z.object({ label: z.string().min(1).max(60), value: z.string().min(1).max(300) })).max(10).default([]),
 });
 export type Brief = z.infer<typeof Brief>;
 

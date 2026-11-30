@@ -35,6 +35,20 @@ export const GuardSpec = z.object({
 });
 export type GuardSpec = z.infer<typeof GuardSpec>;
 
+/**
+ * A detail a person needs at handoff, beyond the reason and free-text facts: a policy number, an
+ * incident date. The intake is asked for each in request_person's `details`; a required one the caller
+ * never gave becomes an open question rather than blocking the handoff.
+ */
+export const BriefField = z.object({
+  key: z.string().regex(/^[a-z][a-zA-Z0-9]{0,30}$/, 'camelCase, like policyNumber'),
+  label: text(60),
+  /** Tells the model what to collect: the wording matters as much as a tool description. */
+  description: z.string().min(10).max(300),
+  required: z.boolean().default(false),
+});
+export type BriefField = z.infer<typeof BriefField>;
+
 export const ToolSpec = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'snake_case'),
   /** Tells the model when to use it: the most common cause of a wrong tool choice is this text. */
@@ -82,6 +96,8 @@ export const PackBody = z.object({
     voicemail: perLang,
   }),
   tools: z.array(ToolSpec),
+  /** What the brief carries besides reason, facts and open questions. */
+  brief: z.object({ fields: z.array(BriefField).max(10).default([]) }).optional(),
 });
 export type PackBody = z.infer<typeof PackBody>;
 
@@ -131,6 +147,15 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
   if (!b.interpretation.keep) issues.push('interpretation.keep: say what translation must keep exactly (numbers, units, the terms of the pack)');
   if (!b.guard) issues.push('guard: say what the guard checks (termLabel, units, patterns)');
   else issues.push(...guardIssues(b.guard));
+
+  const keys = new Set<string>();
+  for (const [i, f] of (b.brief?.fields ?? []).entries()) {
+    if (keys.has(f.key)) issues.push(`brief.fields.${i} (${f.key}): duplicate key`);
+    keys.add(f.key);
+  }
+  if (b.brief?.fields.length && !b.tools.some((t) => t.enabled !== false && t.handler.kind === 'builtin' && t.handler.name === 'request_person')) {
+    issues.push('brief.fields: no enabled request_person tool, so these would never be collected');
+  }
 
   const names = new Set<string>();
   for (const [i, t] of b.tools.entries()) {

@@ -1,6 +1,6 @@
 import { Brief } from '@desk/domain';
 import type { DeskClient } from '@desk/interpreter/deskClient.ts';
-import type { PackBody, ToolSpec } from '@desk/packs';
+import type { BriefField, PackBody, ToolSpec } from '@desk/packs';
 import { type ToolDefinition, ToolRegistry } from '@desk/tools';
 import { z } from 'zod';
 import { type SecretLookup, workerSecrets } from '@desk/interpreter/secrets.ts';
@@ -45,6 +45,32 @@ async function report(ctx: IntakeContext, eventId: string, body: Record<string, 
 
 type Handler = Pick<ToolDefinition<IntakeContext, z.ZodObject, unknown>, 'execute' | 'precondition'>;
 
+/** Asks for a person with a brief; `fields` are the pack's own details, labelled in the brief. */
+function requestPerson(fields: BriefField[]): Handler {
+  return {
+    precondition: ({ context }) => (context.phase() === 'intake' ? context.handoffRefusal?.() : 'a person has already been asked for'),
+    execute: async (args, ctx) => {
+      const { reason, facts, openQuestions, details: given } = args as { reason: string; facts: string[]; openQuestions: string[]; details?: Record<string, unknown> };
+      const details = fields.flatMap((f) => {
+        const v = typeof given?.[f.key] === 'string' ? (given[f.key] as string).trim() : '';
+        return v ? [{ label: f.label, value: v.slice(0, 300) }] : [];
+      });
+      // A required detail the caller never gave does not stop the handoff: the person is told to ask.
+      const missing = fields.filter((f) => f.required && !details.some((d) => d.label === f.label)).map((f) => `${f.label}: not given yet`);
+      // The language is the one code settled on, not one the model restates.
+      const brief = Brief.safeParse({ reason, language: ctx.language(), facts, openQuestions: [...(openQuestions ?? []), ...missing].slice(0, 10), details });
+      if (!brief.success) throw new Error(`the summary was not valid: ${brief.error.issues.map((i) => i.message).join('; ')}`);
+      // A failure says what to do next: left to the instructions, GPT-5.4 mini sometimes told the caller
+      // to ring back later instead of offering the callback the clinic would make.
+      await report(ctx, `person-requested-${ctx.offerRound()}`, { type: 'person_requested', brief: brief.data }).catch((err: Error) => {
+        throw new Error(`${err.message}. Tell the caller you could not reach anyone right now, and offer to arrange a callback (schedule_callback); do not say anyone is coming`);
+      });
+      ctx.setPhase('waiting');
+      return { requested: true, typicalWait: 'a minute or two' };
+    },
+  };
+}
+
 /**
  * What the built-in tools do. Their wording, parameters, phases and timeouts come from the pack; what
  * they do stays here. Publishing a pack checks that each one's schema gives its handler what it needs
@@ -58,22 +84,7 @@ export const BUILTIN_HANDLERS: Record<string, Handler> = {
       return { language };
     },
   },
-  request_person: {
-    precondition: ({ context }) => (context.phase() === 'intake' ? context.handoffRefusal?.() : 'a person has already been asked for'),
-    execute: async (args, ctx) => {
-      const { reason, facts, openQuestions } = args as { reason: string; facts: string[]; openQuestions: string[] };
-      // The language is the one code settled on, not one the model restates.
-      const brief = Brief.safeParse({ reason, language: ctx.language(), facts, openQuestions });
-      if (!brief.success) throw new Error(`the summary was not valid: ${brief.error.issues.map((i) => i.message).join('; ')}`);
-      // A failure says what to do next: left to the instructions, GPT-5.4 mini sometimes told the caller
-      // to ring back later instead of offering the callback the clinic would make.
-      await report(ctx, `person-requested-${ctx.offerRound()}`, { type: 'person_requested', brief: brief.data }).catch((err: Error) => {
-        throw new Error(`${err.message}. Tell the caller you could not reach anyone right now, and offer to arrange a callback (schedule_callback); do not say anyone is coming`);
-      });
-      ctx.setPhase('waiting');
-      return { requested: true, typicalWait: 'a minute or two' };
-    },
-  },
+  request_person: requestPerson([]),
   add_details: {
     execute: async (args, ctx) => {
       const { facts } = args as { facts: string[] };
@@ -101,11 +112,22 @@ export const BUILTIN_HANDLERS: Record<string, Handler> = {
 };
 
 /** One tool from its pack spec: the wording and schema are the pack's, the action is a handler. */
-export function toolFromSpec(spec: ToolSpec, pack: { id: string; version: number }, secretOf: SecretLookup = workerSecrets()): ToolDefinition<IntakeContext, z.ZodObject, unknown> {
-  const parameters = z.fromJSONSchema(spec.parameters as never) as unknown as z.ZodObject;
+export function toolFromSpec(
+  spec: ToolSpec,
+  pack: { id: string; version: number },
+  secretOf: SecretLookup = workerSecrets(),
+  briefFields: BriefField[] = [],
+): ToolDefinition<IntakeContext, z.ZodObject, unknown> {
+  let parameters = z.fromJSONSchema(spec.parameters as never) as unknown as z.ZodObject;
+  const asksForPerson = spec.handler.kind === 'builtin' && spec.handler.name === 'request_person';
+  // The pack's brief fields join request_person's arguments, each described as the pack describes it.
+  if (asksForPerson && briefFields.length) {
+    const shape = Object.fromEntries(briefFields.map((f) => [f.key, z.string().max(300).optional().describe(f.description)]));
+    parameters = parameters.extend({ details: z.object(shape).optional().describe('Details the person taking the call needs. Leave out any the caller did not give; never guess one.') });
+  }
   const base = { name: spec.name, description: spec.description, parameters, phases: spec.phases, effect: spec.effect, ...(spec.timeoutMs ? { timeoutMs: spec.timeoutMs } : {}) };
   if (spec.handler.kind === 'webhook') return { ...base, execute: webhookExecute(spec as ToolSpec & { handler: { kind: 'webhook' } }, pack, secretOf) as Handler['execute'] };
-  const handler = BUILTIN_HANDLERS[spec.handler.name];
+  const handler = asksForPerson ? requestPerson(briefFields) : BUILTIN_HANDLERS[spec.handler.name];
   if (!handler) throw new Error(`tool ${spec.name}: no built-in handler "${spec.handler.name}"`);
   return { ...base, ...handler };
 }
@@ -120,7 +142,7 @@ export function intakeRegistry(
   secretOf: SecretLookup = workerSecrets(),
 ): ToolRegistry<IntakeContext> {
   return new ToolRegistry<IntakeContext>(
-    body.tools.filter((t) => t.enabled !== false).map((t) => toolFromSpec(t, pack, secretOf)),
+    body.tools.filter((t) => t.enabled !== false).map((t) => toolFromSpec(t, pack, secretOf, body.brief?.fields ?? [])),
     {
       before: [({ context }) => (context.leaving() ? 'the call is being handed to a person' : undefined)],
       after: [

@@ -8,7 +8,7 @@ let drop: () => Promise<void>;
 beforeAll(async () => ({ store, drop } = await testStore()));
 afterAll(async () => drop());
 
-const brief = { reason: 'refill', language: 'es', facts: [], openQuestions: [] };
+const brief = { reason: 'refill', language: 'es', facts: [], openQuestions: [], details: [] };
 async function offered() {
   const call = await store.create('inbound');
   await store.apply(call.id, { type: 'ai_joined' });

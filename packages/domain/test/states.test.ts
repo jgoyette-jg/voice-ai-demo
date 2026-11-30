@@ -3,7 +3,7 @@ import { newCall, transition, type Call, type CallEvent, type CallEventBody } fr
 
 let n = 0;
 const ev = (body: CallEventBody): CallEvent => ({ ...body, eventId: `e${n++}`, at: new Date(0) }) as CallEvent;
-const brief = { reason: 'refill', language: 'es', facts: [], openQuestions: [] };
+const brief = { reason: 'refill', language: 'es', facts: [], openQuestions: [], details: [] };
 
 const run = (call: Call, ...events: CallEventBody[]): Call =>
   events.reduce((c, body) => {

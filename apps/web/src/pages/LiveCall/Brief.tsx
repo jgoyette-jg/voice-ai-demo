@@ -6,7 +6,7 @@
  * Below 1280 px it is a 56 px summary strip that expands inline.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, Checkbox, DoseText, Icon, NewChip } from '../../components/index.ts';
+import { BriefDetails, Button, Checkbox, DoseText, Icon, NewChip } from '../../components/index.ts';
 import { AI_SUMMARY_LABEL, READ_BACK_FOOTER } from '../../lib/derive.ts';
 import { plural } from '../../lib/format.ts';
 import { usePackInfo } from '../../lib/packInfo.ts';
@@ -70,6 +70,7 @@ function BriefBody({ callId, brief, headingId }: { callId: string; brief: Brief 
       <p className="lc-brief-reason" id={headingId}>
         <DoseText text={brief.reason} guardWords={guardWords} />
       </p>
+      <BriefDetails details={brief.details} guardWords={guardWords} />
       <div className="lc-brief-facts-head">
         <h2 className="section-label">What the caller said</h2>
         {fresh.size > 0 && (

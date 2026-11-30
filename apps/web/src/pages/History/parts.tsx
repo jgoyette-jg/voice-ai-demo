@@ -1,6 +1,6 @@
 /** Pieces shared by the history list, the drill drawer and the call record. */
 import type { ReactNode } from 'react';
-import { Chip, DoseText, Icon, LanguageChip, Mono, StateBadge } from '../../components/index.ts';
+import { BriefDetails, Chip, DoseText, Icon, LanguageChip, Mono, StateBadge } from '../../components/index.ts';
 import { AI_SUMMARY_LABEL, recoveryStopped } from '../../lib/derive.ts';
 import { clock2, packPin, shortDate, timeOfDay } from '../../lib/format.ts';
 import { href } from '../../lib/routes.ts';
@@ -61,6 +61,7 @@ export function BriefBlock({ brief, guardWords }: { brief: Brief | null; guardWo
       <p className="hx-brief-reason">
         <DoseText text={brief.reason} {...(guardWords ? { guardWords } : {})} />
       </p>
+      <BriefDetails details={brief.details} guardWords={guardWords} />
       {brief.facts.length > 0 && (
         <>
           <h3 className="section-label">Facts</h3>
