@@ -802,3 +802,74 @@ read with the last mark as the decimal point. Rerun: 16 of 16. The clinic: 24 of
 - *Routes are tested by unit and API tests only.* No real phone number has been routed to the claims
   pack.
 
+## 20. Billing: orgs, operator accounts, and a real-time usage ledger with item codes
+
+**Context.** Each customer needs trackable billing:
+- call time;
+- each tool call, since each is an API call that costs something;
+- seats.
+
+Some usage must be tracked without being charged. Nothing billed before this; there was no customer
+entity, and operators were free-typed names.
+
+**Org.** An org is a customer. It owns its packs (lines of business), the numbers routed to them, and
+its operator accounts, and it gets one bill. Every call bills to the org of the pack it was pinned to.
+Operators are now accounts: sign-in picks one, and with billing on only an enabled account may claim a
+call. That is identity, not security: there are no passwords, and the screen says so.
+
+**A ledger of usage events, written as things happen.** Each chargeable fact is one append-only row
+with:
+- an item code and a quantity;
+- the org, plus the call, operator or pack it came from;
+- the price in force at that moment;
+- a deterministic event id, so a retry, a duplicate report or a second API instance records it once.
+
+| Item code | Unit | Recorded |
+|---|---|---|
+| `CALL-AI-SEC` | second | as each call state ends: answering, waiting for a person, claimed and bridging |
+| `CALL-OPERATOR-SEC` | second | from the claim to the end, degraded included |
+| `CALL-INTERP-SEC` | second | while live, only if the caller does not speak the staff's language (otherwise passthrough) |
+| `CALL-OUTBOUND-ATTEMPT` | call | each dial |
+| `TOOL-BUILTIN` / `TOOL-WEBHOOK` | request | each successful tool call (a refused or failed one did nothing billable) |
+| `SEAT-PROVISIONED` | seat-month | each enabled account, each month (on creation, and by the leader each minute) |
+| `SEAT-ACTIVE` | seat-month | each account that signs in or takes a call that month, once |
+
+Call time is metered inside the same transaction as the state change that ends a stretch of the call.
+It is recorded exactly when, and only if, the state change is, and is visible while the call is still
+going, not only at the end. Both seat codes are always recorded; each org's price book decides which
+one costs money.
+
+**Prices.** Each org has a price book, one row per change:
+- a code;
+- an amount in micro-dollars (integers, never floats);
+- the units it is per ("per 60 seconds");
+- a rounding: `call` rounds each call's quantity up to a whole unit before pricing (telephony minutes),
+  `exact` does not.
+
+$0 is a price: everything starts at $0, tracked and shown, and charging is a price change. A new price
+applies from the moment it is saved. Usage keeps the price it was recorded at, so a price change never
+rewrites the past.
+
+**Rating is a pure function** (`packages/domain/src/billing.ts`), like the dial gate. It groups usage
+by code and price, and by call when rounding is per call, so a price change in the middle of a call
+rates each part at its own price.
+
+**Real time.** Recorded events go out on Redis (`desk:usage`). The admin Billing page streams them,
+shows each as it arrives, and re-rates the month's statement. The ledger of a period exports as CSV
+(codes, quantities and ids, never call content).
+
+**Checked.**
+- 13 Postgres tests and 11 rating tests: per-state metering, passthrough not billed as
+  interpretation, duplicates billed once, tools and dials, both seat codes, disabled accounts, $0
+  tracking, price changes not rewriting the past, the claim rule.
+- Live: signing in recorded an active seat, and `eval:conversation` (all pass) recorded AI, operator
+  and interpreted seconds per state and three built-in tool calls, billed to the clinic's org.
+
+**Not done.**
+- *Invoices, payment and tax.* The ledger is what an invoicing system (Stripe or similar) would read.
+- *Model cost per call* (tokens, speech minutes) is not a billed item. The providers bill us for it,
+  and it could become a pass-through code.
+- *Operators still see every org's calls.* Isolation per org is the tenant step from decision 19,
+  still to do.
+- *Usage is stamped with the API's clock.* A worker that reports late shifts a tool call by that
+  delay, never across a whole month in practice.

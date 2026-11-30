@@ -40,6 +40,15 @@ The data is synthetic. This is not a certified medical interpreter and has not b
   version it started with. A pack takes calls only once its eval passed on the live models. Two packs
   ship: the Riverside Clinic and Bayview Demo Insurance (claims). Tools can call webhooks, signed with
   secrets stored encrypted.
+- **Billing per org, in real time.** An org (a customer) owns its packs and its operator accounts.
+  Every chargeable fact becomes a usage event with an item code the moment it happens:
+  - call seconds with the AI, with an operator, and interpreted;
+  - each dial;
+  - each tool call;
+  - provisioned and active seats.
+
+  Each org's price book rates them, and a $0 price tracks without charging. The Billing page updates
+  live and exports the ledger as CSV.
 - **Operator screen.** The queue, the AI's brief, claim and take over; the live call with captions and
   their translations, sentences held back for read-back, a hint when a second voice is on the line, and
   a latency panel; wrap-up; call history and callbacks; outbound jobs; the pack and tool editors;
@@ -95,6 +104,11 @@ flowchart LR
   (`MODELS=direct`, the current setup): Deepgram Nova-3 for speech-to-text, GPT-5.4 mini then Gemma 4
   31B for translation and the intake, Inworld then OpenAI for voices, GPT-4.1 mini for answering-machine
   detection. All in `apps/interpreter/src/models.ts`; how they were chosen is in `docs/models.md`.
+- **Billing** (`docs/decisions.md`, 20): usage events go to an append-only ledger in Postgres.
+  - Call time is metered inside the state change that ends each stretch of a call; the rest as it is
+    reported.
+  - Events are announced on `desk:usage` for the live Billing page.
+  - Rating is a pure function in `packages/domain/src/billing.ts`.
 - **Telemetry**: every span carries `call.id`. In Grafana, the desk dashboard's Call id box lists one
   call's traces (the intake's, and one per interpreter with each sentence inside); History links to it.
   No conversation text is exported.
