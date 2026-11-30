@@ -9,9 +9,10 @@ import { leftoverSpans } from './model.ts';
 import { useWorking } from './working.tsx';
 
 export function PackSubnav({ route }: { route: MatchedRoute }) {
-  const { id } = usePackData();
+  const { id, packs } = usePackData();
   const w = useWorking();
   const n = route.name;
+  const others = (packs ?? []).filter((p) => p.id !== id);
   const items: Array<{ label: string; href: string; on: boolean; badge?: ReactNode }> = [
     { label: 'Overview', href: href.pack(id), on: n === 'pack' },
     { label: 'Versions', href: href.packVersions(id), on: n === 'pack.versions' || n === 'pack.version' || n === 'pack.compare' },
@@ -27,6 +28,18 @@ export function PackSubnav({ route }: { route: MatchedRoute }) {
           {i.badge}
         </a>
       ))}
+      {others.length > 0 && (
+        <span className="pk-subnav-others">
+          Other packs:{' '}
+          {others.map((p, k) => (
+            <span key={p.id}>
+              {k > 0 && ', '}
+              <a href={href.pack(p.id)}>{p.name}</a>
+              {p.enabled === false && <span className="muted"> (not enabled)</span>}
+            </span>
+          ))}
+        </span>
+      )}
     </nav>
   );
 }

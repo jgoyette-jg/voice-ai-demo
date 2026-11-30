@@ -141,8 +141,8 @@ export function NewJobPage() {
 
   const simDial = config?.simDial ?? null;
   const estimate = useMemo(
-    () => estimateGate({ phone: f.phone, usState: f.usState || null, consent: f.consent, doNotCall: f.doNotCall, simDial }, new Date(now || serverNow())),
-    [f.phone, f.usState, f.consent, f.doNotCall, simDial, now],
+    () => estimateGate({ phone: f.phone, usState: f.usState || null, consent: f.consent, doNotCall: f.doNotCall, simDial, policy: pack?.body.outbound.policy }, new Date(now || serverNow())),
+    [f.phone, f.usState, f.consent, f.doNotCall, simDial, now, pack],
   );
 
   const notConfigured = config?.outboundConfigured === false || submit.kind === 'not_configured';
@@ -211,7 +211,8 @@ export function NewJobPage() {
     if (e.key === 'Enter' && t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox' && (t as HTMLInputElement).type !== 'radio') e.preventDefault();
   };
 
-  const labelForPreview = f.label.trim() || '(patient label)';
+  const callerRole = pack?.body.interpretation.caller ?? 'person';
+  const labelForPreview = f.label.trim() || `(${callerRole} label)`;
   const opening = pack ? renderOpening(pack.body, f.language, labelForPreview) : null;
   const voicemail = pack ? pack.body.outbound.voicemail[f.language] : null;
   const w = estimate.window;
@@ -220,7 +221,7 @@ export function NewJobPage() {
     <Page className="ob-page">
       <PageHeader
         title="New outbound call"
-        subtitle="Queue a reminder or lab-results call. The gate decides whether and when it rings."
+        subtitle="Queue a call for one of the pack's reasons. The gate decides whether and when it rings."
         back={{ href: href.outbound(), label: 'Outbound jobs' }}
         actions={<SimModeChip simDial={simDial} />}
       />
@@ -236,7 +237,7 @@ export function NewJobPage() {
         <form className="ob-form" onSubmit={onSubmit} onKeyDown={onKeyDown} noValidate aria-describedby="ob-form-note">
           <TextField
             id="ob-label"
-            label="Patient label"
+            label={`${callerRole[0]!.toUpperCase()}${callerRole.slice(1)} label`}
             help="Use synthetic names. The AI says this name before anything else."
             value={f.label}
             onChange={(e) => set('label', e.target.value)}
@@ -291,7 +292,7 @@ export function NewJobPage() {
           />
           <Checkbox
             id="ob-consent"
-            label="The patient agreed to be called by the clinic"
+            label={`The ${callerRole} agreed to be called by ${pack?.body.name ?? 'us'}`}
             help="Unchecked by default. Without consent the call is blocked and never dialed."
             checked={f.consent}
             onChange={(v) => set('consent', v)}

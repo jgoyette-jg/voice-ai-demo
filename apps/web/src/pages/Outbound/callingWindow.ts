@@ -3,7 +3,7 @@
  * tables and the same `gate` function the API runs). It is an Estimate: the API checks again when the
  * call is due, and only the API can check the dial allowlist for a real number.
  */
-import { END_HOUR, gate, START_HOUR, STATE_END_HOUR, STATE_ZONES, stateOf } from '@desk/domain';
+import { type CallingPolicy, gate, policyOf, STATE_ZONES, stateOf } from '@desk/domain';
 import { timeInZone, weekdayTime } from '../../lib/format.ts';
 
 export const STATE_NAMES: Record<string, string> = {
@@ -93,17 +93,18 @@ export interface CallingWindow {
 const PROBE_PHONE = '+10000000000';
 const PROBE_ALLOWLIST: ReadonlySet<string> = new Set([PROBE_PHONE]);
 
-export function callingWindow(state: string | null | undefined, now: Date): CallingWindow | null {
+/** The window under a pack's calling policy (the federal rule when none is given). */
+export function callingWindow(state: string | null | undefined, now: Date, policy: CallingPolicy = policyOf(null)): CallingWindow | null {
   const code = state?.toUpperCase() ?? '';
   const zones = zonesOf(code);
   if (!zones.length) return null;
-  const endHour = STATE_END_HOUR[code] ?? END_HOUR;
-  const verdict = gate({ phone: PROBE_PHONE, consent: true, doNotCall: false, usState: code }, now, PROBE_ALLOWLIST);
+  const endHour = Math.min(policy.endHour, policy.stateEndHour[code] ?? policy.endHour);
+  const verdict = gate({ phone: PROBE_PHONE, consent: true, doNotCall: false, usState: code }, now, PROBE_ALLOWLIST, policy);
   const openNow = verdict.ok;
   const nextOpen = !verdict.ok && !verdict.final ? verdict.notBefore : null;
   const stateName = STATE_NAMES[code] ?? code;
   const labels = zones.map((z) => z.label);
-  const range = `${hh(START_HOUR)}-${hh(endHour)}`;
+  const range = `${hh(policy.startHour)}-${hh(endHour)}`;
   const where = labels.length > 1 ? `in both ${zoneList(labels)} time` : `${labels[0]} time`;
   const sentence = `${stateName}: ${range} ${where}.`;
   const status = openNow
@@ -115,9 +116,9 @@ export function callingWindow(state: string | null | undefined, now: Date): Call
     state: code,
     stateName,
     zones: zones.map((z) => ({ ...z, localTime: timeInZone(now, z.zone) })),
-    startHour: START_HOUR,
+    startHour: policy.startHour,
     endHour,
-    stateRule: endHour !== END_HOUR,
+    stateRule: endHour !== policy.endHour,
     openNow,
     nextOpen,
     sentence,
@@ -159,9 +160,12 @@ export interface GateEstimate {
  * Rule by rule, in the gate's order. The allowlist is 'unknown' unless the number is a simulated one
  * with SIM_DIAL on: this page cannot see the allowlist, so it says so instead of guessing.
  */
-export function estimateGate(input: { phone: string; usState: string | null; consent: boolean; doNotCall: boolean; simDial: boolean | null }, now: Date): GateEstimate {
+export function estimateGate(
+  input: { phone: string; usState: string | null; consent: boolean; doNotCall: boolean; simDial: boolean | null; policy?: string | undefined },
+  now: Date,
+): GateEstimate {
   const { state, guessed } = effectiveState(input.usState, input.phone);
-  const window = callingWindow(state, now);
+  const window = callingWindow(state, now, policyOf(input.policy));
   const rules: Record<EstimateRule, EstimateVerdict> = { allowlist: 'unknown', dnc: 'unchecked', consent: 'unchecked', timezone: 'unchecked', window: 'unchecked' };
   if (input.simDial === true && isSimulatedNumber(input.phone)) rules.allowlist = 'pass';
   const result = (headline: string, tone: GateEstimate['tone']): GateEstimate => ({ rules, headline, tone, window, state, guessed });

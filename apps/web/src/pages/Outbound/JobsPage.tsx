@@ -150,7 +150,7 @@ export function JobsPage({ openJobId, statusFilter }: { openJobId: string | null
     <Page className="ob-page">
       <PageHeader
         title="Outbound jobs"
-        subtitle="Reminder and lab-results calls the clinic places. Blocked, deferred and retry-scheduled jobs are kept apart."
+        subtitle="Calls the desk places, for each pack's reasons. Blocked, deferred and retry-scheduled jobs are kept apart."
         actions={
           <>
             <SimModeChip simDial={config?.simDial ?? null} />

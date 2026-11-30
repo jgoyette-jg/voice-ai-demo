@@ -848,3 +848,9 @@
   align-items: flex-end;
   flex-wrap: wrap;
 }
+
+.pk-subnav-others {
+  margin-left: auto;
+  align-self: center;
+  font-size: 0.9em;
+}
