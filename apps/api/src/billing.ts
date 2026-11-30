@@ -205,7 +205,7 @@ export class Billing {
     return rows[0] as Operator;
   }
 
-  /** A new account is a provisioned seat from this month on. */
+  /** A new account is a provisioned seat from this month on. Seeds and tests; people arrive through Descope (access.ts). */
   async addOperator(o: { id: string; orgId: string; name: string }, at: Date): Promise<Operator> {
     await this.pool.query('INSERT INTO operators (id, org_id, name, created_at) VALUES ($1, $2, $3, $4)', [o.id, o.orgId, o.name, at]);
     await this.provisionSeats(at);
@@ -217,11 +217,6 @@ export class Billing {
     if (!rowCount) throw new OperatorNotFound(id);
     if (!disabled) await this.provisionSeats(at);
     return this.operator(id);
-  }
-
-  async setRole(id: string, role: 'operator' | 'admin'): Promise<void> {
-    const { rowCount } = await this.pool.query('UPDATE operators SET role = $2 WHERE id = $1', [id, role]);
-    if (!rowCount) throw new OperatorNotFound(id);
   }
 
   /** Each enabled account, once per month. Run on account changes and by the leader each minute. */

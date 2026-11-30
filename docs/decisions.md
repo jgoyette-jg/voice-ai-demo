@@ -925,8 +925,8 @@ org (queue, history, detail, events, claim, packs, publish, roles, `/api/me`, th
 the desk shows none of the clinic's 176 calls.
 
 **Not done.**
-- People are added and given roles in Descope, not on the desk; the desk's Operator accounts admin
-  routes still create rows nobody can sign in as.
+- People are added and given roles in Descope only; the desk lists them (from first sign-in) and can
+  disable one, nothing more.
 - No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.

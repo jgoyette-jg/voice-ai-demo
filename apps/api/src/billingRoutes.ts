@@ -51,23 +51,12 @@ export function billingRoutes(
     return { operatorId: p.operatorId, name: o.name, orgId: p.orgId, role: p.role, via: p.via };
   });
   app.get('/admin/operators', async () => b().operators());
-  app.post('/admin/operators', async (req, reply) => {
-    const o = z.object({ id: OperatorId, orgId: OrgParam.shape.org, name: z.string().min(1).max(80) }).parse(req.body);
-    try {
-      return await b().addOperator(o, now());
-    } catch (err) {
-      if ((err as { code?: string }).code === '23505') return reply.code(409).send({ error: `an account ${o.id} already exists` });
-      if ((err as { code?: string }).code === '23503') return reply.code(422).send({ error: `no such org: ${o.orgId}` });
-      throw err;
-    }
-  });
+  // People and their roles are managed in Descope; accounts appear here on first sign-in (access.ts).
+  // Disabling one locks it out of the desk even while Descope still vouches for it.
   app.patch('/admin/operators/:id', async (req, reply) => {
     const id = OperatorId.parse((req.params as { id: string }).id);
-    const { disabled, role } = z.object({ disabled: z.boolean().optional(), role: z.enum(['operator', 'admin']).optional() }).parse(req.body);
-    return notFound(reply, async () => {
-      if (role) await b().setRole(id, role);
-      return disabled === undefined ? b().operator(id) : b().setDisabled(id, disabled, now());
-    });
+    const { disabled } = z.object({ disabled: z.boolean() }).parse(req.body);
+    return notFound(reply, async () => b().setDisabled(id, disabled, now()));
   });
   // ---- Billing ----
   app.get('/admin/billing/items', async () => ITEM_CODES);

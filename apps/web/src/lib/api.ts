@@ -247,7 +247,6 @@ export const getPrices = (org: string) => request<{ current: PriceRow[]; history
 export const setPrice = (org: string, code: string, p: { unitMicros: number; per: number; rounding: 'exact' | 'call'; note?: string }) =>
   request<Ok>({ method: 'PUT', path: `/admin/billing/orgs/${enc(org)}/prices/${enc(code)}`, body: p, ...admin() });
 export const listAllOperators = () => request<OperatorAccount[]>({ method: 'GET', path: '/admin/operators', ...admin() });
-export const addOperator = (o: { id: string; orgId: string; name: string }) => request<OperatorAccount>({ method: 'POST', path: '/admin/operators', body: o, ...admin() });
 export const setOperatorDisabled = (id: string, disabled: boolean) => request<OperatorAccount>({ method: 'PATCH', path: `/admin/operators/${enc(id)}`, body: { disabled }, ...admin() });
 
 /** The ledger as CSV. Fetched with the admin token (a link could not carry it), then saved. */

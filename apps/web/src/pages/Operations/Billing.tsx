@@ -7,7 +7,6 @@ import { formatMoney, periodOf } from '@desk/domain';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, InlineError, Mono, OnCallLockNote, Page, PageHeader, Panel, Select, ShortId, StatusLine, TextField, useToast } from '../../components/index.ts';
 import {
-  addOperator,
   downloadLedger,
   getPrices,
   getRecentUsage,
@@ -309,19 +308,8 @@ function PriceForm({ org, price, onDone }: { org: string; price: PriceRow; onDon
 function Accounts({ org }: { org: string }) {
   const all = useAdminResource(listAllOperators, null);
   const lock = useOnCallLock();
-  const [id, setId] = useState('');
-  const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const mine = (all.data ?? []).filter((o) => o.orgId === org);
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    const r = await addOperator({ id: id.trim(), orgId: org, name: name.trim() });
-    if (!r.ok) return setError(r.error);
-    setId('');
-    setName('');
-    await all.reload();
-  };
   const toggle = async (opId: string, disabled: boolean) => {
     const r = await setOperatorDisabled(opId, disabled);
     if (!r.ok) setError(r.error);
@@ -330,8 +318,8 @@ function Accounts({ org }: { org: string }) {
   return (
     <Panel title="Operator accounts">
       <p className="muted">
-        Each enabled account is a provisioned seat each month (<Mono>SEAT-PROVISIONED</Mono>); one that signs in or takes a call that month is also an active seat (<Mono>SEAT-ACTIVE</Mono>). People sign in with Descope:
-        an admin adds them there, as a user of the org's tenant with the role operator or admin, and each appears here on first sign-in.
+        Each enabled account is a provisioned seat each month (<Mono>SEAT-PROVISIONED</Mono>); one that signs in or takes a call that month is also an active seat (<Mono>SEAT-ACTIVE</Mono>). People and their roles are
+        managed in Descope (a user of the org's tenant, role operator or admin); each appears here on first sign-in. Disabling one here locks it out of the desk.
       </p>
       <ul className="hx-list">
         {mine.map((o) => (
@@ -348,13 +336,6 @@ function Accounts({ org }: { org: string }) {
           </li>
         ))}
       </ul>
-      <form className="bill-price-form" onSubmit={(e) => void add(e)}>
-        <TextField label="Account id" value={id} onChange={(e) => setId(e.target.value)} help="Lower case, like ana.demo" mono />
-        <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <Button type="submit" variant="outline" disabled={lock.locked || !id.trim() || !name.trim()}>
-          Add account
-        </Button>
-      </form>
       {error && <InlineError>{error}</InlineError>}
     </Panel>
   );
