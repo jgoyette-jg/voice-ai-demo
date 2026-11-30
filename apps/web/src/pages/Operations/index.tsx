@@ -7,6 +7,7 @@
  */
 import { useRoute } from '../../lib/routes.ts';
 import HealthView from './Health.tsx';
+import BillingView from './Billing.tsx';
 import QualityView from './Quality.tsx';
 import WorkersView from './Workers.tsx';
 import './operations.css';
@@ -15,5 +16,6 @@ export default function OperationsPage() {
   const route = useRoute();
   if (route?.name === 'ops.workers') return <WorkersView />;
   if (route?.name === 'ops.quality') return <QualityView />;
+  if (route?.name === 'ops.billing') return <BillingView />;
   return <HealthView />;
 }

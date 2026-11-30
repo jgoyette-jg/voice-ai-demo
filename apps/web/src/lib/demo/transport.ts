@@ -284,6 +284,14 @@ function secretRoutes(req: TransportRequest, name: string | undefined): Transpor
   return null;
 }
 
+/** Synthetic operator accounts for ?demo: the fixtures' operators, all in the demo clinic. */
+const DEMO_ACCOUNTS = [
+  { id: 'sam.demo', name: 'Sam', orgId: 'riverside' },
+  { id: 'maria.p', name: 'Maria P.', orgId: 'riverside' },
+  { id: 'luis.r', name: 'Luis R.', orgId: 'riverside' },
+  { id: 'dana.k', name: 'Dana K.', orgId: 'riverside' },
+];
+
 function route(req: TransportRequest): TransportResponse {
   const [path = '', qs = ''] = req.path.split('?');
   const q = new URLSearchParams(qs);
@@ -293,6 +301,12 @@ function route(req: TransportRequest): TransportResponse {
 
   if (path === '/api/health') return respond(200, { ok: true });
   if (path === '/api/config' && req.method === 'GET') return respond(200, db.config);
+  // Operator accounts: the fixture operators, plus whoever the demo signs in as.
+  if (path === '/api/operators' && req.method === 'GET') return respond(200, DEMO_ACCOUNTS);
+  if (parts[0] === 'api' && parts[1] === 'operators' && parts[3] === 'sign-in' && req.method === 'POST') {
+    const a = DEMO_ACCOUNTS.find((x) => x.id === parts[2]);
+    return a ? respond(200, a) : respond(404, { error: `no such operator: ${parts[2]}` });
+  }
   if (path === '/api/calls' && req.method === 'GET') return q.get('include') === 'ended' ? history(q) : respond(200, [...db.open.values()]);
   if (parts[0] === 'api' && parts[1] === 'calls' && parts[2]) {
     const id = parts[2];

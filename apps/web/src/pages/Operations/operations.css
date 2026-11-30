@@ -552,3 +552,49 @@ th.ops-num {
     margin-bottom: 0;
   }
 }
+
+/* ---- Billing ---- */
+.bill-pickers {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.bill-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bill-table th,
+.bill-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.bill-table .num {
+  text-align: right;
+}
+.bill-table tr.is-empty td {
+  color: var(--ink-muted);
+}
+.bill-table tfoot td {
+  font-weight: 600;
+  border-bottom: 0;
+}
+.bill-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.bill-feed li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.bill-price-form {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}

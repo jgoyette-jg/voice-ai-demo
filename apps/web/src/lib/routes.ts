@@ -43,6 +43,7 @@ export const ROUTES = [
   { name: 'ops', pattern: '/ops', area: 'Operations' },
   { name: 'ops.workers', pattern: '/ops/workers', area: 'Operations' },
   { name: 'ops.quality', pattern: '/ops/quality', area: 'Operations' },
+  { name: 'ops.billing', pattern: '/ops/billing', area: 'Operations' },
   { name: 'settings', pattern: '/settings', area: 'Settings' },
 ] as const satisfies readonly { name: string; pattern: string; area: Area }[];
 
@@ -128,5 +129,6 @@ export const href = {
   ops: () => '#/ops',
   opsWorkers: () => '#/ops/workers',
   opsQuality: () => '#/ops/quality',
+  opsBilling: () => '#/ops/billing',
   settings: () => '#/settings',
 } as const;

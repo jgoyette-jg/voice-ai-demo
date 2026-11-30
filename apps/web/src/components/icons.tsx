@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   Bot,
+  ReceiptCent,
   CalendarClock,
   Check,
   ChevronDown,
@@ -145,6 +146,7 @@ export const Glyph = {
   themeDark: Moon,
   themeSystem: Monitor,
   dot: CircleDot,
+  billing: ReceiptCent,
 } satisfies Record<string, GlyphComponent>;
 
 export type GlyphName = keyof typeof Glyph;

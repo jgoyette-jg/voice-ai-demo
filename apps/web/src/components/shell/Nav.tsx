@@ -69,6 +69,7 @@ export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null;
         { label: 'Health', icon: 'health', href: href.ops(), match: ['ops'], feature: 'ops', plannedRoute: 'GET /admin/health' },
         { label: 'Workers', icon: 'workers', href: href.opsWorkers(), match: ['ops.workers'], feature: 'ops', plannedRoute: 'GET /admin/workers' },
         { label: 'Quality', icon: 'latency', href: href.opsQuality(), match: ['ops.quality'], feature: 'ops', plannedRoute: 'GET /api/calls/:id/stages' },
+        { label: 'Billing', icon: 'billing', href: href.opsBilling(), match: ['ops.billing'], feature: 'ops', plannedRoute: 'GET /admin/billing/orgs' },
       ],
     },
   ];

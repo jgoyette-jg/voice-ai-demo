@@ -1,63 +1,66 @@
 /**
- * S01 Choose your name (demo identity). A free-text operatorId used for claims, and an unmistakable
- * note that there is no sign-in. Stores localStorage 'operatorId' (unchanged contract) and goes to the
- * queue. Copy rule: 'Your name on the desk', never 'Signed in as'.
+ * S01 Sign in: choose your operator account. Accounts belong to an org; they are the seats it is billed
+ * for and the names history shows, and only an enabled account may take a call. Signing in records an
+ * active seat for the month (once). There are no passwords: an unmistakable note says so. Stores
+ * localStorage 'operatorId' (the account id; unchanged contract) and goes to the queue.
  */
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { Button, Icon, TextField } from '../../components/index.ts';
-import { getHealth } from '../../lib/api.ts';
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Button, Icon } from '../../components/index.ts';
+import { listOperatorAccounts, type OperatorAccount, signInOperator } from '../../lib/api.ts';
 import { useCallSession } from '../../lib/callSession.tsx';
 import { isWithOperator } from '../../lib/derive.ts';
 import { plural } from '../../lib/format.ts';
-import { OPERATOR_ID_HELP, OPERATOR_ID_PATTERN, useOperator } from '../../lib/operator.tsx';
+import { useOperator } from '../../lib/operator.tsx';
+import { usePackInfo } from '../../lib/packInfo.ts';
 import { navigate } from '../../lib/router.ts';
 import { href } from '../../lib/routes.ts';
 import { useDeskStream } from '../../lib/stream.tsx';
-import { usePackInfo } from '../../lib/packInfo.ts';
 
 export const NO_SIGN_IN_WARNING =
-  'There is no sign-in. Anyone using the same name acts as you. All operators join the call room under one shared identity, so a second browser on the same call pushes the first one out.';
-const ON_CALL_NAME_LOCK = 'You are on a call. Finish it before you change your name.';
+  'There are no passwords: anyone can choose any account, and acts as that person. All operators join the call room under one shared identity, so a second browser on the same call pushes the first one out.';
+const ON_CALL_NAME_LOCK = 'You are on a call. Finish it before you change accounts.';
 
 export function SignIn() {
-  const { operatorId, setOperatorId, recentNames, canRemember } = useOperator();
+  const { operatorId, setOperatorId, canRemember } = useOperator();
   const session = useCallSession();
   const stream = useDeskStream();
   const { clinicName } = usePackInfo();
-  const [value, setValue] = useState(operatorId);
-  const [touched, setTouched] = useState(false);
-  const [apiDown, setApiDown] = useState(false);
+  const [accounts, setAccounts] = useState<OperatorAccount[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState(operatorId);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const submitRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
-    let live = true;
-    void getHealth().then((r) => {
-      if (live) setApiDown(!r.ok);
-    });
-    return () => {
-      live = false;
-    };
+  const load = useCallback(async () => {
+    setLoadError(null);
+    const r = await listOperatorAccounts();
+    if (r.ok) setAccounts(r.data);
+    else setLoadError(r.status === 0 ? 'The desk cannot reach the API right now.' : r.error);
   }, []);
+  useEffect(() => void load(), [load]);
 
-  const trimmed = value.trim();
-  const valid = OPERATOR_ID_PATTERN.test(trimmed);
-  const invalid = trimmed.length > 0 && !valid;
-  const locked = session.isJoined && trimmed !== operatorId;
-  const holds = valid ? stream.calls.filter((c) => c.operatorId === trimmed && isWithOperator(c.state)).length : 0;
-  const unreachable = apiDown || (!stream.hasSnapshot && stream.stale);
+  const byOrg = new Map<string, OperatorAccount[]>();
+  for (const a of accounts ?? []) byOrg.set(a.orgId, [...(byOrg.get(a.orgId) ?? []), a]);
+  const locked = session.isJoined && chosen !== operatorId;
+  const holds = chosen ? stream.calls.filter((c) => c.operatorId === chosen && isWithOperator(c.state)).length : 0;
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setTouched(true);
-    if (!valid || locked) return;
-    setOperatorId(trimmed);
+    if (!chosen || locked) return;
+    setPending(true);
+    setSubmitError(null);
+    const r = await signInOperator(chosen);
+    setPending(false);
+    if (!r.ok) return setSubmitError(r.status === 0 ? 'The API did not answer. Try again.' : r.error);
+    setOperatorId(chosen);
     navigate(href.desk());
   };
 
   return (
     <div className="signin">
-      <form className="signin-card panel" onSubmit={submit} aria-labelledby={titleId} noValidate>
+      <form className="signin-card panel" onSubmit={(e) => void submit(e)} aria-labelledby={titleId} noValidate>
         <header className="signin-head">
           <h1 id={titleId} className="page-title">
             Call desk
@@ -65,48 +68,52 @@ export function SignIn() {
           {clinicName && <p className="page-subtitle">{clinicName}</p>}
         </header>
 
-        <TextField
-          label="Your name on the desk"
-          mono
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={() => setTouched(true)}
-          help={OPERATOR_ID_HELP}
-          error={invalid && (touched || value.length > 0) ? 'Use only letters, digits, dot, dash and underscore, up to 64 characters. Spaces are not allowed.' : null}
-          autoFocus
-          autoComplete="username"
-          spellCheck={false}
-          autoCapitalize="none"
-          maxLength={64}
-        />
-
-        {recentNames.length > 0 && (
-          <div className="signin-recent">
-            <p className="section-label" id={`${titleId}-recent`}>
-              Used on this browser
-            </p>
-            <div className="signin-chips" role="group" aria-labelledby={`${titleId}-recent`}>
-              {recentNames.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={['signin-chip', 'mono', n === trimmed && 'is-on'].filter(Boolean).join(' ')}
-                  aria-pressed={n === trimmed}
-                  onClick={() => {
-                    setValue(n);
-                    requestAnimationFrame(() => submitRef.current?.focus());
-                  }}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
+        {loadError ? (
+          <div className="desk-note tone-stale" role="status">
+            <Icon name="disconnected" size={16} />
+            <span>{loadError} </span>
+            <Button size="small" variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
           </div>
+        ) : !accounts ? (
+          <p className="muted">Loading accounts…</p>
+        ) : accounts.length === 0 ? (
+          <p className="desk-note tone-check">
+            <Icon name="alert" size={16} />
+            <span>No operator accounts yet. An admin adds them under Operations, Billing.</span>
+          </p>
+        ) : (
+          <fieldset className="signin-accounts">
+            <legend className="field-label">Your account</legend>
+            {[...byOrg.entries()].map(([org, list]) => (
+              <div key={org} role="group" aria-label={`Accounts of ${org}`}>
+                <p className="section-label">{org}</p>
+                <div className="signin-chips">
+                  {list.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      className={['signin-chip', a.id === chosen && 'is-on'].filter(Boolean).join(' ')}
+                      aria-pressed={a.id === chosen}
+                      onClick={() => {
+                        setChosen(a.id);
+                        requestAnimationFrame(() => submitRef.current?.focus());
+                      }}
+                    >
+                      {a.name} <span className="mono muted">{a.id}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </fieldset>
         )}
+
         {!canRemember && (
           <p className="desk-note tone-check">
             <Icon name="alert" size={16} />
-            <span>This browser will not remember your name.</span>
+            <span>This browser will not remember your account.</span>
           </p>
         )}
 
@@ -114,15 +121,8 @@ export function SignIn() {
           <p className="desk-note tone-accent" role="status">
             <Icon name="person" size={16} />
             <span>
-              <span className="mono">{trimmed}</span> holds {plural(holds, 'open call')}. If that is you in another tab, continue to rejoin it.
+              <span className="mono">{chosen}</span> holds {plural(holds, 'open call')}. If that is you in another tab, continue to rejoin it.
             </span>
-          </p>
-        )}
-
-        {unreachable && (
-          <p className="desk-note tone-stale" role="status">
-            <Icon name="disconnected" size={16} />
-            <span>The desk cannot reach the API right now. You can still continue; the queue will show Not live until it answers.</span>
           </p>
         )}
 
@@ -131,18 +131,27 @@ export function SignIn() {
           <p>{NO_SIGN_IN_WARNING}</p>
         </div>
 
+        {submitError && (
+          <p className="desk-note tone-check" role="alert">
+            <Icon name="alert" size={16} />
+            <span>Not signed in: {submitError}</span>
+          </p>
+        )}
+
         <Button
           ref={submitRef}
           type="submit"
           variant="primary"
           size="large"
-          disabled={!valid || locked}
-          disabledReason={locked ? ON_CALL_NAME_LOCK : !valid ? (trimmed ? null : 'Type a name first.') : null}
+          disabled={!chosen || locked || !accounts?.some((a) => a.id === chosen)}
+          pending={pending}
+          pendingLabel="Signing in…"
+          disabledReason={locked ? ON_CALL_NAME_LOCK : !chosen ? 'Choose your account first.' : null}
         >
-          Use this name
+          Sign in
         </Button>
 
-        <footer className="signin-foot">Synthetic data only. Not a clinical system.</footer>
+        <footer className="signin-foot">Synthetic data only. Not a clinical system. Signing in counts you as an active seat for this month.</footer>
       </form>
     </div>
   );

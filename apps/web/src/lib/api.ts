@@ -179,6 +179,127 @@ export const setAdminToken = (token: string | null) => {
 export const hasAdminToken = () => adminToken !== null;
 const admin = () => (adminToken ? { headers: { 'x-admin-token': adminToken } } : {});
 
+// ---- Billing and operator accounts (apps/api/src/billingRoutes.ts) ----
+
+export interface OperatorAccount {
+  id: string;
+  name: string;
+  orgId: string;
+  createdAt?: string;
+  disabledAt?: string | null;
+}
+export interface BillingOrg {
+  id: string;
+  name: string;
+  packs: string[];
+  operators: number;
+}
+export interface StatementLine {
+  code: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  billedUnits: number;
+  unitMicros: number | null;
+  per: number | null;
+  amountMicros: number;
+  events: number;
+}
+export interface Statement {
+  orgId: string;
+  period: string;
+  lines: StatementLine[];
+  totalMicros: number;
+  events: number;
+}
+export interface UsageEventRow {
+  id: number;
+  eventId: string;
+  orgId: string;
+  code: string;
+  quantity: number;
+  callId: string | null;
+  operatorId: string | null;
+  packId: string | null;
+  priceId: number | null;
+  occurredAt: string;
+  detail: Record<string, unknown>;
+}
+export interface PriceRow {
+  id: number;
+  code: string;
+  unitMicros: number;
+  per: number;
+  rounding: 'exact' | 'call';
+  effectiveFrom: string;
+  note: string | null;
+}
+
+/** Accounts to sign in as: names only, no admin token. */
+export const listOperatorAccounts = () => request<OperatorAccount[]>({ method: 'GET', path: '/api/operators' });
+/** Signing in makes the account an active seat for the month (once). */
+export const signInOperator = (id: string) => request<OperatorAccount>({ method: 'POST', path: `/api/operators/${enc(id)}/sign-in`, body: {} });
+
+export const listBillingOrgs = () => request<BillingOrg[]>({ method: 'GET', path: '/admin/billing/orgs', ...admin() });
+export const getStatement = (org: string, period: string) => request<Statement>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/statement?period=${enc(period)}`, ...admin() });
+export const getRecentUsage = (org: string) => request<UsageEventRow[]>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/usage?limit=40`, ...admin() });
+export const getPrices = (org: string) => request<{ current: PriceRow[]; history: PriceRow[] }>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/prices`, ...admin() });
+export const setPrice = (org: string, code: string, p: { unitMicros: number; per: number; rounding: 'exact' | 'call'; note?: string }) =>
+  request<Ok>({ method: 'PUT', path: `/admin/billing/orgs/${enc(org)}/prices/${enc(code)}`, body: p, ...admin() });
+export const listAllOperators = () => request<OperatorAccount[]>({ method: 'GET', path: '/admin/operators', ...admin() });
+export const addOperator = (o: { id: string; orgId: string; name: string }) => request<OperatorAccount>({ method: 'POST', path: '/admin/operators', body: o, ...admin() });
+export const setOperatorDisabled = (id: string, disabled: boolean) => request<OperatorAccount>({ method: 'PATCH', path: `/admin/operators/${enc(id)}`, body: { disabled }, ...admin() });
+
+/** The ledger as CSV. Fetched with the admin token (a link could not carry it), then saved. */
+export async function downloadLedger(org: string, period: string): Promise<{ ok: true; blob: Blob } | { ok: false; error: string }> {
+  const res = await fetch(`/admin/billing/orgs/${enc(org)}/ledger.csv?period=${enc(period)}`, { headers: adminToken ? { 'x-admin-token': adminToken } : {} }).catch(() => null);
+  if (!res) return { ok: false, error: 'the API did not answer' };
+  if (!res.ok) return { ok: false, error: `${res.status} ${await res.text().catch(() => '')}` };
+  return { ok: true, blob: await res.blob() };
+}
+
+/**
+ * Usage as it is recorded, for one org: server-sent events over fetch (the admin token is a header,
+ * which EventSource cannot send). Returns a stop function. Reconnects after a drop.
+ */
+export function streamUsage(org: string, onEvent: (e: UsageEventRow) => void, onState: (live: boolean) => void): () => void {
+  let stopped = false;
+  let controller: AbortController | null = null;
+  const run = async () => {
+    while (!stopped) {
+      controller = new AbortController();
+      try {
+        const res = await fetch(`/admin/billing/orgs/${enc(org)}/stream`, { headers: adminToken ? { 'x-admin-token': adminToken } : {}, signal: controller.signal });
+        if (!res.ok || !res.body) throw new Error(String(res.status));
+        onState(true);
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += value;
+          let i: number;
+          while ((i = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            const data = chunk.split('\n').find((l) => l.startsWith('data: '));
+            if (chunk.includes('event: usage') && data) onEvent(JSON.parse(data.slice(6)) as UsageEventRow);
+          }
+        }
+      } catch {
+        // dropped or refused: say so and try again shortly
+      }
+      onState(false);
+      if (!stopped) await new Promise((r) => setTimeout(r, 3000));
+    }
+  };
+  void run();
+  return () => {
+    stopped = true;
+    controller?.abort();
+  };
+}
+
 export const getAdminHealth = () => request<AdminHealth>({ method: 'GET', path: '/admin/health', ...admin() });
 /** Presence checks and service probes; never a model request. */
 export const runPreflight = () => request<PreflightResult>({ method: 'POST', path: '/admin/preflight', body: {}, ...admin() });

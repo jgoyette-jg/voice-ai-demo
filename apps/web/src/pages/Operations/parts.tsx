@@ -126,6 +126,7 @@ const OPS_LINKS: Array<{ name: RouteName; label: string; icon: GlyphName; href: 
   { name: 'ops', label: 'Health', icon: 'health', href: href.ops() },
   { name: 'ops.workers', label: 'Workers', icon: 'workers', href: href.opsWorkers() },
   { name: 'ops.quality', label: 'Quality', icon: 'latency', href: href.opsQuality() },
+  { name: 'ops.billing', label: 'Billing', icon: 'billing', href: href.opsBilling() },
 ];
 
 export function OpsNav({ current }: { current: RouteName }) {

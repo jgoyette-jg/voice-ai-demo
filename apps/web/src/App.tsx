@@ -54,6 +54,7 @@ const PAGE_TITLES: Record<RouteName, string> = {
   ops: 'Operations',
   'ops.workers': 'Workers',
   'ops.quality': 'Quality',
+  'ops.billing': 'Billing',
   settings: 'Settings',
 };
 const APP_TITLE = 'Call desk';

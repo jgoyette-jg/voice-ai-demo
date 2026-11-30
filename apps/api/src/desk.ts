@@ -296,6 +296,13 @@ export class Desk {
     // One claim per operator per offer per interpreter generation: a retry or reload deduplicates, and a
     // claim after this operator released the call is a new event that applies.
     const before = await this.store.get(id);
+    // With billing on, only an enabled operator account may take a call: its time and its seat are billed.
+    if (this.billing) {
+      const account = await this.billing.operator(operatorId).catch(() => null);
+      if (!account || account.disabledAt) {
+        return { status: 'conflict', call: summarize(before), reason: account ? 'this operator account is disabled' : `no operator account "${operatorId}": sign in with an account` };
+      }
+    }
     const result = await this.apply(id, { type: 'claimed', operatorId }, `claim-${operatorId}-${before.offerRound}-${before.bridgeAttempt}`);
     let call = result.call;
     const mine = call.operatorId === operatorId && WITH_OPERATOR.includes(call.state);

@@ -120,9 +120,10 @@ export interface PriceRow extends Price {
 }
 
 /** What the demo's built-in packs belong to. A real deployment creates orgs through the admin API. */
-const BUILT_IN_ORGS: Array<{ id: string; name: string; packs: string[] }> = [
-  { id: 'riverside', name: 'Riverside Clinic', packs: ['clinic'] },
-  { id: 'bayview', name: 'Bayview Demo Insurance', packs: ['claims'] },
+const BUILT_IN_ORGS: Array<{ id: string; name: string; packs: string[]; operators: Array<[id: string, name: string]> }> = [
+  // The simulations take calls as these (eval/sim/conversation.ts, handover.ts).
+  { id: 'riverside', name: 'Riverside Clinic', packs: ['clinic'], operators: [['ana', 'Ana (simulations)'], ['sim-operator', 'Simulated operator']] },
+  { id: 'bayview', name: 'Bayview Demo Insurance', packs: ['claims'], operators: [] },
 ];
 
 export class Billing {
@@ -151,6 +152,7 @@ export class Billing {
     for (const o of BUILT_IN_ORGS) {
       await this.pool.query('INSERT INTO orgs (id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING', [o.id, o.name]);
       await this.pool.query('UPDATE packs SET org_id = $1 WHERE pack_id = ANY($2) AND org_id IS NULL', [o.id, o.packs]);
+      for (const [id, name] of o.operators) await this.pool.query('INSERT INTO operators (id, org_id, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [id, o.id, name]);
     }
     // Operators who took calls before accounts existed belong to the org whose pack their calls used.
     await this.pool.query(

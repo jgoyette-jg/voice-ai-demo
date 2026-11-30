@@ -6,6 +6,9 @@ import type { CallEventBody } from '@desk/domain';
 import { BUILT_IN } from '@desk/packs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Billing, type UsageEvent } from '../src/billing.ts';
+import { Desk } from '../src/desk.ts';
+import type { LiveKit } from '../src/livekit.ts';
+import { memoryBus, memoryLiveness } from '../src/shared.ts';
 import { Packs } from '../src/packs.ts';
 import type { Store } from '../src/store.ts';
 import { testStore } from './db.ts';
@@ -124,6 +127,37 @@ describe('seats', () => {
     await billing.provisionSeats(new Date('2026-12-02T00:00:00Z'));
     expect(await seats('SEAT-ACTIVE', 'lee.demo')).toHaveLength(1);
     expect(await seats('SEAT-PROVISIONED', 'lee.demo')).toHaveLength(1);
+  });
+});
+
+describe('who may take a call', () => {
+  const fakeLiveKit: LiveKit = {
+    url: 'wss://example.invalid',
+    dispatchInterpreter: async () => {},
+    operatorToken: async (room, operatorId) => `token:${room}:${operatorId}`,
+    observe: async () => ({ exists: true, callerPresent: true, operatorPresent: true, interpreters: [] }),
+    deleteRoom: async () => {},
+    removeParticipant: async () => {},
+    callRooms: async () => [],
+    dispatchIntake: async () => {},
+  };
+
+  it('only an enabled account: its time and its seat are billed; the first claim is its active seat', async () => {
+    const desk = new Desk(store, fakeLiveKit, () => at(5000).getTime(), memoryLiveness(), memoryBus(), undefined, undefined, undefined, billing);
+    const offered = async () => {
+      const call = await store.createForRoom('inbound', `room-${Math.random()}`, at(4990));
+      await store.apply(call.id, { type: 'ai_joined' });
+      await store.apply(call.id, { type: 'person_requested', brief: brief('es') });
+      return call.id;
+    };
+    expect(await desk.claim(await offered(), 'nobody.here')).toMatchObject({ status: 'conflict', reason: 'no operator account "nobody.here": sign in with an account' });
+    await billing.addOperator({ id: 'kim.demo', orgId: 'riverside', name: 'Kim' }, at(4000));
+    await billing.setDisabled('kim.demo', true, at(4001));
+    expect(await desk.claim(await offered(), 'kim.demo')).toMatchObject({ status: 'conflict', reason: 'this operator account is disabled' });
+    await billing.setDisabled('kim.demo', false, at(4002));
+    expect(await desk.claim(await offered(), 'kim.demo')).toMatchObject({ status: 'ok' });
+    const { rows } = await store.pool.query("SELECT detail FROM usage_events WHERE item_code = 'SEAT-ACTIVE' AND operator_id = 'kim.demo'");
+    expect(rows).toEqual([{ detail: { first: 'claim' } }]);
   });
 });
 
