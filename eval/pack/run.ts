@@ -10,12 +10,20 @@
  *
  *   pnpm eval:pack claims            the active version, from the API
  *   pnpm eval:pack claims --builtin  the copy in packages/packs/seed (nothing is recorded)
+ *   --no-judge                       skip the MQM judge (guard and chrF only)
+ *
+ * Reported (docs/evals.md): sentences intact with a Wilson interval; chrF against each reference;
+ * MQM errors by category and severity from an LLM judge, including the omissions and additions the
+ * guard cannot see. A sentence passes when the guard would speak it and the judge marks nothing
+ * critical.
  */
 import { builtIn, evalsOf, languagesOf, MIN_EVAL_CASES, type Pack } from '@desk/packs';
 import { initializeLogger } from '@livekit/agents';
 import { makeLLM, modelSource } from '../../apps/interpreter/src/models.ts';
 import { guardedTranslate, translateOnce } from '../../apps/interpreter/src/translate.ts';
+import { chrF, intervalWords, percentile, wilson } from '@desk/domain';
 import { saveResults } from '../models/common.ts';
+import { annotate, judgeModel, MQM_CATEGORIES, type MqmError, penaltyOf } from './mqm.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
 
@@ -46,9 +54,24 @@ const body = pack.body;
 const cases = evalsOf(body);
 const { staff } = languagesOf(body);
 const model = makeLLM();
-console.log(`pack ${pack.id}@${pack.version}: ${cases.length} sentences, models ${modelSource()}`);
+const withJudge = !process.argv.includes('--no-judge');
+console.log(`pack ${pack.id}@${pack.version}: ${cases.length} sentences, models ${modelSource()}${withJudge ? `, MQM judge ${judgeModel()}` : ''}`);
 
-const report: Array<{ id: string; passed: boolean; why?: string; translation?: string; retried?: boolean; ms: number }> = [];
+interface CaseResult {
+  id: string;
+  passed: boolean;
+  why?: string;
+  translation?: string;
+  retried?: boolean;
+  ms: number;
+  /** Character F-score against the pack's reference, 0 to 100. */
+  chrF: number;
+  /** MQM errors the judge marked; null when the judge did not run or failed. */
+  mqm: MqmError[] | null;
+  judgeError?: string;
+}
+
+const report: CaseResult[] = [];
 for (const c of cases) {
   const started = performance.now();
   const verdict = await guardedTranslate((r) => translateOnce(model, r), {
@@ -59,27 +82,68 @@ for (const c of cases) {
     pack: body,
   });
   const ms = Math.round(performance.now() - started);
-  if (verdict.voice) {
-    report.push({ id: c.id, passed: true, translation: verdict.text, retried: verdict.retried, ...(verdict.retried ? { why: 'voiced after one retry' } : {}), ms });
-    console.log(`  ok    ${c.id}${verdict.retried ? ' (after a retry)' : ''}  ${verdict.text}`);
-  } else {
-    const why = verdict.reasons.join('; ');
-    report.push({ id: c.id, passed: false, why, translation: verdict.attempts.at(-1) ?? '', ms });
-    console.log(`  HELD  ${c.id}  ${why}\n        ${verdict.attempts.at(-1) ?? '(nothing came back)'}`);
+  const translation = verdict.voice ? verdict.text : (verdict.attempts.at(-1) ?? '');
+  let mqm: MqmError[] | null = null;
+  let judgeError: string | undefined;
+  if (withJudge && translation) {
+    mqm = await annotate({ setting: body.interpretation.setting, sourceLanguage: c.lang, targetLanguage: c.to, source: c.text, translation, reference: c.translation }).catch((err: unknown) => {
+      judgeError = err instanceof Error ? err.message : String(err);
+      return null;
+    });
   }
+  const critical = (mqm ?? []).filter((e) => e.severity === 'critical');
+  // A sentence passes when the guard would speak it and the judge found nothing critical in it.
+  const why = !verdict.voice
+    ? verdict.reasons.join('; ')
+    : critical.length
+      ? `MQM critical: ${critical.map((e) => `${e.category} "${e.span}" (${e.explanation})`).join('; ')}`
+      : verdict.retried
+        ? 'voiced after one retry'
+        : undefined;
+  const passed = verdict.voice && critical.length === 0;
+  report.push({ id: c.id, passed, ...(why ? { why } : {}), translation, ...(verdict.voice ? { retried: verdict.retried } : {}), ms, chrF: chrF(translation, c.translation), mqm, ...(judgeError ? { judgeError } : {}) });
+  const marks = (mqm ?? []).map((e) => `${e.severity}:${e.category}`).join(', ');
+  console.log(`  ${passed ? 'ok  ' : verdict.voice ? 'MQM ' : 'HELD'}  ${c.id}  chrF ${chrF(translation, c.translation).toFixed(0).padStart(3)}  ${translation}${marks ? `\n        ${marks}` : ''}${!verdict.voice ? `\n        ${why}` : ''}${judgeError ? `\n        judge failed: ${judgeError}` : ''}`);
 }
 
+// ---- Summary: intervals, not bare rates; MQM by category and severity; chrF as a distribution. ----
 const failures = report.filter((r) => !r.passed).length;
-const passed = failures === 0 && cases.length >= MIN_EVAL_CASES;
-const path = saveResults(`pack-${pack.id}`, { pack: pack.id, version: pack.version, models: modelSource(), passed, report });
-console.log(`\n${cases.length - failures}/${cases.length} intact: ${passed ? 'PASSED' : 'FAILED'}${cases.length < MIN_EVAL_CASES ? ` (fewer than ${MIN_EVAL_CASES} sentences)` : ''}  ${path}`);
+const guardHeld = report.filter((r) => r.why && !r.why.startsWith('MQM') && !r.why.startsWith('voiced')).length;
+const judged = report.filter((r) => r.mqm !== null);
+const errors = judged.flatMap((r) => r.mqm!);
+const passed = failures === 0 && cases.length >= MIN_EVAL_CASES && (!withJudge || judged.length === report.length);
+const chrfs = report.map((r) => r.chrF);
+const summary = {
+  intact: intervalWords(wilson(cases.length - failures, cases.length)),
+  guardVoiced: intervalWords(wilson(cases.length - guardHeld, cases.length)),
+  chrF: { mean: Number((chrfs.reduce((a, b) => a + b, 0) / chrfs.length).toFixed(1)), p10: Number(percentile(chrfs, 10)!.toFixed(1)) },
+  mqm: withJudge
+    ? {
+        judge: judgeModel(),
+        judged: judged.length,
+        meanPenalty: Number((judged.reduce((s, r) => s + penaltyOf(r.mqm!), 0) / Math.max(1, judged.length)).toFixed(2)),
+        bySeverity: Object.fromEntries((['critical', 'major', 'minor'] as const).map((s) => [s, errors.filter((e) => e.severity === s).length])),
+        byCategory: Object.fromEntries(MQM_CATEGORIES.map((c) => [c, errors.filter((e) => e.category === c).length]).filter(([, n]) => n)),
+        withConsequence: intervalWords(wilson(judged.filter((r) => r.mqm!.some((e) => e.consequence)).length, judged.length)),
+      }
+    : null,
+};
+const path = saveResults(`pack-${pack.id}`, { pack: pack.id, version: pack.version, models: modelSource(), passed, summary, report });
+console.log(`\n${summary.intact} intact (spoken by the guard and nothing critical to the judge): ${passed ? 'PASSED' : 'FAILED'}`);
+console.log(`guard voiced ${summary.guardVoiced}; chrF mean ${summary.chrF.mean}, 10th percentile ${summary.chrF.p10}`);
+if (summary.mqm) {
+  console.log(`MQM (${summary.mqm.judge}): mean penalty ${summary.mqm.meanPenalty} per sentence; ${JSON.stringify(summary.mqm.bySeverity)}; ${JSON.stringify(summary.mqm.byCategory)}`);
+  console.log(`sentences with an error of consequence: ${summary.mqm.withConsequence}`);
+}
+if (cases.length < MIN_EVAL_CASES) console.log(`fewer than ${MIN_EVAL_CASES} sentences: cannot pass`);
+console.log(path);
 
 if (!useBuiltIn && api) {
   // Only what the screen needs: ids, pass or fail, and why. Translations stay in the local results file.
   const res = await fetch(`${api}/internal/packs/${pack.id}/evals`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ version: pack.version, passed, cases: cases.length, failures, report: report.map(({ id, passed, why }) => ({ id, passed, ...(why ? { why } : {}) })) }),
+    body: JSON.stringify({ version: pack.version, passed, cases: cases.length, failures, report: report.map(({ id, passed, why }) => ({ id, passed, ...(why ? { why: why.slice(0, 500) } : {}) })) }),
   });
   console.log(res.ok ? `recorded against ${pack.id}@${pack.version}${passed ? ': it can now be enabled on the pack page' : ''}` : `not recorded: ${res.status} ${await res.text()}`);
 }

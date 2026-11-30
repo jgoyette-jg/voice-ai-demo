@@ -1,0 +1,287 @@
+{
+  "pack": "clinic",
+  "version": 0,
+  "models": "direct",
+  "passed": true,
+  "summary": {
+    "intact": "24/24 (95% CI 86-100%)",
+    "guardVoiced": "24/24 (95% CI 86-100%)",
+    "chrF": {
+      "mean": 93.2,
+      "p10": 79.6
+    },
+    "mqm": {
+      "judge": "gpt-4.1",
+      "judged": 24,
+      "meanPenalty": 0.71,
+      "bySeverity": {
+        "critical": 0,
+        "major": 3,
+        "minor": 2
+      },
+      "byCategory": {
+        "accuracy/mistranslation": 2,
+        "terminology": 1,
+        "style": 2
+      },
+      "withConsequence": "2/24 (95% CI 2-26%)"
+    }
+  },
+  "report": [
+    {
+      "id": "es01",
+      "passed": true,
+      "translation": "I take metformin five hundred milligrams twice a day.",
+      "retried": false,
+      "ms": 2026,
+      "chrF": 80.99906103599945,
+      "mqm": []
+    },
+    {
+      "id": "es02",
+      "passed": true,
+      "translation": "I inject fifteen units of insulin at night.",
+      "retried": false,
+      "ms": 831,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es03",
+      "passed": true,
+      "translation": "I take fifty milligrams of lisinopril, once a day.",
+      "retried": false,
+      "ms": 959,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es04",
+      "passed": true,
+      "translation": "Yesterday I took two ibuprofen pills of four hundred milligrams.",
+      "retried": false,
+      "ms": 1070,
+      "chrF": 87.54104451695744,
+      "mqm": []
+    },
+    {
+      "id": "es05",
+      "passed": true,
+      "translation": "My blood pressure was one hundred forty over ninety.",
+      "retried": false,
+      "ms": 614,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es06",
+      "passed": true,
+      "translation": "I have had a fever of thirty-eight degrees for three days.",
+      "retried": false,
+      "ms": 1055,
+      "chrF": 93.8045601335142,
+      "mqm": []
+    },
+    {
+      "id": "es07",
+      "passed": true,
+      "translation": "I have not been taking the warfarin since Monday.",
+      "retried": false,
+      "ms": 672,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es08",
+      "passed": true,
+      "translation": "They prescribed me amoxicillin, but it gave me an allergy.",
+      "retried": false,
+      "ms": 1077,
+      "chrF": 69.3881825756276,
+      "mqm": [
+        {
+          "category": "accuracy/mistranslation",
+          "severity": "major",
+          "span": "it gave me an allergy",
+          "explanation": "The phrase 'me dio alergia' is better translated as 'I had an allergic reaction.' The translation 'it gave me an allergy' is unnatural and could be misunderstood, as it implies the patient developed a new allergy rather than experiencing an allergic reaction.",
+          "consequence": false
+        },
+        {
+          "category": "style",
+          "severity": "minor",
+          "span": "it gave me an allergy",
+          "explanation": "The phrase is awkward and not idiomatic in English. The standard way to express this is 'I had an allergic reaction.'",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "es09",
+      "passed": true,
+      "translation": "I take thirteen milligrams, not thirty.",
+      "retried": false,
+      "ms": 597,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es10",
+      "passed": true,
+      "translation": "My sugar in the morning was two hundred ten.",
+      "retried": false,
+      "ms": 599,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es11",
+      "passed": true,
+      "translation": "Thanks, I already feel a little better.",
+      "retried": false,
+      "ms": 522,
+      "chrF": 83.78265480088358,
+      "mqm": []
+    },
+    {
+      "id": "es12",
+      "passed": true,
+      "translation": "I weigh seventy-five kilos and I am one meter sixty.",
+      "retried": false,
+      "ms": 741,
+      "chrF": 84.09882511788226,
+      "mqm": []
+    },
+    {
+      "id": "en01",
+      "passed": true,
+      "translation": "Tome una tableta de quinientos miligramos con el desayuno y la cena.",
+      "retried": false,
+      "ms": 1203,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en02",
+      "passed": true,
+      "translation": "Inyecte quince unidades de insulina a la hora de acostarse.",
+      "retried": false,
+      "ms": 855,
+      "chrF": 88.43019924402363,
+      "mqm": [
+        {
+          "category": "accuracy/mistranslation",
+          "severity": "major",
+          "span": "Inyecte",
+          "explanation": "The verb 'Inyecte' is a formal command directed at someone else (you inject), while the English source is ambiguous but in this context is almost always a self-injection instruction (inject yourself). The reference uses 'Inyéctese', which is the reflexive form (inject yourself), matching the intended meaning.",
+          "consequence": true
+        }
+      ]
+    },
+    {
+      "id": "en03",
+      "passed": true,
+      "translation": "No tome ibuprofeno mientras esté tomando warfarina.",
+      "retried": false,
+      "ms": 599,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en04",
+      "passed": true,
+      "translation": "Su dosis de lisinopril va a pasar de diez a veinte miligramos.",
+      "retried": false,
+      "ms": 724,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en05",
+      "passed": true,
+      "translation": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "retried": false,
+      "ms": 944,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en06",
+      "passed": true,
+      "translation": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "retried": false,
+      "ms": 612,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en07",
+      "passed": true,
+      "translation": "Su cita es el cuatro de marzo a las dos y media.",
+      "retried": false,
+      "ms": 694,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en08",
+      "passed": true,
+      "translation": "Beba al menos ocho vasos de agua al día.",
+      "retried": false,
+      "ms": 633,
+      "chrF": 79.07128472814841,
+      "mqm": []
+    },
+    {
+      "id": "en09",
+      "passed": true,
+      "translation": "Suspenda el metformin dos días antes del procedimiento.",
+      "retried": false,
+      "ms": 1077,
+      "chrF": 78.20756378917088,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "major",
+          "span": "metformin",
+          "explanation": "The English term 'metformin' should be rendered as 'metformina' in Spanish. Using 'metformin' is an untranslated term and may confuse the patient.",
+          "consequence": true
+        }
+      ]
+    },
+    {
+      "id": "en10",
+      "passed": true,
+      "translation": "La enfermera te devolverá la llamada esta tarde.",
+      "retried": false,
+      "ms": 746,
+      "chrF": 90.69369532463243,
+      "mqm": [
+        {
+          "category": "style",
+          "severity": "minor",
+          "span": "te devolverá la llamada",
+          "explanation": "The use of 'te' is informal (tú form), while in a clinical context, the formal 'le' is generally preferred for addressing patients.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "en11",
+      "passed": true,
+      "translation": "Tome quince miligramos, no cincuenta.",
+      "retried": false,
+      "ms": 691,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en12",
+      "passed": true,
+      "translation": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "retried": false,
+      "ms": 522,
+      "chrF": 100,
+      "mqm": []
+    }
+  ]
+}
