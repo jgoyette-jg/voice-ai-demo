@@ -26,9 +26,20 @@ The data is synthetic. This is not a certified medical interpreter and has not b
 - **Resilience.** A crashed interpreter is replaced and live in about 8 s. A draining worker hands its
   calls over with no sentence lost. Stale interpreters are evicted by the server. When a model provider
   runs out of credits, the call screen says the caller cannot hear the operator.
-- **Live configuration.** What makes the agents a clinic (instructions, greeting, glossary, voices,
-  tools) is a versioned pack edited in the browser and published without a deploy; each call keeps the
-  version it started with. Tools can call webhooks, signed with secrets stored encrypted.
+- **Generic agents, one pack per line of business.** Nothing in the agents' code knows it serves a
+  clinic. A pack is versioned data, edited in the browser and published without a deploy. It holds:
+  - the instructions, greeting, scripts and voices;
+  - its language pair;
+  - what the guard holds a translation to (terms, units, identifiers);
+  - the details its brief collects;
+  - its outbound reasons and calling policy;
+  - its tools;
+  - its own eval set.
+
+  The number a caller dialed picks the pack, and an outbound job names its own. Each call keeps the
+  version it started with. A pack takes calls only once its eval passed on the live models. Two packs
+  ship: the Riverside Clinic and Bayview Demo Insurance (claims). Tools can call webhooks, signed with
+  secrets stored encrypted.
 - **Operator screen.** The queue, the AI's brief, claim and take over; the live call with captions and
   their translations, sentences held back for read-back, a hint when a second voice is on the line, and
   a latency panel; wrap-up; call history and callbacks; outbound jobs; the pack and tool editors;
@@ -70,6 +81,13 @@ flowchart LR
 - **The workers** run one process per call. The intake is an `AgentSession` with tools; the interpreter
   is two pipelines (caller to operator, operator to caller) without a session. Both report to the API
   over internal routes (`INTERNAL_TOKEN`) and fetch their pack version and any secret a tool needs.
+- **Packs** decide everything domain-specific; the code supplies what is not (see
+  `docs/decisions.md`, 19):
+  - **Which pack a call gets:** the API pins each call to one version when the call starts. It is
+    chosen by the number dialed (inbound), the job (outbound), or the desk's default (`DESK_PACK`).
+  - **The guard:** reading numbers is the language's job (`packages/domain/src/languages.ts`). What
+    else is critical comes from the pack.
+  - **Calling windows:** these are named policies, and a pack picks one.
 - **Redis** carries what is short-lived or announced: heartbeats with expiry, drain flags, the reconciler
   lease, and announcements on `desk:calls`, `desk:packs`, `desk:secrets` and `desk:inference` (a model
   provider refusing for credits).
@@ -118,6 +136,7 @@ With `pnpm dev` running:
 | `pnpm eval:outbound` | Outbound: a person, voicemail, no answer, a duplicate dial, blocked numbers |
 | `pnpm eval:amd` | Answering-machine detection: 8 greetings and 3 machines, how long a person waits |
 | `pnpm eval:packs` | A pack published mid-call reaches the next call only; a webhook tool, signed |
+| `pnpm eval:pack <id>` | A pack's own eval sentences through the live translation and guard; recorded, it lets the pack be enabled |
 | `pnpm eval:secrets` | Secrets stored, never listed, retrieved by workers with an audit, rotated live |
 | `pnpm eval:handover` | A worker drained mid-sentence, then the interpreter killed (needs `FAULT_INJECTION=1`) |
 | `pnpm eval:speakerphone` | A family member on the caller's line, through the interpreter |
@@ -136,9 +155,9 @@ for a person, with no phone and no models, for trying the screen by hand.
 | `apps/intake` | The AI intake agent, outbound dialing and answering-machine detection |
 | `apps/interpreter` | The interpreter: bridge, cascade, dose guard, speech-to-speech, admission, telemetry, and the model factory both workers use |
 | `apps/web` | The operator screen: shell and routes, shared components, one folder per area under `src/pages` |
-| `packages/domain` | Call state machine, events, entity extraction for the guard, the dial gate |
+| `packages/domain` | Call state machine, events, the languages the desk supports, the guard (built from a pack's rules), the dial gate and calling policies |
 | `packages/tools` | The intake's tool registry |
-| `packages/packs` | Pack schema and validation, rendering, the worker cache, the built-in clinic |
+| `packages/packs` | Pack schema and validation (eval references included), rendering, the worker cache, the built-in clinic and claims packs |
 | `eval` | Model benchmarks, the interpretation eval, end-to-end simulations, stored results |
 | `infra` | SIP setup and the Grafana dashboard |
 | `patches` | A fix to the Deepgram plugin, applied on install, so diarized words keep their speaker |

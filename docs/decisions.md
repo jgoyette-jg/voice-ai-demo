@@ -519,6 +519,8 @@ extractor defaults to it everywhere; it moves with the validators, step 2), the 
 description mentions the clinic (tools per pack), the brief schema, the eval sentences, and choosing a
 pack per call from the dialed number.
 
+**Updated 2026-11-30.** Every item left here is done: see decision 19.
+
 ## 14. Packs and tools are live data, cached, and pinned per call
 
 Decision 13 moved the clinic into a pack, but a compiled-in pack still meant a deploy for every wording
@@ -725,3 +727,78 @@ publish and rollback, secrets, a do-not-call job never dialed, drain; Lighthouse
   default. Turning it off exposed that it never changed when the interpreter was lost, though the
   screen said the operator was hearing the caller: it now plays at full volume whenever nothing is
   being translated (no interpreter, an English call passed through, or models refusing).
+
+## 19. The agents are generic: everything domain-specific is pack data, and a pack is enabled by its eval
+
+**Context.** After decision 13 the clinic's wording lived in a pack, but its world did not. Several
+things were still hard-coded:
+- the guard read six medication names and the units for doses from code;
+- every pack had to be English staff with English and Spanish callers;
+- the brief carried free text only;
+- the calling window was one federal rule;
+- the eval sentences were the clinic's;
+- every call got the desk's one pack.
+
+**The line drawn.** What is a fact about a *language* is code; what is a fact about a *line of business*
+is data.
+- Reading "veinticinco" or "1.250,50" is the language's: `packages/domain/src/languages.ts` has one
+  entry per supported language (number words, ordinals, months, digit grouping, negation, idioms such as
+  "a la hora de", which is not an hour, and time units). Adding a language means an entry there, a
+  speech-to-text check and an eval, never a change elsewhere.
+- Everything else is the pack's:
+  - its staff and caller languages, with each per-language text required for exactly those;
+  - what the guard holds a translation to: glossary terms named by a `termLabel` ("medication",
+    "policy term"), units that may be phrases ("por ciento" is percent, not one hundred), and
+    identifier patterns ("claim number");
+  - the sentence telling the translation model what to keep exactly;
+  - brief fields, each offered to the model as part of `request_person` and labelled in the brief;
+  - a calling policy, by name (`us-federal`, `us-business-hours`), while the gate stays pure;
+  - an eval set: sentences with a correct translation each.
+
+**A pack takes calls only once its eval has passed.** There are two checks:
+1. *At publish, without a model:* every reference translation must pass the pack's own guard. A
+   reference the guard would hold back means the guard does not know the pack's world, for example a
+   term known in one language only. (Removing a unit does not fail a reference: both sides go blind
+   equally. That is a limit of checking with references; the model eval is what exercises it.)
+2. *Before taking calls:* `pnpm eval:pack <id>` sends each sentence through `guardedTranslate` with the
+   live models, the path a call uses. It records the run against the live version. The pack can be
+   enabled only if that run passed. Disabling a pack removes its number routes.
+
+**Which pack a call gets.**
+- *Inbound:* the intake passes the number dialed (`sip.trunkPhoneNumber`) to the API, which looks it up
+  in `pack_routes`. The number is used for that and not stored with the call. Screens see routes by
+  their last 4 digits.
+- *Outbound:* a job names its pack. Its reason must be one of that pack's, and the gate applies that
+  pack's policy, read in the same query that takes due jobs.
+- *Otherwise:* `DESK_PACK`.
+- The chosen version is pinned for the whole call, as before.
+
+**Compatibility.** Versions published before these fields existed were all the clinic's, so a missing
+field means "what the clinic did": its units, its keep-exactly sentence, English staff with English and
+Spanish callers, its eval set. The editor opens such a version with those values filled in, so
+publishing an edit keeps its behavior. The clinic's translation prompt is byte for byte what was
+measured.
+
+**The second pack proves it.** Bayview Demo Insurance (fictional, `packages/packs/seed/claims.json`)
+runs on the same agents with no code of its own:
+- policy terms in the glossary;
+- dollars, percentages and miles as units;
+- claim and policy numbers as identifiers that must come through exactly;
+- a policy number and incident date in the brief;
+- business-hours calling;
+- 16 eval sentences.
+
+Its first eval run found a real gap. The model kept "$1,250.50" as written inside a Spanish sentence;
+Spanish digit grouping read it as NaN, and a correct amount was held. A number with both marks is now
+read with the last mark as the decimal point. Rerun: 16 of 16. The clinic: 24 of 24.
+
+**What is not done.**
+- *Per-tenant isolation:* separate keys, data and dashboards per customer. Every pack shares one
+  database, one set of model keys and one Grafana. This is the step before a second *customer*,
+  rather than a second line of business.
+- *Only English and Spanish are supported languages.* Each pack chooses among them.
+- *Patterns are checked on text.* A claim number read out digit by digit on a phone line has not been
+  tested through speech-to-text.
+- *Routes are tested by unit and API tests only.* No real phone number has been routed to the claims
+  pack.
+

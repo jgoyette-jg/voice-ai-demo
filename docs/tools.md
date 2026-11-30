@@ -78,3 +78,13 @@ sharing a name.
   applied once, a timeout turned into a `ToolError`.
 - The model: `eval/models/tools.ts` as a regression check whenever a tool description or the
   instructions change, since wording decides which tool the model picks.
+
+## Pack-specific details in the brief
+
+A pack may name brief fields (`brief.fields`: key, label, description, required). They join
+`request_person`'s arguments as an optional `details` object, each described in the pack's words, so
+the claims pack's intake is asked for a policy number and the clinic's is not. The handler keeps only
+the fields the pack named, labels them as the pack did at that moment, and turns a required field the
+caller never gave into an open question: a missing detail never blocks the handoff. A `set_language`
+call for a language the pack does not serve fails with a reason the model can say (decision 19).
+
