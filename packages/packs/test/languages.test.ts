@@ -22,6 +22,7 @@ describe("a pack's languages", () => {
     delete b.outbound.opening.en;
     delete b.outbound.voicemail.en;
     b.intake.greeting = b.intake.greeting.filter((g) => g.language === 'es');
+    delete b.evals; // one language: nothing is translated, so nothing to evaluate
     const setLang = b.tools.find((t) => t.name === 'set_language')!;
     (setLang.parameters.properties as { language: { enum: string[] } }).language.enum = ['es'];
     expect(validatePack(b, hosts)).toEqual([]);

@@ -1,0 +1,176 @@
+{
+  "pack": "clinic",
+  "version": 0,
+  "models": "direct",
+  "passed": true,
+  "report": [
+    {
+      "id": "es01",
+      "passed": true,
+      "translation": "I take metformin five hundred milligrams twice a day.",
+      "retried": false,
+      "ms": 1961
+    },
+    {
+      "id": "es02",
+      "passed": true,
+      "translation": "I inject fifteen units of insulin at night.",
+      "retried": false,
+      "ms": 1024
+    },
+    {
+      "id": "es03",
+      "passed": true,
+      "translation": "I take fifty milligrams of lisinopril, once a day.",
+      "retried": false,
+      "ms": 1005
+    },
+    {
+      "id": "es04",
+      "passed": true,
+      "translation": "Yesterday I took two ibuprofen pills of four hundred milligrams.",
+      "retried": false,
+      "ms": 822
+    },
+    {
+      "id": "es05",
+      "passed": true,
+      "translation": "My blood pressure was one hundred forty over ninety.",
+      "retried": false,
+      "ms": 1061
+    },
+    {
+      "id": "es06",
+      "passed": true,
+      "translation": "I have had a fever of thirty-eight degrees for three days.",
+      "retried": false,
+      "ms": 633
+    },
+    {
+      "id": "es07",
+      "passed": true,
+      "translation": "I have not been taking the warfarin since Monday.",
+      "retried": false,
+      "ms": 708
+    },
+    {
+      "id": "es08",
+      "passed": true,
+      "translation": "They prescribed me amoxicillin, but it gave me an allergy.",
+      "retried": false,
+      "ms": 781
+    },
+    {
+      "id": "es09",
+      "passed": true,
+      "translation": "I take thirteen milligrams, not thirty.",
+      "retried": false,
+      "ms": 816
+    },
+    {
+      "id": "es10",
+      "passed": true,
+      "translation": "My sugar in the morning was two hundred ten.",
+      "retried": false,
+      "ms": 766
+    },
+    {
+      "id": "es11",
+      "passed": true,
+      "translation": "Thank you, I already feel a little better.",
+      "retried": false,
+      "ms": 1207
+    },
+    {
+      "id": "es12",
+      "passed": true,
+      "translation": "I weigh seventy-five kilos and I am one meter sixty.",
+      "retried": false,
+      "ms": 951
+    },
+    {
+      "id": "en01",
+      "passed": true,
+      "translation": "Tome una tableta de quinientos miligramos con el desayuno y la cena.",
+      "retried": false,
+      "ms": 684
+    },
+    {
+      "id": "en02",
+      "passed": true,
+      "translation": "Inyecte quince unidades de insulina a la hora de acostarse.",
+      "retried": false,
+      "ms": 651
+    },
+    {
+      "id": "en03",
+      "passed": true,
+      "translation": "No tome ibuprofeno mientras esté tomando warfarina.",
+      "retried": false,
+      "ms": 704
+    },
+    {
+      "id": "en04",
+      "passed": true,
+      "translation": "Su dosis de lisinopril va a pasar de diez a veinte miligramos.",
+      "retried": false,
+      "ms": 847
+    },
+    {
+      "id": "en05",
+      "passed": true,
+      "translation": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "retried": false,
+      "ms": 671
+    },
+    {
+      "id": "en06",
+      "passed": true,
+      "translation": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "retried": false,
+      "ms": 876
+    },
+    {
+      "id": "en07",
+      "passed": true,
+      "translation": "Su cita es el cuatro de marzo a las dos y media.",
+      "retried": false,
+      "ms": 844
+    },
+    {
+      "id": "en08",
+      "passed": true,
+      "translation": "Beba al menos ocho vasos de agua al día.",
+      "retried": false,
+      "ms": 959
+    },
+    {
+      "id": "en09",
+      "passed": true,
+      "translation": "Suspenda la metformina dos días antes del procedimiento.",
+      "retried": false,
+      "ms": 689
+    },
+    {
+      "id": "en10",
+      "passed": true,
+      "translation": "La enfermera le devolverá la llamada esta tarde.",
+      "retried": false,
+      "ms": 769
+    },
+    {
+      "id": "en11",
+      "passed": true,
+      "translation": "Tome quince miligramos, no cincuenta.",
+      "retried": false,
+      "ms": 615
+    },
+    {
+      "id": "en12",
+      "passed": true,
+      "translation": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "retried": false,
+      "ms": 574
+    }
+  ]
+}

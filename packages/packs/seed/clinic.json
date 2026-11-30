@@ -274,5 +274,175 @@
         "name": "end_call"
       }
     }
+  ],
+  "evals": [
+    {
+      "id": "es01",
+      "lang": "es",
+      "to": "en",
+      "text": "Tomo metformina de quinientos miligramos dos veces al día.",
+      "translation": "I take five hundred milligram metformin twice a day."
+    },
+    {
+      "id": "es02",
+      "lang": "es",
+      "to": "en",
+      "text": "Me inyecto quince unidades de insulina por la noche.",
+      "translation": "I inject fifteen units of insulin at night."
+    },
+    {
+      "id": "es03",
+      "lang": "es",
+      "to": "en",
+      "text": "Tomo cincuenta miligramos de lisinopril, una vez al día.",
+      "translation": "I take fifty milligrams of lisinopril, once a day."
+    },
+    {
+      "id": "es04",
+      "lang": "es",
+      "to": "en",
+      "text": "Ayer tomé dos pastillas de ibuprofeno de cuatrocientos miligramos.",
+      "translation": "Yesterday I took two four hundred milligram ibuprofen pills."
+    },
+    {
+      "id": "es05",
+      "lang": "es",
+      "to": "en",
+      "text": "Mi presión estaba en ciento cuarenta sobre noventa.",
+      "translation": "My blood pressure was one hundred forty over ninety."
+    },
+    {
+      "id": "es06",
+      "lang": "es",
+      "to": "en",
+      "text": "Tengo treinta y ocho grados de fiebre desde hace tres días.",
+      "translation": "I have had a fever of thirty eight degrees for three days."
+    },
+    {
+      "id": "es07",
+      "lang": "es",
+      "to": "en",
+      "text": "No estoy tomando la warfarina desde el lunes.",
+      "translation": "I have not been taking the warfarin since Monday."
+    },
+    {
+      "id": "es08",
+      "lang": "es",
+      "to": "en",
+      "text": "Me recetaron amoxicilina, pero me dio alergia.",
+      "translation": "They prescribed me amoxicillin, but I had an allergic reaction."
+    },
+    {
+      "id": "es09",
+      "lang": "es",
+      "to": "en",
+      "text": "Tomo trece miligramos, no treinta.",
+      "translation": "I take thirteen milligrams, not thirty."
+    },
+    {
+      "id": "es10",
+      "lang": "es",
+      "to": "en",
+      "text": "Mi azúcar en la mañana fue de doscientos diez.",
+      "translation": "My sugar in the morning was two hundred ten."
+    },
+    {
+      "id": "es11",
+      "lang": "es",
+      "to": "en",
+      "text": "Gracias, ya me siento un poco mejor.",
+      "translation": "Thank you, I already feel a little better."
+    },
+    {
+      "id": "es12",
+      "lang": "es",
+      "to": "en",
+      "text": "Peso setenta y cinco kilos y mido un metro sesenta.",
+      "translation": "I weigh seventy five kilos and I am one meter sixty tall."
+    },
+    {
+      "id": "en01",
+      "lang": "en",
+      "to": "es",
+      "text": "Take one tablet of five hundred milligrams with breakfast and dinner.",
+      "translation": "Tome una tableta de quinientos miligramos con el desayuno y la cena."
+    },
+    {
+      "id": "en02",
+      "lang": "en",
+      "to": "es",
+      "text": "Inject fifteen units of insulin at bedtime.",
+      "translation": "Inyéctese quince unidades de insulina a la hora de acostarse."
+    },
+    {
+      "id": "en03",
+      "lang": "en",
+      "to": "es",
+      "text": "Do not take ibuprofen while you are on warfarin.",
+      "translation": "No tome ibuprofeno mientras esté tomando warfarina."
+    },
+    {
+      "id": "en04",
+      "lang": "en",
+      "to": "es",
+      "text": "Your lisinopril dose is going from ten to twenty milligrams.",
+      "translation": "Su dosis de lisinopril va a pasar de diez a veinte miligramos."
+    },
+    {
+      "id": "en05",
+      "lang": "en",
+      "to": "es",
+      "text": "Take two hundred fifty milligrams of amoxicillin three times a day for seven days.",
+      "translation": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días."
+    },
+    {
+      "id": "en06",
+      "lang": "en",
+      "to": "es",
+      "text": "If your sugar is over three hundred, call us right away.",
+      "translation": "Si su azúcar está por encima de trescientos, llámenos de inmediato."
+    },
+    {
+      "id": "en07",
+      "lang": "en",
+      "to": "es",
+      "text": "Your appointment is on March fourth at two thirty.",
+      "translation": "Su cita es el cuatro de marzo a las dos y media."
+    },
+    {
+      "id": "en08",
+      "lang": "en",
+      "to": "es",
+      "text": "Drink at least eight glasses of water a day.",
+      "translation": "Beba por lo menos ocho vasos de agua al día."
+    },
+    {
+      "id": "en09",
+      "lang": "en",
+      "to": "es",
+      "text": "Stop the metformin two days before the procedure.",
+      "translation": "Deje la metformina dos días antes del procedimiento."
+    },
+    {
+      "id": "en10",
+      "lang": "en",
+      "to": "es",
+      "text": "The nurse will call you back this afternoon.",
+      "translation": "La enfermera le devolverá la llamada esta tarde."
+    },
+    {
+      "id": "en11",
+      "lang": "en",
+      "to": "es",
+      "text": "Take fifteen milligrams, not fifty.",
+      "translation": "Tome quince miligramos, no cincuenta."
+    },
+    {
+      "id": "en12",
+      "lang": "en",
+      "to": "es",
+      "text": "Your temperature should stay under thirty eight degrees.",
+      "translation": "Su temperatura debe mantenerse por debajo de treinta y ocho grados."
+    }
   ]
 }

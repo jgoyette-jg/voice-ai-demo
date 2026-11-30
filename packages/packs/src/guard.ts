@@ -1,6 +1,6 @@
 import { type Guard, guardOf, type GuardRules } from '@desk/domain';
 import seed from '../seed/clinic.json' with { type: 'json' };
-import { type GuardSpec, languagesOf, type PackBody } from './schema.ts';
+import { type EvalCase, type GuardSpec, languagesOf, type PackBody } from './schema.ts';
 
 /**
  * Versions published before packs carried a guard were all the clinic's, and the guard then read the
@@ -24,6 +24,9 @@ export function guardRules(body: PackBody): GuardRules {
 /** The guard for a pack version, built once. */
 export const guardFor = (body: PackBody): Guard => guardOf(guardRules(body));
 
+/** A pack's eval sentences; versions from before the field get the clinic's. */
+export const evalsOf = (body: PackBody): EvalCase[] => body.evals ?? (seed.evals as EvalCase[]);
+
 /** What the translation prompt says must be kept exactly; versions from before the field get the clinic's. */
 export const keepRule = (body: PackBody): string => body.interpretation.keep ?? seed.interpretation.keep;
 
@@ -33,5 +36,5 @@ export const keepRule = (body: PackBody): string => body.interpretation.keep ?? 
  */
 export function withCurrentFields(body: PackBody): PackBody {
   const { staff, callers } = languagesOf(body);
-  return { ...body, languages: { staff, callers }, guard: body.guard ?? BEFORE_PACKS_CARRIED_IT, interpretation: { ...body.interpretation, keep: keepRule(body) } };
+  return { ...body, evals: evalsOf(body), languages: { staff, callers }, guard: body.guard ?? BEFORE_PACKS_CARRIED_IT, interpretation: { ...body.interpretation, keep: keepRule(body) } };
 }

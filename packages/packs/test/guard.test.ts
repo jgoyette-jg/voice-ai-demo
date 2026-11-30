@@ -25,6 +25,19 @@ describe('the guard comes from the pack', () => {
 describe('publishing checks the guard section', () => {
   it('the built-in clinic passes', () => expect(validatePack(clinic, hosts)).toEqual([]));
 
+  it("an eval reference the pack's own guard would hold back is refused: a term known in only one language", () => {
+    const b = structuredClone(clinic);
+    // Without "metformina", the Spanish sentence names no medication and the English one does.
+    b.glossary.metformin = ['metformin'];
+    expect(validatePack(b, hosts).join('\n')).toMatch(/evals.0 \(es01\): the guard would hold back this correct translation/);
+  });
+
+  it('a pack in two languages needs an eval set', () => {
+    const b = structuredClone(clinic);
+    b.evals = b.evals!.slice(0, 3);
+    expect(validatePack(b, hosts)).toContain('evals: at least 8 sentences with their translations (has 3)');
+  });
+
   it('a pack must say what its guard checks', () => {
     const { guard: _g, ...rest } = clinic;
     expect(validatePack(rest, hosts)).toContain('guard: say what the guard checks (termLabel, units, patterns)');

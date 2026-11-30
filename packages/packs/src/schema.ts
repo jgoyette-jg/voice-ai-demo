@@ -1,4 +1,4 @@
-import { fold, LANGS, LANGUAGES, type Lang, POLICY_IDS, type PolicyId } from '@desk/domain';
+import { fold, Guard, LANGS, LANGUAGES, type Lang, POLICY_IDS, type PolicyId } from '@desk/domain';
 import { z } from 'zod';
 
 export { LANGS, type Lang };
@@ -51,6 +51,18 @@ export const BriefField = z.object({
   required: z.boolean().default(false),
 });
 export type BriefField = z.infer<typeof BriefField>;
+
+/** One eval sentence: what is said, in which language, into which, and a translation that is right. */
+export const EvalCase = z.object({
+  id: z.string().regex(/^[a-z0-9-]{1,30}$/, 'short, like es01'),
+  lang: LangEnum,
+  to: LangEnum,
+  text: text(400),
+  translation: text(400),
+});
+export type EvalCase = z.infer<typeof EvalCase>;
+/** Fewer than this is not an eval of a pack's world. */
+export const MIN_EVAL_CASES = 8;
 
 export const ToolSpec = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'snake_case'),
@@ -106,6 +118,12 @@ export const PackBody = z.object({
     policy: z.enum(POLICY_IDS as [PolicyId, ...PolicyId[]]).optional(),
   }),
   tools: z.array(ToolSpec),
+  /**
+   * Sentences this pack's calls will hear, each with a correct translation. Publishing checks every
+   * reference against the pack's own guard; `pnpm eval:pack` translates each with the live models and
+   * the pack is enabled only once all come through. Absent in early versions (guard.ts).
+   */
+  evals: z.array(EvalCase).max(100).optional(),
   /** What the brief carries besides reason, facts and open questions. */
   brief: z.object({ fields: z.array(BriefField).max(10).default([]) }).optional(),
 });
@@ -181,6 +199,7 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
   if (!b.interpretation.keep) issues.push('interpretation.keep: say what translation must keep exactly (numbers, units, the terms of the pack)');
   if (!b.guard) issues.push('guard: say what the guard checks (termLabel, units, patterns)');
   else issues.push(...guardIssues(b.guard));
+  issues.push(...evalIssues(b, langs.all));
 
   const keys = new Set<string>();
   for (const [i, f] of (b.brief?.fields ?? []).entries()) {
@@ -247,6 +266,38 @@ function guardIssues(g: GuardSpec): string[] {
     if (re.test('')) issues.push(`guard.patterns.${i} (${p.name}): matches an empty string, so it would match everywhere`);
     if (p.regex !== fold(p.regex)) issues.push(`guard.patterns.${i} (${p.name}): write it in lower case without accents; it is matched against folded text`);
   }
+  return issues;
+}
+
+/**
+ * The eval set, checked without any model: every reference translation must pass the pack's own guard.
+ * A reference the guard holds back means the guard does not know the pack's world (a unit, a term or
+ * an identifier missing) and would hold back correct translations on real calls.
+ */
+function evalIssues(b: PackBody, langs: Lang[]): string[] {
+  const cases = b.evals ?? [];
+  // A pack in one language translates nothing: there is nothing to evaluate.
+  if (langs.length < 2 && !cases.length) return [];
+  if (cases.length < MIN_EVAL_CASES) return [`evals: at least ${MIN_EVAL_CASES} sentences with their translations (has ${cases.length})`];
+  const issues: string[] = [];
+  const ids = new Set<string>();
+  let guard: Guard | undefined;
+  try {
+    guard = b.guard ? new Guard({ terms: b.glossary, termLabel: b.guard.termLabel, units: b.guard.units, patterns: b.guard.patterns }) : undefined;
+  } catch {
+    // An invalid pattern is reported by guardIssues; the references are checked once it is fixed.
+  }
+  for (const [i, c] of cases.entries()) {
+    const at = `evals.${i} (${c.id})`;
+    if (ids.has(c.id)) issues.push(`${at}: duplicate id`);
+    ids.add(c.id);
+    if (!langs.includes(c.lang) || !langs.includes(c.to)) issues.push(`${at}: ${c.lang} to ${c.to}, but the pack works in ${langs.join(', ')}`);
+    if (c.lang === c.to) issues.push(`${at}: translates ${c.lang} into itself`);
+    if (!guard) continue;
+    const r = guard.compare(guard.extract(c.text, c.lang), guard.extract(c.translation, c.to));
+    if (r.blocking.length) issues.push(`${at}: the guard would hold back this correct translation (${r.blocking.join('; ')})`);
+  }
+  if (guard && !cases.some((c) => guard.critical(guard.extract(c.text, c.lang)))) issues.push('evals: no sentence has anything the guard checks, so the eval would test nothing');
   return issues;
 }
 

@@ -35,6 +35,7 @@
     "demo:call": "tsx --env-file=.env eval/sim/panelDemo.ts",
     "eval:conversation": "tsx --env-file=.env eval/sim/conversation.ts",
     "eval:packs": "tsx --env-file=.env eval/sim/livePacks.ts",
+    "eval:pack": "tsx --env-file=.env eval/pack/run.ts",
     "eval:secrets": "tsx --env-file=.env eval/sim/secretsCheck.ts"
   },
   "devDependencies": {
