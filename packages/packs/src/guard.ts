@@ -35,6 +35,11 @@ export const keepRule = (body: PackBody): string => body.interpretation.keep ?? 
  * The editor starts a draft from this, so publishing an old version's edit keeps its behavior.
  */
 export function withCurrentFields(body: PackBody): PackBody {
-  const { staff, callers } = languagesOf(body);
-  return { ...body, evals: evalsOf(body), languages: { staff, callers }, guard: body.guard ?? BEFORE_PACKS_CARRIED_IT, interpretation: { ...body.interpretation, keep: keepRule(body) } };
+  const { staff, callers, all } = languagesOf(body);
+  // A term written as one list counted in any language: the editor shows it per language, each with
+  // every form, which behaves the same; a person then removes the forms that belong to one language.
+  const glossary = Object.fromEntries(
+    Object.entries(body.glossary).map(([t, e]) => [t, Array.isArray(e) ? Object.fromEntries(all.map((l) => [l, [...e]])) : e]),
+  );
+  return { ...body, glossary, evals: evalsOf(body), languages: { staff, callers }, guard: body.guard ?? BEFORE_PACKS_CARRIED_IT, interpretation: { ...body.interpretation, keep: keepRule(body) } };
 }

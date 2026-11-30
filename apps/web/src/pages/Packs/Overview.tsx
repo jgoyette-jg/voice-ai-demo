@@ -312,9 +312,9 @@ function VersionDetails({ body }: { body: PackBody }) {
       </Panel>
       <Panel title={`Glossary (${Object.keys(body.glossary).length} terms)`}>
         <ul className="pk-gloss-mini">
-          {Object.entries(body.glossary).map(([k, forms]) => (
+          {Object.entries(body.glossary).map(([k, entry]) => (
             <li key={k}>
-              <Mono>{k}</Mono>: {forms.join(', ')}
+              <Mono>{k}</Mono>: {Array.isArray(entry) ? `${entry.join(', ')} (any language)` : packLangs(body).map((l) => `${l.toUpperCase()} ${(entry[l] ?? []).join(', ') || '(none)'}`).join('; ')}
             </li>
           ))}
         </ul>

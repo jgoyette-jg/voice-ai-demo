@@ -91,7 +91,7 @@ export const PackBody = z.object({
   languages: z.object({ staff: LangEnum, callers: z.array(LangEnum).min(1).max(8) }).optional(),
   voices: perLang,
   /** Canonical term: the forms it is spoken in. Prompted to speech-to-text; kept exactly in translation. */
-  glossary: z.record(z.string(), z.array(z.string().min(1)).min(1)),
+  glossary: z.record(z.string(), z.union([z.array(z.string().min(1)).min(1), z.partialRecord(LangEnum, z.array(z.string().min(1)).min(1))])),
   /** Absent only in versions published before packs carried it: those get the clinic's (guard.ts). */
   guard: GuardSpec.optional(),
   interpretation: z.object({
@@ -185,6 +185,12 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
   const issues: string[] = [];
 
   const langs = languagesOf(b);
+  for (const [term, entry] of Object.entries(b.glossary)) {
+    if (Array.isArray(entry)) continue; // any language: the form before forms had one
+    for (const l of Object.keys(entry)) if (!langs.all.includes(l as Lang)) issues.push(`glossary.${term}: forms in ${l}, which the pack does not work in`);
+    // A term with no form in a language would be "missing" from every correct translation into it.
+    for (const l of langs.all) if (!entry[l]?.length) issues.push(`glossary.${term}: no form in ${l}; add how it is said (the same word, if it does not change)`);
+  }
   for (const [where, get] of PER_LANG) {
     for (const l of langs.all) if (!get(b)[l]) issues.push(`${where}.${l}: missing; the pack works in ${langs.all.join(', ')}`);
   }

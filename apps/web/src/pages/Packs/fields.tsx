@@ -1,8 +1,10 @@
 /** Editor building blocks: placeholder chips that insert at the cursor, greeting parts, glossary table. */
 import { useId, useRef, useState } from 'react';
-import { Button, FieldIssue, Icon, IconButton, Select, TextArea, TextField } from '../../components/index.ts';
+import { formsIn } from '@desk/domain';
+import { Button, FieldIssue, Icon, IconButton, LanguageChip, Select, TextArea, TextField } from '../../components/index.ts';
+import type { PackBody } from '../../lib/types.ts';
 import { DOSE_CHECK_DISCLAIMER } from '../../lib/derive.ts';
-import { LANG_OPTIONS, LIMITS, type Lang } from './model.ts';
+import { LANG_OPTIONS, LIMITS, type Lang, langName, packLangs } from './model.ts';
 import { useStableKeys } from './stableKeys.ts';
 import { useWorking } from './working.tsx';
 
@@ -120,14 +122,26 @@ export function GreetingPartsEditor() {
   );
 }
 
-function FormsCell({ term, forms }: { term: string; forms: string[] }) {
+/** A term's entry as per-language lists, converting an old any-language list in place. */
+function byLanguage(b: PackBody, term: string): Partial<Record<Lang, string[]>> {
+  const e = b.glossary[term]!;
+  if (!Array.isArray(e)) return e;
+  const out = Object.fromEntries(packLangs(b).map((l) => [l, [...e]]));
+  b.glossary[term] = out;
+  return out;
+}
+
+/** The forms of a term in a language, for display: the list itself for an old any-language entry. */
+const formsFor = (b: PackBody, term: string, lang: Lang): string[] => formsIn(b.glossary[term]!, lang);
+
+function FormsCell({ term, lang, forms }: { term: string; lang: Lang; forms: string[] }) {
   const w = useWorking();
   const [adding, setAdding] = useState('');
   const id = useId();
   const list = useRef<HTMLUListElement>(null);
   /** After removing chip `i`, focus the chip now in its place (or the one before), else 'Add a form'. */
   const removeAt = (i: number) => {
-    w.edit((b) => void b.glossary[term]!.splice(i, 1));
+    w.edit((b) => void byLanguage(b, term)[lang]!.splice(i, 1));
     requestAnimationFrame(() => {
       const xs = [...(list.current?.querySelectorAll<HTMLButtonElement>('.pk-chip-x:not(:disabled)') ?? [])];
       (xs[Math.min(i, xs.length - 1)] ?? document.getElementById(id))?.focus();
@@ -136,20 +150,21 @@ function FormsCell({ term, forms }: { term: string; forms: string[] }) {
   const add = () => {
     const f = adding.trim();
     if (!f || forms.includes(f)) return setAdding('');
-    w.edit((b) => void b.glossary[term]!.push(f));
+    w.edit((b) => void (byLanguage(b, term)[lang] ??= []).push(f));
     setAdding('');
   };
   return (
     <div className="pk-forms">
-      <ul ref={list} className="pk-form-chips" aria-label={`Spoken forms of ${term}`}>
+      <LanguageChip code={lang} />
+      <ul ref={list} className="pk-form-chips" aria-label={`Forms of ${term} in ${langName(lang)}`}>
         {forms.map((f, i) => (
           <li key={`${f}-${i}`} className="pk-form-chip">
             <span>{f}</span>
             <button
               type="button"
               className="pk-chip-x"
-              aria-label={forms.length === 1 ? `${f}: a term needs at least one form` : `Remove the form ${f}`}
-              title={forms.length === 1 ? 'A term needs at least one form' : `Remove ${f}`}
+              aria-label={forms.length === 1 ? `${f}: a term needs a form in each language` : `Remove the form ${f}`}
+              title={forms.length === 1 ? 'A term needs a form in each language' : `Remove ${f}`}
               disabled={forms.length === 1}
               onClick={() => removeAt(i)}
             >
@@ -160,7 +175,7 @@ function FormsCell({ term, forms }: { term: string; forms: string[] }) {
       </ul>
       <div className="pk-form-add">
         <label htmlFor={id} className="visually-hidden">
-          Add a spoken form of {term}
+          Add a {langName(lang)} form of {term}
         </label>
         <input
           id={id}
@@ -201,13 +216,13 @@ export function GlossaryTable() {
   const addTerm = () => {
     const t = newTerm.trim();
     if (!t || exists(t)) return;
-    w.edit((b) => void (b.glossary[t] = [t]));
+    w.edit((b) => void (b.glossary[t] = Object.fromEntries(packLangs(b).map((l) => [l, [t]]))));
     setNewTerm('');
   };
   return (
     <div className="pk-gloss">
       <p className="pk-note" role="note">
-        <span className="pk-note-strong">Helps recognition and translation. It does NOT add the drug to the dose check, which uses a fixed list in code.</span>{' '}
+        <span className="pk-note-strong">Each term is prompted to speech-to-text and the translator, and checked by the guard: a sentence whose translation drops or changes it is not spoken. Its forms are per language, so a term left untranslated counts as missing.</span>{' '}
         <span className="muted">{DOSE_CHECK_DISCLAIMER}</span>
       </p>
       {entries.length === 0 ? (
@@ -221,14 +236,14 @@ export function GlossaryTable() {
                 <th scope="col" style={{ width: 220 }}>
                   Term (kept exactly in translation)
                 </th>
-                <th scope="col">Spoken forms (prompted to speech-to-text)</th>
+                <th scope="col">Forms, per language</th>
                 <th scope="col" style={{ width: 56 }}>
                   <span className="visually-hidden">Remove</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {entries.map(([term, forms]) => {
+              {entries.map(([term]) => {
                 const draftName = renaming[term] ?? term;
                 const clash = draftName.trim() !== term && exists(draftName.trim());
                 const commit = () => {
@@ -263,7 +278,9 @@ export function GlossaryTable() {
                       ))}
                     </td>
                     <td>
-                      <FormsCell term={term} forms={forms} />
+                      {packLangs(w.body).map((l) => (
+                        <FormsCell key={l} term={term} lang={l} forms={formsFor(w.body, term, l)} />
+                      ))}
                     </td>
                     <td>
                       <IconButton icon="close" label={`Remove the term ${term}`} onClick={() => w.edit((b) => void delete b.glossary[term])} />

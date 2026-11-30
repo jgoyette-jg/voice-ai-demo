@@ -12,29 +12,54 @@
     "es": "Diego"
   },
   "glossary": {
-    "metformin": [
-      "metformin",
-      "metformina"
-    ],
-    "lisinopril": [
-      "lisinopril"
-    ],
-    "ibuprofen": [
-      "ibuprofen",
-      "ibuprofeno"
-    ],
-    "warfarin": [
-      "warfarin",
-      "warfarina"
-    ],
-    "insulin": [
-      "insulin",
-      "insulina"
-    ],
-    "amoxicillin": [
-      "amoxicillin",
-      "amoxicilina"
-    ]
+    "metformin": {
+      "en": [
+        "metformin"
+      ],
+      "es": [
+        "metformina"
+      ]
+    },
+    "lisinopril": {
+      "en": [
+        "lisinopril"
+      ],
+      "es": [
+        "lisinopril"
+      ]
+    },
+    "ibuprofen": {
+      "en": [
+        "ibuprofen"
+      ],
+      "es": [
+        "ibuprofeno"
+      ]
+    },
+    "warfarin": {
+      "en": [
+        "warfarin"
+      ],
+      "es": [
+        "warfarina"
+      ]
+    },
+    "insulin": {
+      "en": [
+        "insulin"
+      ],
+      "es": [
+        "insulina"
+      ]
+    },
+    "amoxicillin": {
+      "en": [
+        "amoxicillin"
+      ],
+      "es": [
+        "amoxicilina"
+      ]
+    }
   },
   "guard": {
     "termLabel": "medication",

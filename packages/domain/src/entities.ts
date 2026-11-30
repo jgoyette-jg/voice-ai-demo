@@ -12,8 +12,16 @@ import { fold, LANGUAGES, type Lang, type LanguageSupport } from './languages.ts
 
 export { fold, isLang, LANGS, LANGUAGES, type Lang, languageName, type LanguageSupport } from './languages.ts';
 
-/** canonical term -> every accepted spoken form, in every language. */
-export type Glossary = Record<string, string[]>;
+/**
+ * canonical term -> its spoken forms: per language ({ en: ['metformin'], es: ['metformina'] }), or one
+ * list accepted in any language (packs written before forms had a language).
+ */
+export type Glossary = Record<string, string[] | Partial<Record<Lang, string[]>>>;
+
+/** A term's forms in one language; a plain list counts in every language. */
+export const formsIn = (entry: Glossary[string], lang: Lang): string[] => (Array.isArray(entry) ? entry : (entry[lang] ?? []));
+/** Every form of a term, in every language, each once. */
+export const allForms = (entry: Glossary[string]): string[] => [...new Set(Array.isArray(entry) ? entry : Object.values(entry).flat())];
 
 /** An identifier that must come through exactly, like a claim number. */
 export interface IdPattern {
@@ -82,7 +90,8 @@ const MONTHS = new Set(Object.values(LANGUAGES).flatMap((l) => l.months as reado
 
 export class Guard {
   private readonly units: Phrases;
-  private readonly terms: Phrases;
+  /** Per language: "metformin" is the drug in an English sentence and not in a Spanish one. */
+  private readonly terms: Map<Lang, Phrases>;
   private readonly patterns: Array<{ name: string; re: RegExp; blocking: boolean }>;
 
   constructor(readonly rules: GuardRules) {
@@ -90,7 +99,9 @@ export class Guard {
     for (const l of Object.values(LANGUAGES)) for (const [u, f] of Object.entries(l.units)) (shared[u] ??= []).push(...f);
     for (const [u, f] of Object.entries(rules.units)) (shared[u] ??= []).push(...f);
     this.units = phrases(shared);
-    this.terms = phrases(rules.terms);
+    this.terms = new Map(
+      (Object.keys(LANGUAGES) as Lang[]).map((l) => [l, phrases(Object.fromEntries(Object.entries(rules.terms).map(([t, e]) => [t, formsIn(e, l)])))]),
+    );
     this.patterns = rules.patterns.map((p) => ({ name: p.name, re: new RegExp(p.regex, 'gu'), blocking: p.blocking }));
   }
 
@@ -108,7 +119,7 @@ export class Guard {
 
     for (let i = 0; i < toks.length; ) {
       const tok = toks[i]!;
-      const term = this.terms.find(([p]) => at(toks, i, p));
+      const term = this.terms.get(lang)!.find(([p]) => at(toks, i, p));
       const unit = this.unitAt(toks, i);
       const fused = L.fused[tok];
       if (term) {
@@ -196,7 +207,7 @@ export class Guard {
 
   /** Every word the guard treats as critical in some language, for marking text on a screen. */
   words(): { terms: string[]; units: string[] } {
-    return { terms: this.terms.map(([p]) => p.join(' ')), units: this.units.map(([p]) => p.join(' ')) };
+    return { terms: [...new Set([...this.terms.values()].flatMap((ps) => ps.map(([p]) => p.join(' '))))], units: this.units.map(([p]) => p.join(' ')) };
   }
 }
 

@@ -25,6 +25,12 @@ export const LIMITS = {
 /** Every language the code supports (packages/domain/src/languages.ts); a pack works in some of them. */
 export const LANG_OPTIONS = LANGS.map((l) => ({ value: l, label: `${languageName(l)} (${l.toUpperCase()})` }));
 export type { Lang };
+/** A term's forms as one line for a diff: per language, or the old any-language list. */
+const glossaryWords = (b: PackBody, k: string): string | undefined => {
+  const e = b.glossary[k];
+  if (!e) return undefined;
+  return Array.isArray(e) ? e.join(', ') : packLangs(b).map((l) => `${l}: ${(e[l] ?? []).join(', ')}`).join('; ');
+};
 /** Every language either version works in, for comparing them. */
 export const bothLangsOf = (a: PackBody, b: PackBody): Lang[] => [...new Set([...packLangs(a), ...packLangs(b)])];
 /** The pack's languages, staff first. */
@@ -302,7 +308,7 @@ export function diffPacks(from: PackBody, to: PackBody): FieldChange[] {
   for (const l of bothLangs) text(c, { key: `voice.${l}`, group: 'identity', label: `Voice (${langWord(l)})`, section: 'identity' }, from.voices[l], to.voices[l]);
   // Glossary.
   for (const k of [...new Set([...Object.keys(from.glossary), ...Object.keys(to.glossary)])].sort())
-    text(c, { key: `glossary.${k}`, group: 'glossary', label: `Term ${k}`, section: 'glossary' }, from.glossary[k]?.join(', '), to.glossary[k]?.join(', '));
+    text(c, { key: `glossary.${k}`, group: 'glossary', label: `Term ${k}`, section: 'glossary' }, glossaryWords(from, k), glossaryWords(to, k));
   // Tools.
   const ta = new Map(from.tools.map((t) => [t.name, t]));
   const tb = new Map(to.tools.map((t) => [t.name, t]));

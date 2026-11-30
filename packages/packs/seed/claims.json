@@ -2,29 +2,93 @@
   "name": "Bayview Demo Insurance",
   "languages": {
     "staff": "en",
-    "callers": ["en", "es"]
+    "callers": [
+      "en",
+      "es"
+    ]
   },
   "voices": {
     "en": "Ashley",
     "es": "Diego"
   },
   "glossary": {
-    "deductible": ["deductible", "deducible"],
-    "adjuster": ["adjuster", "ajustador", "ajustadora"],
-    "total loss": ["total loss", "pérdida total"],
-    "premium": ["premium", "prima"],
-    "collision coverage": ["collision coverage", "cobertura de colisión", "cobertura por colisión"]
+    "deductible": {
+      "en": [
+        "deductible"
+      ],
+      "es": [
+        "deducible"
+      ]
+    },
+    "adjuster": {
+      "en": [
+        "adjuster"
+      ],
+      "es": [
+        "ajustador",
+        "ajustadora"
+      ]
+    },
+    "total loss": {
+      "en": [
+        "total loss"
+      ],
+      "es": [
+        "pérdida total"
+      ]
+    },
+    "premium": {
+      "en": [
+        "premium"
+      ],
+      "es": [
+        "prima"
+      ]
+    },
+    "collision coverage": {
+      "en": [
+        "collision coverage"
+      ],
+      "es": [
+        "cobertura de colisión",
+        "cobertura por colisión"
+      ]
+    }
   },
   "guard": {
     "termLabel": "policy term",
     "units": {
-      "usd": ["dollar", "dollars", "dólar", "dólares", "$", "usd"],
-      "percent": ["percent", "%", "por ciento"],
-      "mile": ["mile", "miles", "milla", "millas"]
+      "usd": [
+        "dollar",
+        "dollars",
+        "dólar",
+        "dólares",
+        "$",
+        "usd"
+      ],
+      "percent": [
+        "percent",
+        "%",
+        "por ciento"
+      ],
+      "mile": [
+        "mile",
+        "miles",
+        "milla",
+        "millas"
+      ]
     },
     "patterns": [
-      { "name": "claim number", "regex": "cl[- ]?\\d{6}", "blocking": true },
-      { "name": "policy number", "regex": "pol[- ]?\\d{6}", "blocking": true }
+      {
+        "name": "claim number",
+        "regex": "cl[- ]?\\d{6}",
+        "blocking": true
+      },
+      {
+        "name": "policy number",
+        "regex": "pol[- ]?\\d{6}",
+        "blocking": true
+      }
     ]
   },
   "interpretation": {
@@ -42,9 +106,18 @@
       "es": "Ya encontré a un representante de reclamos. Le comunico ahora."
     },
     "greeting": [
-      { "text": "Thanks for calling the Bayview Demo Insurance claims line.", "language": "en" },
-      { "text": "Para español, hable en español.", "language": "es" },
-      { "text": "How can I help you today?", "language": "en" }
+      {
+        "text": "Thanks for calling the Bayview Demo Insurance claims line.",
+        "language": "en"
+      },
+      {
+        "text": "Para español, hable en español.",
+        "language": "es"
+      },
+      {
+        "text": "How can I help you today?",
+        "language": "en"
+      }
     ]
   },
   "outbound": {
@@ -66,28 +139,139 @@
   },
   "brief": {
     "fields": [
-      { "key": "policyNumber", "label": "Policy number", "description": "The policy number exactly as the caller read it out, like POL-123456.", "required": true },
-      { "key": "incidentDate", "label": "Date of the incident", "description": "When the accident or damage happened, in the caller's words.", "required": true },
-      { "key": "claimNumber", "label": "Claim number", "description": "The claim number, like CL-123456, only if the caller already has one.", "required": false }
+      {
+        "key": "policyNumber",
+        "label": "Policy number",
+        "description": "The policy number exactly as the caller read it out, like POL-123456.",
+        "required": true
+      },
+      {
+        "key": "incidentDate",
+        "label": "Date of the incident",
+        "description": "When the accident or damage happened, in the caller's words.",
+        "required": true
+      },
+      {
+        "key": "claimNumber",
+        "label": "Claim number",
+        "description": "The claim number, like CL-123456, only if the caller already has one.",
+        "required": false
+      }
     ]
   },
   "evals": [
-    { "id": "es01", "lang": "es", "to": "en", "text": "Mi número de póliza es POL-284913.", "translation": "My policy number is POL-284913." },
-    { "id": "es02", "lang": "es", "to": "en", "text": "Ya tengo un reclamo, el número es CL-552018.", "translation": "I already have a claim, the number is CL-552018." },
-    { "id": "es03", "lang": "es", "to": "en", "text": "El choque fue el doce de marzo, como a las cinco de la tarde.", "translation": "The crash was on March twelfth, at about five in the afternoon." },
-    { "id": "es04", "lang": "es", "to": "en", "text": "El taller me dio un presupuesto de dos mil cuatrocientos dólares.", "translation": "The shop gave me an estimate of two thousand four hundred dollars." },
-    { "id": "es05", "lang": "es", "to": "en", "text": "¿Mi deducible es de quinientos o de mil dólares?", "translation": "Is my deductible five hundred or one thousand dollars?" },
-    { "id": "es06", "lang": "es", "to": "en", "text": "El ajustador todavía no ha venido a ver el techo.", "translation": "The adjuster still has not come to look at the roof." },
-    { "id": "es07", "lang": "es", "to": "en", "text": "El otro conductor dijo que tenía cobertura de colisión.", "translation": "The other driver said he had collision coverage." },
-    { "id": "es08", "lang": "es", "to": "en", "text": "Gracias, espero su llamada.", "translation": "Thank you, I will wait for your call." },
-    { "id": "en01", "lang": "en", "to": "es", "text": "Your deductible is $500, and we cover eighty percent of the rest.", "translation": "Su deducible es de 500 dólares, y cubrimos el ochenta por ciento del resto." },
-    { "id": "en02", "lang": "en", "to": "es", "text": "Your claim number is CL-731045.", "translation": "Su número de reclamo es CL-731045." },
-    { "id": "en03", "lang": "en", "to": "es", "text": "The adjuster will come on Tuesday at ten in the morning.", "translation": "El ajustador vendrá el martes a las diez de la mañana." },
-    { "id": "en04", "lang": "en", "to": "es", "text": "The car is a total loss, so we pay its value minus the deductible.", "translation": "El carro es una pérdida total, así que pagamos su valor menos el deducible." },
-    { "id": "en05", "lang": "en", "to": "es", "text": "Your rental car is covered for up to thirty days, at forty dollars a day.", "translation": "Su carro de alquiler está cubierto hasta por treinta días, a cuarenta dólares al día." },
-    { "id": "en06", "lang": "en", "to": "es", "text": "Please send us two photos of the damage and the repair estimate.", "translation": "Por favor, envíenos dos fotos del daño y el presupuesto de reparación." },
-    { "id": "en07", "lang": "en", "to": "es", "text": "Your premium will not change because of this claim.", "translation": "Su prima no va a cambiar por este reclamo." },
-    { "id": "en08", "lang": "en", "to": "es", "text": "The estimate was $1,250.50, and the shop is twelve miles away.", "translation": "El presupuesto fue de 1.250,50 dólares, y el taller está a doce millas." }
+    {
+      "id": "es01",
+      "lang": "es",
+      "to": "en",
+      "text": "Mi número de póliza es POL-284913.",
+      "translation": "My policy number is POL-284913."
+    },
+    {
+      "id": "es02",
+      "lang": "es",
+      "to": "en",
+      "text": "Ya tengo un reclamo, el número es CL-552018.",
+      "translation": "I already have a claim, the number is CL-552018."
+    },
+    {
+      "id": "es03",
+      "lang": "es",
+      "to": "en",
+      "text": "El choque fue el doce de marzo, como a las cinco de la tarde.",
+      "translation": "The crash was on March twelfth, at about five in the afternoon."
+    },
+    {
+      "id": "es04",
+      "lang": "es",
+      "to": "en",
+      "text": "El taller me dio un presupuesto de dos mil cuatrocientos dólares.",
+      "translation": "The shop gave me an estimate of two thousand four hundred dollars."
+    },
+    {
+      "id": "es05",
+      "lang": "es",
+      "to": "en",
+      "text": "¿Mi deducible es de quinientos o de mil dólares?",
+      "translation": "Is my deductible five hundred or one thousand dollars?"
+    },
+    {
+      "id": "es06",
+      "lang": "es",
+      "to": "en",
+      "text": "El ajustador todavía no ha venido a ver el techo.",
+      "translation": "The adjuster still has not come to look at the roof."
+    },
+    {
+      "id": "es07",
+      "lang": "es",
+      "to": "en",
+      "text": "El otro conductor dijo que tenía cobertura de colisión.",
+      "translation": "The other driver said he had collision coverage."
+    },
+    {
+      "id": "es08",
+      "lang": "es",
+      "to": "en",
+      "text": "Gracias, espero su llamada.",
+      "translation": "Thank you, I will wait for your call."
+    },
+    {
+      "id": "en01",
+      "lang": "en",
+      "to": "es",
+      "text": "Your deductible is $500, and we cover eighty percent of the rest.",
+      "translation": "Su deducible es de 500 dólares, y cubrimos el ochenta por ciento del resto."
+    },
+    {
+      "id": "en02",
+      "lang": "en",
+      "to": "es",
+      "text": "Your claim number is CL-731045.",
+      "translation": "Su número de reclamo es CL-731045."
+    },
+    {
+      "id": "en03",
+      "lang": "en",
+      "to": "es",
+      "text": "The adjuster will come on Tuesday at ten in the morning.",
+      "translation": "El ajustador vendrá el martes a las diez de la mañana."
+    },
+    {
+      "id": "en04",
+      "lang": "en",
+      "to": "es",
+      "text": "The car is a total loss, so we pay its value minus the deductible.",
+      "translation": "El carro es una pérdida total, así que pagamos su valor menos el deducible."
+    },
+    {
+      "id": "en05",
+      "lang": "en",
+      "to": "es",
+      "text": "Your rental car is covered for up to thirty days, at forty dollars a day.",
+      "translation": "Su carro de alquiler está cubierto hasta por treinta días, a cuarenta dólares al día."
+    },
+    {
+      "id": "en06",
+      "lang": "en",
+      "to": "es",
+      "text": "Please send us two photos of the damage and the repair estimate.",
+      "translation": "Por favor, envíenos dos fotos del daño y el presupuesto de reparación."
+    },
+    {
+      "id": "en07",
+      "lang": "en",
+      "to": "es",
+      "text": "Your premium will not change because of this claim.",
+      "translation": "Su prima no va a cambiar por este reclamo."
+    },
+    {
+      "id": "en08",
+      "lang": "en",
+      "to": "es",
+      "text": "The estimate was $1,250.50, and the shop is twelve miles away.",
+      "translation": "El presupuesto fue de 1.250,50 dólares, y el taller está a doce millas."
+    }
   ],
   "tools": [
     {
@@ -95,13 +279,29 @@
       "description": "Switch the call to the language the caller is speaking. Call it as soon as the caller speaks Spanish, or switches back to English.",
       "parameters": {
         "type": "object",
-        "properties": { "language": { "type": "string", "enum": ["en", "es"] } },
-        "required": ["language"],
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es"
+            ]
+          }
+        },
+        "required": [
+          "language"
+        ],
         "additionalProperties": false
       },
-      "phases": ["intake", "waiting"],
+      "phases": [
+        "intake",
+        "waiting"
+      ],
       "effect": "write",
-      "handler": { "kind": "builtin", "name": "set_language" }
+      "handler": {
+        "kind": "builtin",
+        "name": "set_language"
+      }
     },
     {
       "name": "request_person",
@@ -109,29 +309,68 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "reason": { "type": "string", "description": "Why they are calling, one sentence. Always in English: the representative reads English." },
-          "facts": { "type": "array", "items": { "type": "string" }, "description": "Every detail the caller gave: what happened, what was damaged, amounts and dates. One per item, in English." },
-          "openQuestions": { "type": "array", "items": { "type": "string" }, "description": "What the representative still needs to ask" }
+          "reason": {
+            "type": "string",
+            "description": "Why they are calling, one sentence. Always in English: the representative reads English."
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every detail the caller gave: what happened, what was damaged, amounts and dates. One per item, in English."
+          },
+          "openQuestions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the representative still needs to ask"
+          }
         },
-        "required": ["reason", "facts", "openQuestions"],
+        "required": [
+          "reason",
+          "facts",
+          "openQuestions"
+        ],
         "additionalProperties": false
       },
-      "phases": ["intake"],
+      "phases": [
+        "intake"
+      ],
       "effect": "handoff",
-      "handler": { "kind": "builtin", "name": "request_person" }
+      "handler": {
+        "kind": "builtin",
+        "name": "request_person"
+      }
     },
     {
       "name": "add_details",
       "description": "A claims representative has already been asked for. Use this when the caller gives more details while waiting (what happened, damage, amounts, dates), so the representative sees them before answering.",
       "parameters": {
         "type": "object",
-        "properties": { "facts": { "type": "array", "items": { "type": "string" }, "description": "Each new detail, one per item, in English, with amounts and dates" } },
-        "required": ["facts"],
+        "properties": {
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each new detail, one per item, in English, with amounts and dates"
+          }
+        },
+        "required": [
+          "facts"
+        ],
         "additionalProperties": false
       },
-      "phases": ["waiting"],
+      "phases": [
+        "waiting"
+      ],
       "effect": "write",
-      "handler": { "kind": "builtin", "name": "add_details" }
+      "handler": {
+        "kind": "builtin",
+        "name": "add_details"
+      }
     },
     {
       "name": "schedule_callback",
@@ -139,23 +378,48 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "phone": { "type": "string", "description": "The number to call back, digits only" },
-          "when": { "type": "string", "description": "When they want the call, in their words" }
+          "phone": {
+            "type": "string",
+            "description": "The number to call back, digits only"
+          },
+          "when": {
+            "type": "string",
+            "description": "When they want the call, in their words"
+          }
         },
-        "required": ["phone", "when"],
+        "required": [
+          "phone",
+          "when"
+        ],
         "additionalProperties": false
       },
-      "phases": ["intake", "waiting"],
+      "phases": [
+        "intake",
+        "waiting"
+      ],
       "effect": "write",
-      "handler": { "kind": "builtin", "name": "schedule_callback" }
+      "handler": {
+        "kind": "builtin",
+        "name": "schedule_callback"
+      }
     },
     {
       "name": "end_call",
       "description": "End the call after the caller says goodbye or has nothing more to ask. Say goodbye in the same turn.",
-      "parameters": { "type": "object", "properties": {}, "additionalProperties": false },
-      "phases": ["intake", "waiting"],
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "phases": [
+        "intake",
+        "waiting"
+      ],
       "effect": "write",
-      "handler": { "kind": "builtin", "name": "end_call" }
+      "handler": {
+        "kind": "builtin",
+        "name": "end_call"
+      }
     }
   ]
 }

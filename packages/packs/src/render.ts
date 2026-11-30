@@ -1,3 +1,4 @@
+import { allForms } from '@desk/domain';
 import { inLang, type Lang, type PackBody } from './schema.ts';
 
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{([a-z]+)\}/g, (m, k: string) => values[k] ?? m);
@@ -14,11 +15,11 @@ export function renderOpening(b: PackBody, lang: Lang, label: string): string {
 /** The glossary as the translation prompt lists it. */
 export function glossaryText(b: PackBody): string {
   return Object.entries(b.glossary)
-    .map(([canonical, forms]) => `${canonical}: ${forms.join(', ')}`)
+    .map(([canonical, entry]) => `${canonical}: ${allForms(entry).join(', ')}`)
     .join('; ');
 }
 
 /** Terms prompted to speech-to-text. */
 export function keyterms(b: PackBody): string[] {
-  return [...new Set(Object.values(b.glossary).flat())];
+  return [...new Set(Object.values(b.glossary).flatMap(allForms))];
 }

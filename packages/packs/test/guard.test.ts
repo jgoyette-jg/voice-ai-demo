@@ -62,3 +62,31 @@ describe('publishing checks the guard section', () => {
     expect(issues.join('\n')).toMatch(/upper\): write it in lower case/);
   });
 });
+
+describe('glossary forms have a language', () => {
+  const g = guardFor(clinic);
+  const check = (en: string, es: string) => g.compare(g.extract(en, 'en'), g.extract(es, 'es'));
+
+  it('an English drug name left in a Spanish sentence is a missing term (found by the MQM judge)', () => {
+    const r = check('Stop the metformin two days before the procedure.', 'Suspenda el metformin dos días antes del procedimiento.');
+    expect(r.found).toEqual([{ kind: 'medication', heard: ['metformin'], translated: [], blocking: true }]);
+  });
+
+  it('the same word in both languages is listed in both, and passes', () => {
+    expect(check('Take lisinopril.', 'Tome lisinopril.').blocking).toEqual([]);
+  });
+
+  it('every pack language needs a form of each term', () => {
+    const b = structuredClone(clinic);
+    b.glossary.warfarin = { en: ['warfarin'] };
+    expect(validatePack(b, hosts)).toContain('glossary.warfarin: no form in es; add how it is said (the same word, if it does not change)');
+  });
+
+  it('an old any-language list still counts in every language, and opens in the editor per language', () => {
+    const old = { ...clinic, glossary: { metformin: ['metformin', 'metformina'] } } as PackBody;
+    const legacy = guardFor(old);
+    expect(legacy.compare(legacy.extract('Stop the metformin.', 'en'), legacy.extract('Suspenda el metformin.', 'es')).blocking).toEqual([]);
+    expect(withCurrentFields(old).glossary.metformin).toEqual({ en: ['metformin', 'metformina'], es: ['metformin', 'metformina'] });
+  });
+});
+
