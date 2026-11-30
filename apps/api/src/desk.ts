@@ -6,6 +6,7 @@ import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness, type WorkerReport } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
 import { PackInvalid, type Packs } from './packs.ts';
+import type { Billing } from './billing.ts';
 import type { Secrets } from './secrets.ts';
 import { type ApplyResult, type CallQuery, type CallRecord, CallNotFound, type OutboundAttempt, type Store } from './store.ts';
 
@@ -183,6 +184,8 @@ export class Desk {
     readonly packs?: { store: Packs; packId: string },
     /** Encrypted secrets for pack tools. */
     readonly secrets?: Secrets,
+    /** Orgs, operator accounts and the usage ledger. */
+    readonly billing?: Billing,
   ) {}
 
   /** Whether this API can queue outbound calls at all. */
@@ -219,6 +222,7 @@ export class Desk {
         const call = await this.register(room, 'outbound', job.packId ? { packId: job.packId } : {});
         await this.outbound.queue.attachCall(job.id, call.id);
         await this.apply(call.id, { type: 'dialing' }, 'dialing');
+        await this.billing?.dialed(call.id, new Date(this.now())).catch((err: unknown) => console.error('billing: dial', err));
         await this.lk.dispatchIntake(room, { callId: call.id, outbound: true, language: job.contact.language, ...(call.pack ? { pack: call.pack } : {}) });
         console.log(`outbound ${job.id.slice(0, 8)}: attempt ${job.attempts}, call ${call.id.slice(0, 8)}`);
       } catch (err) {
@@ -277,6 +281,7 @@ export class Desk {
     const result = await this.store.apply(id, body, eventId, new Date(this.now()));
     if (result.status === 'applied') {
       await this.bus.publish(summarize(result.call));
+      if (result.usage?.length) await this.billing?.published(result.usage).catch((err: unknown) => console.error('billing: could not announce usage', err));
       if (result.call.state === 'ended') {
         await this.forget(result.call);
         // An outbound attempt that ended without the intake reporting how (it crashed, the reconciler
@@ -300,7 +305,11 @@ export class Desk {
       const reason = result.status === 'rejected' ? result.reason : 'the call is not held by you';
       return { status: 'conflict', call: summarize(call), reason };
     }
-    if (result.status === 'applied') call = (await this.requestInterpreter(call)) ?? call;
+    if (result.status === 'applied') {
+      call = (await this.requestInterpreter(call)) ?? call;
+      // Taking a call makes this operator an active seat for the month (once).
+      await this.billing?.activeSeat(operatorId, new Date(this.now()), 'claim').catch((err: unknown) => console.error('billing: seat', err));
+    }
     // A repeated claim by the same operator (a retry or a reloaded tab) gets a fresh token.
     return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId) };
   }
@@ -560,8 +569,9 @@ export class Desk {
     return this.store.recordStages(id, direction, 'cascade', stages);
   }
 
-  recordToolCall(id: string, t: Parameters<Store['recordToolCall']>[1]): Promise<void> {
-    return this.store.recordToolCall(id, t);
+  async recordToolCall(id: string, t: Parameters<Store['recordToolCall']>[1]): Promise<void> {
+    const seq = await this.store.recordToolCall(id, t);
+    await this.billing?.toolUsed(id, { tool: t.tool, ok: t.ok, seq }, new Date(this.now())).catch((err: unknown) => console.error('billing: tool', err));
   }
 
   /** One pass over every open call. Safe to run concurrently with itself and with requests. */

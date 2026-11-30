@@ -3,6 +3,9 @@ import { CALL_STATES, CallEvent, HELD_BY_ANOTHER, type Lang, LANGS } from '@desk
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { type DeskConfig, deskConfig, health, preflight } from './admin.ts';
+import type { UsageEvent } from './billing.ts';
+import type { Bus } from './shared.ts';
+import { billingRoutes } from './billingRoutes.ts';
 import { BadCursor, type CallSummary, type Desk } from './desk.ts';
 import { InferenceReport, type InferenceStatus, memoryInference } from './inference.ts';
 import { DIAL_OUTCOMES } from './outbound.ts';
@@ -62,6 +65,8 @@ export interface AppOptions {
   config?: DeskConfig;
   /** Whether models answer, as workers and preflight report it. Defaults to in-memory. */
   inference?: InferenceStatus;
+  /** Usage events as they are recorded, from every API instance: the live billing view. */
+  usageFeed?: Bus<UsageEvent[]>;
 }
 
 /**
@@ -283,6 +288,9 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     if (r.role) await desk.reportWorker(id, { role: r.role, slots: r.slots ?? null, load: r.load ?? null });
     return { draining: await desk.isDraining(id) };
   });
+
+  // Orgs, operator accounts and billing (billingRoutes.ts).
+  billingRoutes(app, desk.billing, options.usageFeed, () => new Date());
 
   // Operations, behind ADMIN_TOKEN (x-admin-token). Counts, states and presence only.
   app.get('/admin/health', async () => {

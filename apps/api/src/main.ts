@@ -5,6 +5,7 @@ import { normalize } from '@desk/domain';
 import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
 import { Packs } from './packs.ts';
+import { Billing, type UsageEvent } from './billing.ts';
 import { masterKeyFromEnv, Secrets } from './secrets.ts';
 import { defaultPackId } from '@desk/packs';
 import { liveKit } from './livekit.ts';
@@ -27,6 +28,10 @@ const secretChanges = redisBus<{ name: string }>(redis, 'desk:secrets');
 const secrets = new Secrets(store.pool, masterKeyFromEnv(), (name) => secretChanges.publish({ name }));
 const packs = new Packs(store.pool, (id, version) => packChanges.publish({ id, version }), undefined, (names) => secrets.exists(names));
 await packs.seed();
+// Usage events go out on Redis as they are recorded: every instance's live billing view sees them.
+const usageFeed = redisBus<UsageEvent[]>(redis, 'desk:usage');
+const billing = new Billing(store.pool, (events) => usageFeed.publish(events));
+await billing.seed();
 const desk = new Desk(
   store,
   liveKit(env('LIVEKIT_URL'), env('LIVEKIT_API_KEY'), env('LIVEKIT_API_SECRET')),
@@ -36,6 +41,7 @@ const desk = new Desk(
   { queue: new Outbound(store.pool, defaultPackId()), allowlist: dialAllowlist() },
   { store: packs, packId: defaultPackId() },
   secrets,
+  billing,
 );
 
 /**
@@ -52,16 +58,23 @@ function dialAllowlist(): Set<string> {
 const stopListening = await desk.start();
 const lease = redisLease(redis, 'desk:reconciler', 5_000);
 // Workers and preflight report model refusals here; it expires on its own (inference.ts).
-const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis) });
+const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis), usageFeed });
 
 const RECONCILE_MS = 1000;
+// A new month makes every enabled account a provisioned seat again. Checked each minute; idempotent.
+let lastSeatCheck = 0;
+const seatsEachMinute = async () => {
+  if (Date.now() - lastSeatCheck < 60_000) return;
+  lastSeatCheck = Date.now();
+  await billing.provisionSeats(new Date());
+};
 let running = false;
 const reconciler = setInterval(() => {
   if (running) return; // a slow pass is never overlapped by the next
   running = true;
   lease
     .hold()
-    .then((leader) => (leader ? Promise.all([desk.reconcile(), desk.dialDue()]) : undefined))
+    .then((leader) => (leader ? Promise.all([desk.reconcile(), desk.dialDue(), seatsEachMinute()]) : undefined))
     .catch((err: unknown) => console.error('reconcile failed', err))
     .finally(() => (running = false));
 }, RECONCILE_MS);

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
+import { meterTransition, type UsageEvent } from './billing.ts';
 import { Brief, transition, type Call, type CallEvent, type CallEventBody, type CallState } from '@desk/domain';
 import pg from 'pg';
 
@@ -67,7 +68,7 @@ export interface CallbackRow {
 }
 
 export type ApplyResult =
-  | { status: 'applied'; call: CallRecord }
+  | { status: 'applied'; call: CallRecord; /** Call time metered by this transition, committed with it. */ usage?: UsageEvent[] }
   | { status: 'duplicate'; call: CallRecord }
   | { status: 'rejected'; call: CallRecord; reason: string };
 
@@ -271,11 +272,13 @@ export class Store {
     return { doneAt: s[0]?.done_at ?? null };
   }
 
-  async recordToolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void> {
-    await this.pool.query(
-      'INSERT INTO tool_calls (call_id, tool, arg_names, ok, reason, duration_ms) VALUES ($1, $2, $3, $4, $5, $6)',
+  /** Returns the row's id: the tool call's own sequence number, which bills it once. */
+  async recordToolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<number> {
+    const { rows } = await this.pool.query<{ id: number }>(
+      'INSERT INTO tool_calls (call_id, tool, arg_names, ok, reason, duration_ms) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::int',
       [callId, t.tool, t.argNames, t.ok, t.reason ?? null, t.durationMs],
     );
+    return rows[0]!.id;
   }
 
   /** One sentence's timings: one row per stage. */
@@ -347,7 +350,9 @@ export class Store {
         [id, current.version, next.state, next.operatorId, next.brief && JSON.stringify(next.brief), next.bridgeAttempt, next.endReason, event.at, next.pendingAttempt, next.lastAttempt, offered],
       );
       if (!updated.rowCount) throw new VersionConflict(); // rolls back the event insert
-      return { status: 'applied', call: await this.reread(c, id) };
+      // The stretch the call spent in its previous state, billed in this same transaction.
+      const usage = await meterTransition(c, id, current.state, next.state, event.at);
+      return { status: 'applied', call: await this.reread(c, id), usage };
     }).catch((err: unknown) => {
       if (err instanceof VersionConflict) return null;
       throw err;
