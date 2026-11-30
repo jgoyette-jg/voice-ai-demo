@@ -224,20 +224,6 @@ export class Billing {
     if (!rowCount) throw new OperatorNotFound(id);
   }
 
-  /** Maps an identity provider's subject to an account (access.ts, oidcProvider). */
-  async linkIdentity(operatorId: string, issuer: string, subject: string): Promise<void> {
-    await this.operator(operatorId);
-    await this.pool.query(
-      'INSERT INTO operator_identities (issuer, subject, operator_id) VALUES ($1, $2, $3) ON CONFLICT (issuer, subject) DO UPDATE SET operator_id = excluded.operator_id',
-      [issuer, subject, operatorId],
-    );
-  }
-
-  /** The identity provider's id for an org (Auth0 organization, Descope tenant); tokens must carry it. */
-  async setExternalId(orgId: string, externalId: string | null): Promise<void> {
-    await this.pool.query('UPDATE orgs SET external_id = $2 WHERE id = $1', [orgId, externalId]);
-  }
-
   /** Each enabled account, once per month. Run on account changes and by the leader each minute. */
   async provisionSeats(at: Date): Promise<number> {
     const month = at.toISOString().slice(0, 7);

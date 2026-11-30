@@ -885,17 +885,17 @@ operator id, org id, role (`operator` or `admin`), and which provider vouched fo
 principal, never headers or cookies. Only health, config and the desk's own sign-in are public; `/admin`
 keeps the platform `ADMIN_TOKEN`, and workers keep `INTERNAL_TOKEN`.
 
-**Pluggable identity providers.** One interface, `resolve(request) -> Principal | null`:
-- `session` (default): the desk's own sign-in. Choosing an account issues a signed, HttpOnly,
-  SameSite=Strict session cookie (or a bearer token for scripts). There are no passwords: it
-  identifies, it does not authenticate, and the screen says so.
-- `oidc`: an access token from any OpenID Connect issuer, verified with the issuer's published keys
-  (RS256 or ES256, via Node's crypto; keys refetched on rotation), checking issuer, audience, expiry
-  and not-before. The provider's person maps to one of our accounts (`operator_identities`: issuer and
-  subject), and the token's org claim must equal the account's org's `external_id` (an Auth0
-  organization id, a Descope tenant id), so a token for one tenant never opens another's data. Set
-  `AUTH_PROVIDER=oidc`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_ORG_CLAIM` (default `org_id`).
-  Tested with a locally generated key standing in for the provider.
+**One identity provider, behind a seam.** The desk's own sign-in: choosing an account issues a
+signed, HttpOnly, SameSite=Strict session cookie (or a bearer token for scripts). There are no
+passwords: it identifies, it does not authenticate, and the screen says so. It sits behind one
+interface, `IdentityProvider.resolve(request) -> Principal | null`, and nothing else in the API reads
+credentials. Switching to Auth0 or Descope later is one new provider (verify its session, map its
+person to one of our accounts) passed to `buildApp` in `main.ts`; routes, scoping and billing do not
+change. A test stands in a fake provider to show the API scopes by whatever principal it returns.
+
+An earlier version also carried an OIDC verifier, a token exchange and identity-mapping tables. They
+were removed (migration 012): two sign-in paths to keep correct, for a provider not yet chosen. The
+choice of provider decides how its tokens reach the browser, so that work waits for the choice.
 
 Our own tables stay the source of truth for org, role and seats; the provider only says who someone is.
 That keeps billing (seats), disabling and roles in one place whatever the provider.
@@ -913,19 +913,13 @@ Another org's call, pack or job answers 404, not 403, so its existence does not 
 the signed-in operator whatever the body says. Publishing, rollback, enabling, number routes and
 secrets need an org admin; a new pack belongs to the org that published it.
 
-**Checked.** 14 tests: sessions (tampered, expired, disabled), OIDC (wrong audience or issuer,
-expired, forged signature, unknown key, unmapped person, another tenant's token), and the API per org
-(queue, history, detail, events, claim, packs, publish, roles, `/api/me`, the cookie). Secrets per org.
-Live: the conversation simulation passes signed in as an operator; signed in as Bayview's operator,
+**Checked.** Tests: sessions (tampered, wrong key, expired, disabled), a swapped-in provider, and the
+API per org (queue, history, detail, events, claim, packs, publish, roles, `/api/me`, the cookie).
+Secrets per org. Live: the conversation simulation passes signed in as an operator; signed in as Bayview's operator,
 the desk shows none of the clinic's 176 calls.
 
 **Not done.**
-- No passwords with the desk's own sign-in: it is for the demo. Production uses `oidc`.
-- (Done since: the browser exchanges the provider's token once, at `POST /api/auth/exchange`, for the
-  desk's HttpOnly session cookie, so the live event stream, which can only send cookies, works
-  unchanged, and no token stays in page memory. Sessions under OIDC last an hour by default
-  (`SESSION_MINUTES`), so someone blocked at the provider is locked out within one; the browser renews
-  by exchanging a fresh token. Scripts may still send the provider's token as a bearer.)
+- No passwords with the desk's own sign-in: it is for the demo. Production needs a real provider.
 - No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.

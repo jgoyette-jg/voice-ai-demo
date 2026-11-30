@@ -106,8 +106,8 @@ flowchart LR
   detection. All in `apps/interpreter/src/models.ts`; how they were chosen is in `docs/models.md`.
 - **Access per org** (`docs/decisions.md`, 21): every `/api` request resolves to one principal (operator,
   org, role) and every query filters on its org: calls, the live stream, history, outbound jobs, packs,
-  number routes and secrets. Identity is pluggable: the desk's own sign-in by default (no passwords, for
-  the demo), or `AUTH_PROVIDER=oidc` for Auth0, Descope or any OpenID Connect issuer.
+  number routes and secrets. One identity provider, the desk's own sign-in (no passwords, for the
+  demo), behind one interface so Auth0 or Descope can replace it later (`apps/api/src/access.ts`).
 - **Billing** (`docs/decisions.md`, 20): usage events go to an append-only ledger in Postgres.
   - Call time is metered inside the state change that ends each stretch of a call; the rest as it is
     reported.

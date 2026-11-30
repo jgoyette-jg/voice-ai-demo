@@ -6,7 +6,7 @@ import { Desk } from './desk.ts';
 import { Outbound } from './outbound.ts';
 import { Packs } from './packs.ts';
 import { Billing, type UsageEvent } from './billing.ts';
-import { identityProviderFromEnv } from './access.ts';
+import { sessionProvider } from './access.ts';
 import { createHash } from 'node:crypto';
 import { masterKeyFromEnv, Secrets } from './secrets.ts';
 import { defaultPackId } from '@desk/packs';
@@ -60,11 +60,10 @@ function dialAllowlist(): Set<string> {
 const stopListening = await desk.start();
 const lease = redisLease(redis, 'desk:reconciler', 5_000);
 // Workers and preflight report model refusals here; it expires on its own (inference.ts).
-// Who is asking (access.ts): the desk's own sign-in by default; AUTH_PROVIDER=oidc for Auth0, Descope or
-// any OpenID Connect issuer. Sessions are signed with SESSION_SECRET, or a key derived from INTERNAL_TOKEN.
+// Who is asking (access.ts): the desk's own sign-in. This is the one line to change for Auth0 or Descope.
+// Sessions are signed with SESSION_SECRET, or a key derived from INTERNAL_TOKEN.
 const sessionSecret = process.env.SESSION_SECRET ?? createHash('sha256').update(`desk-session:${env('INTERNAL_TOKEN')}`).digest('hex');
-const identity = identityProviderFromEnv(store.pool, process.env, sessionSecret);
-console.log(`api: identity by ${identity.name === 'session' ? "the desk's own sign-in (no passwords)" : identity.name}`);
+const identity = sessionProvider(store.pool, sessionSecret);
 const app = buildApp(desk, env('INTERNAL_TOKEN'), { inference: redisInference(redis), usageFeed, identity });
 
 const RECONCILE_MS = 1000;

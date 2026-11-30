@@ -6,7 +6,7 @@
 import { CODES, ITEM_CODES, periodOf } from '@desk/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import { Forbidden, type IdentityProvider, type Principal, type SessionIssuer, sessionCookie, Unauthenticated } from './access.ts';
+import { type Principal, sessionCookie } from './access.ts';
 import { type Billing, OperatorNotFound, type UsageEvent } from './billing.ts';
 import type { Bus } from './shared.ts';
 
@@ -27,10 +27,8 @@ export function billingRoutes(
   feed: Bus<UsageEvent[]> | undefined,
   now: () => Date,
   access: {
-    /** The desk's own sign-in (choose an account), when it is on. */
-    localSignIn?: SessionIssuer | undefined;
-    /** Sessions and token exchange, with an external provider. */
-    identity?: IdentityProvider | undefined;
+    /** The desk's own sign-in (choose an account), when the identity provider has one. */
+    signIn?: ((operatorId: string) => { token: string; seconds: number }) | undefined;
     principalOf: (req: object) => Principal | undefined;
   } = { principalOf: () => undefined },
 ): void {
@@ -48,43 +46,23 @@ export function billingRoutes(
   };
 
   // ---- Signing in. With the desk's own sign-in, anyone may see whom to sign in as (names only) and
-  // choose an account; with a real identity provider (Auth0, Descope) both are off and the provider's
-  // token is the sign-in. Either way, GET /api/me says who the request is, and the first request of a
+  // choose an account; with a provider that has its own sign-in page (access.ts) both are off. Either way, GET /api/me says who the request is, and the first request of a
   // month that names an account counts its active seat. ----
   const signInOff = { error: 'sign-in is handled by the identity provider' };
   app.get('/api/operators', async (_req, reply) =>
-    access.localSignIn ? (await b().operators()).filter((o) => !o.disabledAt).map(({ id, name, orgId }) => ({ id, name, orgId })) : reply.code(404).send(signInOff),
+    access.signIn ? (await b().operators()).filter((o) => !o.disabledAt).map(({ id, name, orgId }) => ({ id, name, orgId })) : reply.code(404).send(signInOff),
   );
   app.post('/api/operators/:id/sign-in', async (req, reply) => {
-    if (!access.localSignIn) return reply.code(404).send(signInOff);
+    if (!access.signIn) return reply.code(404).send(signInOff);
     const id = OperatorId.parse((req.params as { id: string }).id);
     return notFound(reply, async () => {
       const o = await b().operator(id);
       if (o.disabledAt) return reply.code(403).send({ error: 'this account is disabled' });
       await b().activeSeat(id, now(), 'sign-in');
-      const token = access.localSignIn!.issue(id);
-      void reply.header('set-cookie', sessionCookie(token, access.localSignIn!.seconds));
+      const { token, seconds } = access.signIn!(id);
+      void reply.header('set-cookie', sessionCookie(token, seconds));
       return { id: o.id, name: o.name, orgId: o.orgId, role: o.role, token };
     });
-  });
-  // An external provider's token, exchanged once for a desk session cookie: the browser keeps no token
-  // in script memory after this, and the live event stream (EventSource, cookies only) works unchanged.
-  // Call again with a fresh provider token to renew before the session ends.
-  app.post('/api/auth/exchange', async (req, reply) => {
-    const identity = access.identity;
-    if (!identity?.exchange || !identity.sessions) return reply.code(404).send({ error: 'there is no identity provider to exchange a token with' });
-    try {
-      const p = await identity.exchange(req);
-      if (!p) return reply.code(401).send({ error: "send the provider's access token as Authorization: Bearer" });
-      const token = identity.sessions.issue(p.operatorId, p.via);
-      void reply.header('set-cookie', sessionCookie(token, identity.sessions.seconds));
-      await b().activeSeat(p.operatorId, now(), 'sign-in');
-      return { operatorId: p.operatorId, orgId: p.orgId, role: p.role, via: p.via, expiresIn: identity.sessions.seconds };
-    } catch (err) {
-      if (err instanceof Unauthenticated) return reply.code(401).send({ error: err.message });
-      if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
-      throw err;
-    }
   });
   app.post('/api/auth/sign-out', async (_req, reply) => {
     void reply.header('set-cookie', sessionCookie('', 0));
@@ -115,19 +93,6 @@ export function billingRoutes(
       return disabled === undefined ? b().operator(id) : b().setDisabled(id, disabled, now());
     });
   });
-  // For an identity provider: which provider identity is which account, and which provider org is which of ours.
-  app.put('/admin/operators/:id/identities', async (req, reply) => {
-    const id = OperatorId.parse((req.params as { id: string }).id);
-    const { issuer, subject } = z.object({ issuer: z.string().url(), subject: z.string().min(1).max(255) }).parse(req.body);
-    return notFound(reply, async () => (await b().linkIdentity(id, issuer, subject), { ok: true }));
-  });
-  app.patch('/admin/orgs/:org', async (req) => {
-    const { org } = OrgParam.parse(req.params);
-    const { externalId } = z.object({ externalId: z.string().min(1).max(255).nullable() }).parse(req.body);
-    await b().setExternalId(org, externalId);
-    return { ok: true };
-  });
-
   // ---- Billing ----
   app.get('/admin/billing/items', async () => ITEM_CODES);
   app.get('/admin/billing/orgs', async () => b().orgs());

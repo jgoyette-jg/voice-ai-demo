@@ -77,7 +77,7 @@ export interface AppOptions {
 }
 
 /** The routes anyone may call: liveness, what the deployment can do, and the desk's own sign-in. */
-const PUBLIC_API = new Set(['/api/health', '/api/config', '/api/operators', '/api/operators/:id/sign-in', '/api/auth/sign-out', '/api/auth/exchange']);
+const PUBLIC_API = new Set(['/api/health', '/api/config', '/api/operators', '/api/operators/:id/sign-in', '/api/auth/sign-out']);
 
 /**
  * Operator routes have no authentication: this runs on one machine for a demo, with synthetic data.
@@ -334,8 +334,7 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   // Orgs, operator accounts and billing (billingRoutes.ts).
   billingRoutes(app, desk.billing, options.usageFeed, () => new Date(), {
     // Without an identity provider (tests), sign-in still works so its seat counting can be tested.
-    localSignIn: identity ? (identity.localSignIn ? identity.sessions : undefined) : { issue: () => 'test-session', seconds: 3600 },
-    identity,
+    signIn: identity ? identity.signIn : () => ({ token: 'test-session', seconds: 3600 }),
     principalOf,
   });
 

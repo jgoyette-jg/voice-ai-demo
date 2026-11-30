@@ -237,21 +237,6 @@ export interface PriceRow {
 
 /** Accounts to sign in as: names only, no admin token. */
 export const listOperatorAccounts = () => request<OperatorAccount[]>({ method: 'GET', path: '/api/operators' });
-/**
- * With an external identity provider (Auth0, Descope): hand its access token to the API once, and get
- * the desk's HttpOnly session cookie back. Every later request, the live event stream included, uses the
- * cookie; drop the provider token afterwards. Call again with a fresh token before `expiresIn` seconds
- * pass to renew (the provider SDK's silent token refresh gives one).
- *   const token = await auth0.getAccessTokenSilently(); await exchangeProviderToken(token);
- */
-export const exchangeProviderToken = (providerToken: string) =>
-  request<{ operatorId: string; orgId: string; role: 'operator' | 'admin'; via: string; expiresIn: number }>({
-    method: 'POST',
-    path: '/api/auth/exchange',
-    body: {},
-    headers: { authorization: `Bearer ${providerToken}` },
-  });
-
 /** Signing in makes the account an active seat for the month (once). */
 export const signInOperator = (id: string) => request<OperatorAccount>({ method: 'POST', path: `/api/operators/${enc(id)}/sign-in`, body: {} });
 
