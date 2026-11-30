@@ -2,6 +2,7 @@ import seed from '../seed/clinic.json' with { type: 'json' };
 import { envVar, type Pack, PackBody } from './schema.ts';
 
 export * from './cache.ts';
+export * from './guard.ts';
 export * from './render.ts';
 export * from './schema.ts';
 

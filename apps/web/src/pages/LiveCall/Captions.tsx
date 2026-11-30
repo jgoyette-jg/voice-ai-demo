@@ -6,7 +6,7 @@
 import { memo } from 'react';
 import { Button, Chip, DoseText, Icon, LanguageChip } from '../../components/index.ts';
 import type { Caption, CaptionFlag, InterimLine } from '../../lib/callRoom.ts';
-import { ACK_NOTE, ADVISORY_TITLE, ALREADY_HEARD_TITLE, heldDirectionSentence, NO_TRANSLATION_SENTENCE, type ParsedHeld, REASON_WORDS, SENT_TO_INTERPRETER, speakerLabel } from '../../lib/derive.ts';
+import { ACK_NOTE, ADVISORY_TITLE, ALREADY_HEARD_TITLE, heldDirectionSentence, NO_TRANSLATION_SENTENCE, type ParsedHeld, reasonWords, SENT_TO_INTERPRETER, speakerLabel } from '../../lib/derive.ts';
 import { timeOfDay } from '../../lib/format.ts';
 import type { GuardReason, Speaker } from '../../lib/types.ts';
 import { usePackInfo } from '../../lib/packInfo.ts';
@@ -46,7 +46,7 @@ export function ReasonChips({ reasons }: { reasons: ParsedHeld['reasons'] | Guar
     <ul className="lc-reasons" aria-label="Reasons">
       {kinds.map((k) => (
         <li key={k}>
-          <Chip tone="neutral">{REASON_WORDS[k as keyof typeof REASON_WORDS] ?? REASON_WORDS.other}</Chip>
+          <Chip tone="neutral">{reasonWords(k)}</Chip>
         </li>
       ))}
     </ul>
@@ -174,8 +174,8 @@ export const CaptionPair = memo(function CaptionPair({ c, voices, callerLanguage
   const label = speakerLabel(c.speaker, c.voice, voices);
   const time = timeOfDay(c.receivedAt, { seconds: true });
   const held = c.outcome === 'held' || c.outcome === 'no_translation';
-  // Pack-only glossary terms are marked 'not dose-checked' (DoseMark).
-  const { packTerms } = usePackInfo();
+  // What the guard checks is marked (DoseText).
+  const { guardWords } = usePackInfo();
   return (
     <article className={['lc-pair', `is-${c.speaker}`, held && 'has-held'].filter(Boolean).join(' ')} id={captionDomId(c.key)} tabIndex={-1} aria-label={`${label}, ${time}`}>
       <header className="lc-pair-head">
@@ -189,12 +189,12 @@ export const CaptionPair = memo(function CaptionPair({ c, voices, callerLanguage
       </header>
       {c.source && (
         <p className="lc-source" lang={c.sourceLanguage && c.sourceLanguage !== 'und' ? c.sourceLanguage : undefined}>
-          {c.sourceLanguage ? <LanguageChip code={c.sourceLanguage} /> : null} <DoseText text={c.source} packTerms={packTerms} />
+          {c.sourceLanguage ? <LanguageChip code={c.sourceLanguage} /> : null} <DoseText text={c.source} guardWords={guardWords} />
         </p>
       )}
       {c.translation && !held && (
         <p className="lc-translation" lang={c.translationLanguage ?? undefined}>
-          <DoseText text={c.translation} packTerms={packTerms} />
+          <DoseText text={c.translation} guardWords={guardWords} />
         </p>
       )}
       {c.outcome === 'held' && c.held && <HeldCard speaker={c.speaker} held={c.held} ack={ack} onAck={(how) => onAck(c.key, how)} callerLanguage={callerLanguage} />}

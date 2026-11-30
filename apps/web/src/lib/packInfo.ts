@@ -1,20 +1,21 @@
 /**
- * The desk pack's clinic name (header, sign-in title) and glossary terms (DoseText's pack-only terms,
- * shown as 'not dose-checked'). Read once per tab per pack from GET /api/packs/:id and shared by every
- * caller; without it the desk still works.
+ * The desk pack's name (header, sign-in title) and the words its guard checks (DoseText marks them).
+ * Read once per tab per pack from GET /api/packs/:id and shared by every caller; without it the desk
+ * still works.
  */
+import { guardFor, type PackBody } from '@desk/packs';
 import { useEffect, useState } from 'react';
 import { getActivePack } from './api.ts';
 import { useConfig } from './config.tsx';
 
 export interface PackInfo {
   clinicName: string | null;
-  packTerms: string[];
+  guardWords: string[];
 }
 
 const cache = new Map<string, PackInfo>();
 const inflight = new Map<string, Promise<PackInfo | null>>();
-const EMPTY: PackInfo = { clinicName: null, packTerms: [] };
+const EMPTY: PackInfo = { clinicName: null, guardWords: [] };
 
 function load(deskPack: string): Promise<PackInfo | null> {
   let p = inflight.get(deskPack);
@@ -22,8 +23,8 @@ function load(deskPack: string): Promise<PackInfo | null> {
     p = getActivePack(deskPack).then((r) => {
       inflight.delete(deskPack);
       if (!r.ok) return null;
-      const glossary = r.data.body.glossary ?? {};
-      const next: PackInfo = { clinicName: r.data.body.name, packTerms: [...Object.keys(glossary), ...Object.values(glossary).flat()] };
+      const words = guardFor(r.data.body as PackBody).words();
+      const next: PackInfo = { clinicName: r.data.body.name, guardWords: [...words.terms, ...words.units] };
       cache.set(deskPack, next);
       return next;
     });

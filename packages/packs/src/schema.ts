@@ -1,7 +1,7 @@
+import { fold, LANGS, LANGUAGES, type Lang } from '@desk/domain';
 import { z } from 'zod';
 
-export const LANGS = ['en', 'es'] as const;
-export type Lang = (typeof LANGS)[number];
+export { LANGS, type Lang };
 export const PHASES = ['intake', 'waiting'] as const;
 
 const perLang = z.object({ en: z.string().min(1), es: z.string().min(1) });
@@ -19,6 +19,21 @@ const Handler = z.discriminatedUnion('kind', [
     auth: z.enum(['hmac', 'bearer']).default('hmac'),
   }),
 ]);
+
+/**
+ * What the guard holds a translation to, beyond numbers: the glossary's terms (named `termLabel` in a
+ * finding), the pack's units, and identifiers that must come through exactly.
+ */
+export const GuardSpec = z.object({
+  termLabel: text(40),
+  /** canonical unit -> its forms in every language, e.g. usd: ["dollars", "dolares", "$"]. */
+  units: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,30}$/, 'a short lower-case name'), z.array(z.string().min(1).max(60)).min(1)),
+  patterns: z
+    .array(z.object({ name: text(40), regex: z.string().min(1).max(200), blocking: z.boolean() }))
+    .max(10)
+    .default([]),
+});
+export type GuardSpec = z.infer<typeof GuardSpec>;
 
 export const ToolSpec = z.object({
   name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'snake_case'),
@@ -43,17 +58,21 @@ export const PackBody = z.object({
   voices: perLang,
   /** Canonical term: the forms it is spoken in. Prompted to speech-to-text; kept exactly in translation. */
   glossary: z.record(z.string(), z.array(z.string().min(1)).min(1)),
+  /** Absent only in versions published before packs carried it: those get the clinic's (guard.ts). */
+  guard: GuardSpec.optional(),
   interpretation: z.object({
     setting: text(500),
     caller: text(80),
     staff: text(80),
     callerUnsure: text(120),
+    /** The translation prompt's rule for what must come through exactly. Absent in early versions (guard.ts). */
+    keep: text(300).optional(),
   }),
   intake: z.object({
     instructions: text(8000),
     waiting: text(2000),
     bridging: perLang,
-    greeting: z.array(z.object({ text: text(300), language: z.enum(LANGS) })).min(1),
+    greeting: z.array(z.object({ text: text(300), language: z.enum(LANGS as [Lang, ...Lang[]]) })).min(1),
   }),
   outbound: z.object({
     preamble: text(4000),
@@ -109,6 +128,9 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
     for (const u of used) if (!allowed.includes(u)) issues.push(`${where}: {${u}} is not a placeholder here (allowed: ${allowed.map((a) => `{${a}}`).join(', ')})`);
   }
   if (!b.outbound.preamble.includes('{label}')) issues.push('outbound.preamble: must name the person with {label}');
+  if (!b.interpretation.keep) issues.push('interpretation.keep: say what translation must keep exactly (numbers, units, the terms of the pack)');
+  if (!b.guard) issues.push('guard: say what the guard checks (termLabel, units, patterns)');
+  else issues.push(...guardIssues(b.guard));
 
   const names = new Set<string>();
   for (const [i, t] of b.tools.entries()) {
@@ -138,6 +160,28 @@ export function validatePack(input: unknown, allowedHosts: ReadonlySet<string>):
       if (url.username || url.password) issues.push(`${at}.handler.url: no credentials in the URL; store them as a secret`);
       if (t.handler.auth === 'bearer' && url.protocol !== 'https:' && !LOCAL.has(url.hostname)) issues.push(`${at}.handler: a bearer token only over https`);
     }
+  }
+  return issues;
+}
+
+/** Words that already mean something to the guard in some language: a unit cannot reuse one. */
+const NUMBER_WORDS = new Set(Object.values(LANGUAGES).flatMap((l) => [...l.numbers.keys(), ...Object.keys(l.fused)]));
+
+function guardIssues(g: GuardSpec): string[] {
+  const issues: string[] = [];
+  for (const [unit, forms] of Object.entries(g.units)) {
+    for (const f of forms) if (NUMBER_WORDS.has(fold(f))) issues.push(`guard.units.${unit}: "${f}" is a number word; it would never be read as a unit`);
+  }
+  for (const [i, p] of g.patterns.entries()) {
+    let re: RegExp;
+    try {
+      re = new RegExp(p.regex, 'u');
+    } catch (err) {
+      issues.push(`guard.patterns.${i} (${p.name}): not a valid regular expression (${err instanceof Error ? err.message : String(err)})`);
+      continue;
+    }
+    if (re.test('')) issues.push(`guard.patterns.${i} (${p.name}): matches an empty string, so it would match everywhere`);
+    if (p.regex !== fold(p.regex)) issues.push(`guard.patterns.${i} (${p.name}): write it in lower case without accents; it is matched against folded text`);
   }
   return issues;
 }

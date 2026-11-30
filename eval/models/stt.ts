@@ -7,7 +7,12 @@
  * Audio is streamed in real time, as a call would, after half a second of silence so the connection
  * is already open when speech starts.
  */
-import { compare, extract } from '@desk/domain';
+import { BUILT_IN, guardFor } from '@desk/packs';
+
+/** These evals measure the clinic pack. */
+const guard = guardFor(BUILT_IN.clinic!);
+const extract = guard.extract.bind(guard);
+const compare = guard.compare.bind(guard);
 import { inference, stt as sttTypes } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { frames, median, PHRASES, type Phrase, pool, readWav, saveResults, sleep, wer } from './common.ts';

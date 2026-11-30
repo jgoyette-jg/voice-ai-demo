@@ -332,7 +332,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       // Everything below runs in the sentence's span, so the SDK's LLM and voice spans nest inside it.
       return otelContext.with(trace.setSpan(parent, span), async () => {
 
-        if (needsGuard(text, from)) {
+        if (needsGuard(text, from, pack)) {
           // Numbers, doses or medications: the whole translation is checked before a word of it is spoken.
           span.setAttribute('interp.guarded', true);
           const verdict = await guardedTranslate((r) => translateOnce(deps.llm, r), request).finally(() => (stamps.firstToken ??= performance.now()));
@@ -391,10 +391,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
               deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
               report(id, 'empty', null);
             } else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
-            const added = invented(text, from, translation, to);
+            const added = invented(text, from, translation, to, pack);
             if (added.length) {
               deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
-              report(id, 'voiced', 'after', reasonsOf(inventedFindings(text, from, translation, to)));
+              report(id, 'voiced', 'after', reasonsOf(inventedFindings(text, from, translation, to, pack)));
             }
             deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
           }

@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { BUILT_IN, guardFor, keepRule, type PackBody, validatePack, withCurrentFields } from '../src/index.ts';
+
+const clinic = BUILT_IN.clinic!;
+const hosts = new Set<string>();
+const withGuard = (guard: unknown): unknown => ({ ...clinic, guard });
+
+describe('the guard comes from the pack', () => {
+  it("the clinic's guard holds a changed dose and names the medication", () => {
+    const g = guardFor(clinic);
+    const r = g.compare(g.extract('Take 5 mg of warfarin.', 'en'), g.extract('Tome 5 mg de metformina.', 'es'));
+    expect(r.found.map((f) => f.kind)).toEqual(['medication']);
+  });
+
+  it('a version from before packs carried a guard runs with the clinic rules it always had', () => {
+    const { guard: _g, ...old } = clinic;
+    const legacy = { ...old, interpretation: { ...clinic.interpretation, keep: undefined } } as PackBody;
+    const g = guardFor(legacy);
+    expect(g.rules.units.mg).toEqual(clinic.guard!.units.mg);
+    expect(keepRule(legacy)).toBe(clinic.interpretation.keep);
+    expect(withCurrentFields(legacy).guard).toEqual(clinic.guard);
+  });
+});
+
+describe('publishing checks the guard section', () => {
+  it('the built-in clinic passes', () => expect(validatePack(clinic, hosts)).toEqual([]));
+
+  it('a pack must say what its guard checks', () => {
+    const { guard: _g, ...rest } = clinic;
+    expect(validatePack(rest, hosts)).toContain('guard: say what the guard checks (termLabel, units, patterns)');
+  });
+
+  it('refuses a unit that is a number word, and patterns that cannot work', () => {
+    const issues = validatePack(
+      withGuard({
+        termLabel: 'policy term',
+        units: { times: ['once'] },
+        patterns: [
+          { name: 'broken', regex: '(', blocking: true },
+          { name: 'everything', regex: 'x*', blocking: true },
+          { name: 'upper', regex: 'CL\d{6}', blocking: true },
+        ],
+      }),
+      hosts,
+    );
+    expect(issues.join('\n')).toMatch(/"once" is a number word/);
+    expect(issues.join('\n')).toMatch(/broken\): not a valid regular expression/);
+    expect(issues.join('\n')).toMatch(/everything\): matches an empty string/);
+    expect(issues.join('\n')).toMatch(/upper\): write it in lower case/);
+  });
+});

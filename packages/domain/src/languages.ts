@@ -1,0 +1,109 @@
+/**
+ * The languages the desk can work in, and what the guard must know to read numbers in each.
+ *
+ * Which languages a call uses is data (a pack names its pair). How to read "veinticinco" or
+ * "twenty five" is code: adding a language means one entry here, a speech-to-text check, and an eval
+ * with real speakers, never a change elsewhere.
+ */
+
+export interface LanguageSupport {
+  /** How prompts name it. */
+  name: string;
+  /** Spoken number words: "twenty" -> 20. */
+  numbers: Map<string, number>;
+  /** Ordinals, read as numbers only inside a date: "March fourth". */
+  ordinals: Map<string, number>;
+  months: readonly string[];
+  /** The word in "the fourth of March". */
+  dateOf: string;
+  /** The word inside a number: "one hundred and twenty", "treinta y cinco". */
+  and: string;
+  /** Multiplier words outside the number table. */
+  hundred?: string;
+  thousand: string;
+  /** Digit grouping in written numbers: 1,000 in English, 1.000 in Spanish. */
+  thousandsSeparator: ',' | '.';
+  /** Clock fractions after `and`: "dos y media" is 2:30. */
+  clock: Readonly<Record<string, number>>;
+  /** Articles and pronouns that are numbers only when a unit follows: "one", "una". */
+  ambiguous: readonly string[];
+  /** Words carrying a number and a unit of their own: "twice". */
+  fused: Readonly<Record<string, readonly [number, string]>>;
+  negation: RegExp;
+  /** Phrases where a time word is not a quantity: "a la hora de acostarse" is "at bedtime". */
+  notQuantities: readonly string[];
+  /** Units every pack shares, by canonical name: hours, days, a number of times. */
+  units: Readonly<Record<string, readonly string[]>>;
+}
+
+export const table = (pairs: string): Map<string, number> =>
+  new Map(
+    pairs
+      .trim()
+      .split(/\s+/)
+      .map((p): [string, number] => {
+        const [word = '', value = ''] = p.split(':');
+        return [word, Number(value)];
+      }),
+  );
+
+/** Accent-free, lower case: the form every word list here is written in. */
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/’/g, "'").toLowerCase();
+
+export const LANGUAGES = {
+  en: {
+    name: 'English',
+    numbers: table(`
+      zero:0 one:1 two:2 three:3 four:4 five:5 six:6 seven:7 eight:8 nine:9 ten:10 eleven:11 twelve:12
+      thirteen:13 fourteen:14 fifteen:15 sixteen:16 seventeen:17 eighteen:18 nineteen:19 twenty:20
+      thirty:30 forty:40 fifty:50 sixty:60 seventy:70 eighty:80 ninety:90`),
+    ordinals: table(`
+      first:1 second:2 third:3 fourth:4 fifth:5 sixth:6 seventh:7 eighth:8 ninth:9 tenth:10 eleventh:11
+      twelfth:12 thirteenth:13 fourteenth:14 fifteenth:15 sixteenth:16 seventeenth:17 eighteenth:18
+      nineteenth:19 twentieth:20 thirtieth:30`),
+    months: ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'],
+    dateOf: 'of',
+    and: 'and',
+    hundred: 'hundred',
+    thousand: 'thousand',
+    thousandsSeparator: ',',
+    clock: {},
+    ambiguous: ['one'],
+    // ("once" is eleven in Spanish, so this is English only.)
+    fused: { once: [1, 'times'], twice: [2, 'times'] },
+    negation: /\b(not|no|never|don't|doesn't|didn't|isn't|aren't|can't|cannot|won't|shouldn't|without)\b/,
+    notQuantities: ['at times', 'at the same time', 'these days'],
+    units: { hour: ['hour', 'hours'], day: ['day', 'days'], week: ['week', 'weeks'], times: ['times'] },
+  },
+  es: {
+    name: 'Spanish',
+    numbers: table(`
+      cero:0 un:1 uno:1 una:1 dos:2 tres:3 cuatro:4 cinco:5 seis:6 siete:7 ocho:8 nueve:9 diez:10
+      once:11 doce:12 trece:13 catorce:14 quince:15 dieciseis:16 diecisiete:17 dieciocho:18
+      diecinueve:19 veinte:20 veintiun:21 veintiuno:21 veintiuna:21 veintidos:22 veintitres:23
+      veinticuatro:24 veinticinco:25 veintiseis:26 veintisiete:27 veintiocho:28 veintinueve:29
+      treinta:30 cuarenta:40 cincuenta:50 sesenta:60 setenta:70 ochenta:80 noventa:90 cien:100 mil:1000
+      ciento:100 doscientos:200 doscientas:200 trescientos:300 trescientas:300 cuatrocientos:400
+      cuatrocientas:400 quinientos:500 quinientas:500 seiscientos:600 seiscientas:600
+      setecientos:700 setecientas:700 ochocientos:800 ochocientas:800 novecientos:900
+      novecientas:900`),
+    ordinals: table('primero:1'),
+    months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'setiembre', 'octubre', 'noviembre', 'diciembre'],
+    dateOf: 'de',
+    and: 'y',
+    thousand: 'mil',
+    thousandsSeparator: '.',
+    clock: { media: 30, cuarto: 15 },
+    ambiguous: ['un', 'uno', 'una'],
+    fused: {},
+    negation: /\b(no|nunca|jamas|sin|tampoco)\b/,
+    notQuantities: ['a la hora de', 'a veces', 'tal vez', 'de vez en cuando', 'a la vez', 'hoy en dia'],
+    units: { hour: ['hora', 'horas'], day: ['dia', 'dias'], week: ['semana', 'semanas'], times: ['vez', 'veces'] },
+  },
+} as const satisfies Record<string, LanguageSupport>;
+
+export type Lang = keyof typeof LANGUAGES;
+export const LANGS = Object.keys(LANGUAGES) as Lang[];
+export const isLang = (v: unknown): v is Lang => typeof v === 'string' && v in LANGUAGES;
+export const languageName = (lang: Lang): string => LANGUAGES[lang].name;
+export const support = (lang: Lang): LanguageSupport => LANGUAGES[lang];

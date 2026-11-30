@@ -19,13 +19,13 @@ const FOCUS_ACK_MS = 3_000;
 export interface BriefPanelProps {
   call: CallSummary;
   mode?: 'preview' | 'call';
-  /** Pack glossary terms: DoseText marks pack-only ones as 'not dose-checked'. */
-  packTerms?: string[];
+  /** The words the call's guard checks: DoseText marks them. */
+  guardWords?: string[];
   /** Someone else holds the call: shown read-only. */
   readOnlyHolder?: string | null;
 }
 
-export function BriefPanel({ call, mode = 'preview', packTerms = [], readOnlyHolder = null }: BriefPanelProps) {
+export function BriefPanel({ call, mode = 'preview', guardWords = [], readOnlyHolder = null }: BriefPanelProps) {
   const brief = call.brief;
   const ended = call.state === 'ended';
   const titleId = useId();
@@ -101,7 +101,7 @@ export function BriefPanel({ call, mode = 'preview', packTerms = [], readOnlyHol
       ) : (
         <>
           <p className="brief-reason">
-            <DoseText text={brief.reason} packTerms={packTerms} />
+            <DoseText text={brief.reason} guardWords={guardWords} />
           </p>
 
           <div className="brief-section">
@@ -116,7 +116,7 @@ export function BriefPanel({ call, mode = 'preview', packTerms = [], readOnlyHol
                 {brief.facts.map((f, i) => (
                   <li key={`${i}:${f}`} className={fresh.has(f) ? 'is-new' : undefined}>
                     <span className="brief-fact-text">
-                      <DoseText text={f} packTerms={packTerms} />
+                      <DoseText text={f} guardWords={guardWords} />
                     </span>
                     {fresh.has(f) && <NewChip />}
                   </li>

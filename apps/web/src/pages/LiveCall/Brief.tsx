@@ -36,8 +36,8 @@ function BriefBody({ callId, brief, headingId }: { callId: string; brief: Brief 
   const facts = brief?.facts ?? [];
   const { fresh, markSeen } = useNewFacts(callId, facts);
   const [ticks, setTick] = useTicks(callId);
-  // Pack-only glossary terms are marked 'not dose-checked' (DoseMark), as on the queue preview.
-  const { packTerms } = usePackInfo();
+  // What the guard checks is marked (DoseText), as on the queue preview.
+  const { guardWords } = usePackInfo();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -68,7 +68,7 @@ function BriefBody({ callId, brief, headingId }: { callId: string; brief: Brief 
       }}
     >
       <p className="lc-brief-reason" id={headingId}>
-        <DoseText text={brief.reason} packTerms={packTerms} />
+        <DoseText text={brief.reason} guardWords={guardWords} />
       </p>
       <div className="lc-brief-facts-head">
         <h2 className="section-label">What the caller said</h2>
@@ -82,7 +82,7 @@ function BriefBody({ callId, brief, headingId }: { callId: string; brief: Brief 
         <ul className="lc-facts">
           {facts.map((f) => (
             <li key={f} className={fresh.has(f) ? 'is-new' : undefined}>
-              {fresh.has(f) && <NewChip />} <DoseText text={f} packTerms={packTerms} />
+              {fresh.has(f) && <NewChip />} <DoseText text={f} guardWords={guardWords} />
             </li>
           ))}
         </ul>

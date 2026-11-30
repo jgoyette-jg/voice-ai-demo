@@ -53,7 +53,7 @@ export function sectionOfPath(path: string): PackSection | 'tools' | null {
   if (head === 'name' || head === 'voices') return 'identity';
   if (head === 'intake') return 'intake';
   if (head === 'interpretation') return 'interpretation';
-  if (head === 'glossary') return 'glossary';
+  if (head === 'glossary' || head === 'guard') return 'glossary';
   if (head === 'outbound') return 'outbound';
   if (head === 'tools') return 'tools';
   return null;

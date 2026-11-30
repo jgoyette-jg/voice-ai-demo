@@ -1,4 +1,4 @@
-import { keyterms, type PackBody } from '@desk/packs';
+import { guardFor, keyterms, type PackBody } from '@desk/packs';
 import { packFor } from './packs.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent } from '@livekit/agents';
@@ -182,8 +182,8 @@ export default defineAgent({
       // The caller's language is detected by the service; the reply needs a target, so a call whose
       // language nobody knows yet is assumed Spanish (the only other language this desk serves).
       const callerLanguage: Lang = known ?? 'es';
-      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000, attempt, onGuardReport: sendGuard });
-      toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000, attempt, onGuardReport: sendGuard });
+      toOperator = s2s({ key, speaker: 'caller', from: () => callerLanguage, to: () => 'en', onCaption: sendCaption, idBase: 1_000_000, attempt, onGuardReport: sendGuard, guard: guardFor(pack.body) });
+      toCustomer = s2s({ key, speaker: 'operator', from: () => 'en', to: () => callerLanguage, onCaption: sendCaption, idBase: 2_000_000, attempt, onGuardReport: sendGuard, guard: guardFor(pack.body) });
     } else if (translating) {
       const m = models(pack.body);
       conversation = new Conversation(known);

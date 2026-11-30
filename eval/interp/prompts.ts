@@ -3,7 +3,12 @@
  * Each variant is an extra system line on the interpreter's own prompt.
  *   tsx --env-file=.env eval/interp/prompts.ts [results file]
  */
-import { compare, extract } from '@desk/domain';
+import { BUILT_IN, guardFor } from '@desk/packs';
+
+/** These evals measure the clinic pack. */
+const guard = guardFor(BUILT_IN.clinic!);
+const extract = guard.extract.bind(guard);
+const compare = guard.compare.bind(guard);
 import { initializeLogger, type llm } from '@livekit/agents';
 import { makeLLM } from '../../apps/interpreter/src/models.ts';
 import { readdirSync, readFileSync } from 'node:fs';

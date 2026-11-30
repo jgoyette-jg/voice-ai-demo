@@ -8,7 +8,12 @@
  * translated audio, which can be negative, since the service speaks while the speaker is still talking.
  *   tsx --env-file=.env eval/interp/s2s.ts
  */
-import { compare, extract } from '@desk/domain';
+import { BUILT_IN, guardFor } from '@desk/packs';
+
+/** These evals measure the clinic pack. */
+const guard = guardFor(BUILT_IN.clinic!);
+const extract = guard.extract.bind(guard);
+const compare = guard.compare.bind(guard);
 import { TranslationSession } from '../../apps/interpreter/src/s2s.ts';
 import { median, readWav, saveResults, sleep, writeWav } from '../models/common.ts';
 import { CASES } from './cases.ts';

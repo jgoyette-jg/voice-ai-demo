@@ -48,13 +48,13 @@ function usePreviewCall(id: string): { call: CallSummary | undefined; fetched: F
   return { call: fromStream ?? (fetched.kind === 'ok' ? fetched.call : undefined), fetched, retry: () => setNonce((n) => n + 1) };
 }
 
-export function CallPreview({ id, onClose, packTerms, inline = false }: { id: string; onClose(): void; packTerms: string[]; inline?: boolean }) {
+export function CallPreview({ id, onClose, guardWords, inline = false }: { id: string; onClose(): void; guardWords: string[]; inline?: boolean }) {
   const { call, fetched, retry } = usePreviewCall(id);
   const stream = useDeskStream();
   const titleId = useId();
 
   let body;
-  if (call) body = <PreviewBody call={call} packTerms={packTerms} />;
+  if (call) body = <PreviewBody call={call} guardWords={guardWords} />;
   else if (!stream.hasSnapshot || fetched.kind === 'loading' || fetched.kind === 'idle') body = <LoadingState label="Loading the call…" />;
   else if (fetched.kind === 'missing')
     body = <ApiMissingState route="GET /api/calls/:id" what="This call is not in the open list, and this API cannot look up a single call yet." />;
@@ -79,7 +79,7 @@ export function CallPreview({ id, onClose, packTerms, inline = false }: { id: st
   );
 }
 
-function PreviewBody({ call, packTerms }: { call: CallSummary; packTerms: string[] }) {
+function PreviewBody({ call, guardWords }: { call: CallSummary; guardWords: string[] }) {
   const { operatorId } = useOperator();
   const stream = useDeskStream();
   const { feature } = useConfig();
@@ -132,7 +132,7 @@ function PreviewBody({ call, packTerms }: { call: CallSummary; packTerms: string
 
       {identityUnconfirmed && <Band tone="neutral" icon="alert" title={IDENTITY_WARNING} live="off" />}
 
-      <BriefPanel call={call} packTerms={packTerms} readOnlyHolder={heldByOther} />
+      <BriefPanel call={call} guardWords={guardWords} readOnlyHolder={heldByOther} />
 
       <div className="preview-action">
         <ClaimButton call={call} size="large" describedBy={notesId} />

@@ -3,6 +3,7 @@
  * memory for the life of the tab (so leaving the Packs area loses nothing) and mirrored to
  * localStorage as a convenience; the page works the same when storage is unavailable.
  */
+import { type PackBody as SchemaBody, withCurrentFields } from '@desk/packs';
 import { useSyncExternalStore } from 'react';
 import { DEMO } from '../../lib/demo/mode.ts';
 import { readJson, STORAGE_KEYS, writeJson } from '../../lib/storage.ts';
@@ -84,7 +85,9 @@ export const getDraft = (id: string) => load(id);
 export const isDirty = (d: Draft | null) => !!d && bodyHash(d.body) !== d.sourceHash;
 
 export function startDraft(id: string, from: { version: number; body: PackBody }, baseVersion: number): Draft {
-  const d: Draft = { v: 1, body: structuredClone(from.body), sourceVersion: from.version, baseVersion, sourceHash: bodyHash(from.body), startedAt: new Date().toISOString(), check: null, acknowledged: [] };
+  // An old version gains the fields added since, set to what it runs with today: not a change.
+  const body = withCurrentFields(from.body as unknown as SchemaBody) as unknown as PackBody;
+  const d: Draft = { v: 1, body: structuredClone(body), sourceVersion: from.version, baseVersion, sourceHash: bodyHash(body), startedAt: new Date().toISOString(), check: null, acknowledged: [] };
   save(id, d);
   return d;
 }

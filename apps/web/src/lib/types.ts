@@ -314,7 +314,8 @@ export interface CaptionMessage {
   language?: string;
   voice?: number;
 }
-export type GuardReasonKind = 'numbers' | 'medication' | 'units' | 'negation';
+/** 'numbers', 'units', 'negation', or a name from the call's pack: its term label ('medication') or an identifier ('claim number'). */
+export type GuardReasonKind = string;
 export interface GuardReason {
   kind: GuardReasonKind;
   heard: string[];

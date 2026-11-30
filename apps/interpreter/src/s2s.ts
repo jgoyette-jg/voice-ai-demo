@@ -1,4 +1,4 @@
-import { compare, extract } from '@desk/domain';
+import type { Guard } from '@desk/domain';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import WebSocket from 'ws';
 import { SAMPLE_RATE } from './bridge.ts';
@@ -206,6 +206,8 @@ export function s2s(opts: {
   onFirstAudio?: () => void;
   /** A segment whose numbers differ, found after it was spoken. */
   onGuardReport?: (g: GuardReport) => void;
+  /** The call's guard, from its pack. */
+  guard: Guard;
 }) {
   const attempt = opts.attempt ?? 0;
   const idOf = (i: number) => captionId(attempt, opts.idBase + i);
@@ -219,7 +221,7 @@ export function s2s(opts: {
       const out = targets[i];
       const from = opts.from();
       if (src === undefined || out === undefined || !from) return;
-      const r = compare(extract(src, from), extract(out, to));
+      const r = opts.guard.compare(opts.guard.extract(src, from), opts.guard.extract(out, to));
       if (r.blocking.length) {
         opts.onCaption({ speaker: opts.speaker, kind: 'flag', language: to, text: `already spoken, not checked first: ${r.blocking.join('; ')}. Read it back.`, id: idOf(i) });
         opts.onGuardReport?.({ captionId: idOf(i), attempt, direction: opts.speaker, outcome: 'voiced', kind: 's2s', reasons: reasonsOf(r.found.filter((f) => f.blocking)) });

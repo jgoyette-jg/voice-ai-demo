@@ -9,7 +9,12 @@
  * cannot see (a misheard dose) still counts.
  *   tsx --env-file=.env eval/interp/run.ts
  */
-import { compare, extract } from '@desk/domain';
+import { BUILT_IN, guardFor } from '@desk/packs';
+
+/** These evals measure the clinic pack. */
+const guard = guardFor(BUILT_IN.clinic!);
+const extract = guard.extract.bind(guard);
+const compare = guard.compare.bind(guard);
 import { initializeLogger, llm, stt as sttTypes } from '@livekit/agents';
 import { makeLLM, makeSTT, modelSource } from '../../apps/interpreter/src/models.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';

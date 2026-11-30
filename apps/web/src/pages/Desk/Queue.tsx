@@ -37,7 +37,7 @@ export function Queue({ previewId, filter }: { previewId: string | null; filter:
   const stream = useDeskStream();
   const claims = useClaims();
   const { feature } = useConfig();
-  const { packTerms } = usePackInfo();
+  const { guardWords } = usePackInfo();
   const narrow = useMediaQuery(NARROW_QUERY);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -164,7 +164,7 @@ export function Queue({ previewId, filter }: { previewId: string | null; filter:
 
   const showAside = previewId !== null && !narrow;
   const previewInList = previewId !== null && groups.some((g) => g.ids.includes(previewId));
-  const preview = previewId ? <CallPreview key={previewId} id={previewId} onClose={closePreview} packTerms={packTerms} inline={narrow} /> : null;
+  const preview = previewId ? <CallPreview key={previewId} id={previewId} onClose={closePreview} guardWords={guardWords} inline={narrow} /> : null;
 
   let list;
   if (!stream.hasSnapshot && stream.stale)

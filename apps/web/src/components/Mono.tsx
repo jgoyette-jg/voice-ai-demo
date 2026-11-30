@@ -2,7 +2,7 @@
  * Numbers, ids, timers, versions, hosts and ms values render in IBM Plex Mono with tabular numbers.
  * DoseText marks doses inside free text; PiiMask is the only way a phone appears.
  */
-import { DEMO_GLOSSARY } from '@desk/domain';
+import { fold, LANGUAGES } from '@desk/domain';
 import { Fragment, type ReactNode } from 'react';
 import { clock, maskPhone, shortId } from '../lib/format.ts';
 import { useNow } from '../lib/time.ts';
@@ -33,46 +33,24 @@ export function PiiMask({ phone }: { phone: string | null | undefined }) {
   );
 }
 
-const UNITS = [
-  'mg', 'mcg', 'ml', 'g', 'kg', 'iu', 'ui',
-  'milligram', 'milligrams', 'miligramo', 'miligramos', 'microgram', 'micrograms', 'microgramo', 'microgramos',
-  'milliliter', 'milliliters', 'mililitro', 'mililitros', 'unit', 'units', 'unidad', 'unidades',
-  'tablet', 'tablets', 'tableta', 'tabletas', 'pill', 'pills', 'pastilla', 'pastillas', 'capsule', 'capsules', 'cápsula', 'cápsulas',
-  'dose', 'doses', 'dosis', 'puff', 'puffs',
-];
-const SPELLED = [
-  'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'twelve', 'fifteen', 'twenty', 'fifty', 'hundred',
-  'uno', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'doce', 'quince', 'veinte', 'cincuenta', 'cien', 'ciento', 'quinientos', 'ochocientos',
-  'twice', 'once',
-];
-const GUARD_TERMS = Object.values(DEMO_GLOSSARY).flat();
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const UNIT_SET = new Set(UNITS.map(fold));
-const SPELLED_SET = new Set(SPELLED.map(fold));
-const GUARD_SET = new Set(GUARD_TERMS.map(fold));
+/** Spoken numbers in every language the desk supports: they are numbers to the guard too. */
+const SPELLED = new Set(Object.values(LANGUAGES).flatMap((l) => [...l.numbers.keys(), ...Object.keys(l.fused)]));
 
 /**
- * Free text with doses marked: digits, units and DEMO_GLOSSARY terms (the guard's own list, from
- * @desk/domain) get DoseMark. Terms only in the pack glossary get a dotted underline and the
- * tooltip 'not dose-checked'.
+ * Free text with what the guard checks marked: digits, spoken numbers, and `guardWords`, the terms and
+ * units of the call's pack (packInfo.ts). Each is held back from speech if a translation changes it.
  */
-export function DoseText({ text, packTerms = [] }: { text: string; packTerms?: string[] }) {
-  const pack = new Set(packTerms.map(fold).filter((t) => !GUARD_SET.has(t)));
+export function DoseText({ text, guardWords = [] }: { text: string; guardWords?: string[] }) {
+  const words = new Set(guardWords.flatMap((w) => fold(w).split(" ")));
   const parts = text.split(/(\d+(?:[.,]\d+)*|[\p{L}’']+)/u);
   return (
     <>
       {parts.map((p, i) => {
         if (!p) return null;
         const f = fold(p);
-        if (/^\d/.test(p) || UNIT_SET.has(f) || SPELLED_SET.has(f) || GUARD_SET.has(f))
+        if (/^\d/.test(p) || SPELLED.has(f) || words.has(f))
           return (
             <span key={i} className="dose-mark">
-              {p}
-            </span>
-          );
-        if (pack.has(f))
-          return (
-            <span key={i} className="dose-mark-pack" title="not dose-checked">
               {p}
             </span>
           );

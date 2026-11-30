@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { compare, extract, isCritical } from '../src/index.ts';
+import { Guard, type GuardRules } from '../src/index.ts';
 
-const check = (en: string, es: string) => compare(extract(en, 'en'), extract(es, 'es'));
+/** The clinic's rules as its pack states them (packages/packs/seed/clinic.json). */
+const CLINIC: GuardRules = {
+  terms: {
+    metformin: ['metformin', 'metformina'],
+    lisinopril: ['lisinopril'],
+    ibuprofen: ['ibuprofen', 'ibuprofeno'],
+    warfarin: ['warfarin', 'warfarina'],
+    insulin: ['insulin', 'insulina'],
+    amoxicillin: ['amoxicillin', 'amoxicilina'],
+  },
+  termLabel: 'medication',
+  units: {
+    mg: ['mg', 'milligram', 'milligrams', 'miligramo', 'miligramos'],
+    mcg: ['mcg', 'microgram', 'micrograms', 'microgramo', 'microgramos'],
+    ml: ['ml', 'milliliter', 'milliliters', 'mililitro', 'mililitros'],
+    tablet: ['tablet', 'tablets', 'pill', 'pills', 'tableta', 'tabletas', 'pastilla', 'pastillas', 'comprimido', 'comprimidos'],
+    unit: ['unit', 'units', 'unidad', 'unidades'],
+  },
+  patterns: [],
+};
+const guard = new Guard(CLINIC);
+const extract = guard.extract.bind(guard);
+const isCritical = guard.critical.bind(guard);
+const check = (en: string, es: string, g = guard) => g.compare(g.extract(en, 'en'), g.extract(es, 'es'));
 
 describe('equivalent across languages', () => {
   it.each([
@@ -82,5 +105,39 @@ describe('time words that are not quantities', () => {
   it('a real change of frequency still blocks', () => {
     expect(check('Take two pills twice a day.', 'Tome dos pastillas dos veces a la semana.').blocking).not.toEqual([]);
     expect(check('Take 2 mg every 8 hours.', 'Tome 2 mg cada 8 días.').blocking).not.toEqual([]);
+  });
+});
+
+describe("a pack's own rules", () => {
+  const claims = new Guard({
+    terms: { deductible: ['deductible', 'deducible'], 'total loss': ['total loss', 'perdida total'] },
+    termLabel: 'policy term',
+    units: { usd: ['dollar', 'dollars', 'dolar', 'dolares', '$'], percent: ['percent', '%', 'por ciento'] },
+    patterns: [{ name: 'claim number', regex: String.raw`cl[- ]?\d{6}`, blocking: true }],
+  });
+
+  it('reads money and percentages the same in both languages', () => {
+    expect(check('Your deductible is $500.', 'Su deducible es de 500 dólares.', claims).blocking).toEqual([]);
+    expect(check('We pay eighty percent.', 'Pagamos el ochenta por ciento.', claims).blocking).toEqual([]);
+  });
+
+  it('"por ciento" is a unit, not the number one hundred', () => {
+    expect(claims.extract('el veinte por ciento', 'es')).toMatchObject({ numbers: ['20'], units: ['percent'] });
+  });
+
+  it("a changed amount or term blocks, and findings use the pack's names", () => {
+    expect(check('We pay eighty percent.', 'Pagamos el ochenta y cinco por ciento.', claims).blocking.length).toBeGreaterThan(0);
+    expect(check('It is a total loss.', 'Es un deducible.', claims).found.map((f) => f.kind)).toEqual(['policy term']);
+  });
+
+  it('an identifier must come through exactly', () => {
+    expect(check('Claim CL-482913 is open.', 'El reclamo CL 482913 está abierto.', claims).blocking).toEqual([]);
+    const changed = check('Claim CL-482913 is open.', 'El reclamo CL-482931 está abierto.', claims);
+    expect(changed.found.map((f) => f.kind)).toContain('claim number');
+    expect(claims.critical(claims.extract('Claim CL-482913.', 'en'))).toBe(true);
+  });
+
+  it('medication names mean nothing to a claims pack', () => {
+    expect(claims.critical(claims.extract('Take warfarin.', 'en'))).toBe(false);
   });
 });

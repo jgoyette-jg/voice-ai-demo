@@ -11,7 +11,7 @@ import { ApiMissingState, Badge, Button, CallLink, type Column, DataTable, Empty
 import { getCallStages, listCallHistory } from '../../lib/api.ts';
 import type { AttentionItem, GuardCounts } from '../../lib/callRoom.ts';
 import { useCallSession } from '../../lib/callSession.tsx';
-import { directionLabel, REASON_WORDS, SENT_TO_INTERPRETER } from '../../lib/derive.ts';
+import { directionLabel, reasonWords, SENT_TO_INTERPRETER } from '../../lib/derive.ts';
 import { formatMs, packPin, plural, shortDate, shortId, timeOfDay } from '../../lib/format.ts';
 import { href } from '../../lib/routes.ts';
 import type { CallSummary, Speaker, StageRow } from '../../lib/types.ts';
@@ -165,7 +165,7 @@ function HeldList({ items, language }: { items: AttentionItem[]; language: strin
       <h3 className="section-label">Held back and no translation, newest first</h3>
       <ul className="ops-held-list">
         {items.slice(0, 20).map((a) => {
-          const kinds = [...new Set(a.held.reasons.map((r) => REASON_WORDS[r.kind]))];
+          const kinds = [...new Set(a.held.reasons.map((r) => reasonWords(r.kind)))];
           return (
             <li key={a.key}>
               <span className="mono">{timeOfDay(a.at, { seconds: true })}</span>

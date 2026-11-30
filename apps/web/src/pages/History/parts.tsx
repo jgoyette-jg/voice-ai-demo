@@ -43,7 +43,7 @@ export function Outcome({ call, events }: { call: CallSummary; events?: CallEven
 export const startedText = (iso: string) => `${shortDate(iso)} ${timeOfDay(iso, { seconds: true })}`;
 
 /** The final brief, always labelled as an unverified AI summary. */
-export function BriefBlock({ brief, packTerms }: { brief: Brief | null; packTerms?: string[] }) {
+export function BriefBlock({ brief, guardWords }: { brief: Brief | null; guardWords?: string[] }) {
   if (!brief)
     return (
       <p className="muted">
@@ -59,7 +59,7 @@ export function BriefBlock({ brief, packTerms }: { brief: Brief | null; packTerm
         <LanguageChip code={brief.language} />
       </p>
       <p className="hx-brief-reason">
-        <DoseText text={brief.reason} {...(packTerms ? { packTerms } : {})} />
+        <DoseText text={brief.reason} {...(guardWords ? { guardWords } : {})} />
       </p>
       {brief.facts.length > 0 && (
         <>
@@ -67,7 +67,7 @@ export function BriefBlock({ brief, packTerms }: { brief: Brief | null; packTerm
           <ul className="hx-list">
             {brief.facts.map((f, i) => (
               <li key={i}>
-                <DoseText text={f} {...(packTerms ? { packTerms } : {})} />
+                <DoseText text={f} {...(guardWords ? { guardWords } : {})} />
               </li>
             ))}
           </ul>

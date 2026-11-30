@@ -223,11 +223,6 @@
   text-decoration: underline 1px var(--line-strong);
   text-underline-offset: 3px;
 }
-.dose-mark-pack {
-  text-decoration: underline dotted 1px var(--ink-muted);
-  text-underline-offset: 3px;
-  cursor: help;
-}
 
 /* ---- Connection chip, name menu ---- */
 .conn-chip {

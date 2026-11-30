@@ -301,7 +301,8 @@ export interface ParsedHeld {
   translated?: string;
 }
 
-const REASON = /(numbers|medication|units): heard \[([^\]]*)\], translated \[([^\]]*)\]/g;
+/** `<kind>: heard [..], translated [..]`; a kind may be a pack's own name, with spaces ('claim number'). */
+const REASON = /([a-z][a-z ]{0,39}): heard \[([^\]]*)\], translated \[([^\]]*)\]/g;
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 /**
@@ -325,14 +326,15 @@ export function parseHeld(text: string): ParsedHeld {
   return { kind: 'dose', reasons, ...(heard !== undefined ? { heard } : {}), ...(translated !== undefined ? { translated } : {}) };
 }
 
-export const REASON_WORDS: Record<HeldReason['kind'], string> = {
+const KNOWN_REASONS: Record<string, string> = {
   numbers: 'Numbers differ',
-  medication: 'Medication differs',
   units: 'Units differ',
   negation: 'Negation may differ',
   service: 'No translation',
   other: 'Check',
 };
+/** A held reason in words. Kinds other than these come from the call's pack: 'medication', 'claim number'. */
+export const reasonWords = (kind: HeldReason['kind']): string => KNOWN_REASONS[kind] ?? `${kind[0]?.toUpperCase() ?? ''}${kind.slice(1)} differs`;
 
 /** The direction sentence on a held card (copyGuidelines 3). */
 export function heldDirectionSentence(speaker: Speaker, callerLanguage: string | null | undefined = 'es'): string {
@@ -355,7 +357,7 @@ export function heldAnnouncement(speaker: Speaker, held: ParsedHeld): string {
   const who = speaker === 'operator' ? 'your sentence to the caller' : 'caller sentence';
   if (held.kind === 'service') return `Not spoken, ${who}: no translation came back.`;
   const first = held.reasons[0];
-  const what = first ? REASON_WORDS[first.kind].toLowerCase() : 'check';
+  const what = first ? reasonWords(first.kind).toLowerCase() : 'check';
   const values = held.heard && held.translated ? `, ${held.heard} versus ${held.translated}` : '';
   return `Not spoken, ${who}: ${what}${values}.`;
 }

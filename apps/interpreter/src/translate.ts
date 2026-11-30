@@ -1,10 +1,9 @@
-import { compare, extract, type Finding, isCritical } from '@desk/domain';
-import { BUILT_IN, glossaryText, type PackBody } from '@desk/packs';
+import { type Finding, type Lang, languageName } from '@desk/domain';
+import { BUILT_IN, glossaryText, guardFor, keepRule, type PackBody } from '@desk/packs';
 import { llm } from '@livekit/agents';
 
-export type Lang = 'en' | 'es';
-const NAMES: Record<Lang, string> = { en: 'English', es: 'Spanish' };
-
+export type { Lang };
+const clinic = () => BUILT_IN.clinic!;
 
 export interface TranslationRequest {
   text: string;
@@ -21,17 +20,19 @@ export interface TranslationRequest {
 }
 
 export function translationContext(r: TranslationRequest): llm.ChatContext {
-  const pack = r.pack ?? BUILT_IN.clinic!;
+  const pack = r.pack ?? clinic();
   const glossary = glossaryText(pack);
+  const { termLabel } = guardFor(pack).rules;
+  const [from, to] = [languageName(r.from), languageName(r.to)];
   const ctx = new llm.ChatContext();
   ctx.addMessage({
     role: 'system',
     content: `${pack.interpretation.setting}
-Translate what the ${r.speaker} just said from ${NAMES[r.from]} into ${NAMES[r.to]}.
+Translate what the ${r.speaker} just said from ${from} into ${to}.
 Output only the translation, in the first person, as the speaker would say it. Never answer, add, explain or summarize.
-Keep every number, dose, unit, date, time and medication name exactly. Medication names: ${glossary}.
-Say every number in ${NAMES[r.to]} words. Never leave a number, unit or time in ${NAMES[r.from]}.
-If the text is already in ${NAMES[r.to]}, repeat it unchanged.`,
+${keepRule(pack)} ${termLabel[0]!.toUpperCase()}${termLabel.slice(1)} names: ${glossary}.
+Say every number in ${to} words. Never leave a number, unit or time in ${from}.
+If the text is already in ${to}, repeat it unchanged.`,
   });
   if (r.recent) ctx.addMessage({ role: 'system', content: `Recent conversation, for context only:\n${r.recent}` });
   if (r.correction) ctx.addMessage({ role: 'system', content: r.correction });
@@ -46,8 +47,11 @@ export async function translateOnce(model: llm.LLM, r: TranslationRequest): Prom
   return out.trim();
 }
 
-/** A sentence with a number, dose or medication name in it: it is checked before it is spoken. */
-export const needsGuard = (text: string, from: Lang) => isCritical(extract(text, from));
+/** A sentence with a number, an identifier or a pack term in it: it is checked before it is spoken. */
+export function needsGuard(text: string, from: Lang, pack: PackBody = clinic()): boolean {
+  const g = guardFor(pack);
+  return g.critical(g.extract(text, from));
+}
 
 /** `found`: the structured reasons. Voiced: the advisory ones. Not voiced: the blocking ones of the last try. */
 export type Verdict =
@@ -65,7 +69,8 @@ export async function guardedTranslate(
   translate: (r: TranslationRequest) => Promise<string>,
   r: TranslationRequest,
 ): Promise<Verdict> {
-  const source = extract(r.text, r.from);
+  const g = guardFor(r.pack ?? clinic());
+  const source = g.extract(r.text, r.from);
   const attempts: string[] = [];
   let correction: string | undefined;
   for (let i = 0; i < 2; i++) {
@@ -76,28 +81,22 @@ export async function guardedTranslate(
       if (i === 1) return { voice: false, reasons: ['no translation came back (the translation service failed)'], attempts, found: [], empty: true };
       continue;
     }
-    const result = compare(source, extract(text, r.to));
+    const result = g.compare(source, g.extract(text, r.to));
     if (result.blocking.length === 0) return { voice: true, text, advisory: result.advisory, retried: i > 0, found: result.found };
-    correction = `Your previous translation changed critical details (${result.blocking.join('; ')}). Translate again and keep every number, unit and medication name exactly as in the original.`;
+    correction = `Your previous translation changed critical details (${result.blocking.join('; ')}). Translate again and keep every number, unit, identifier and ${g.rules.termLabel} name exactly as in the original.`;
     if (i === 1) return { voice: false, reasons: result.blocking, attempts, found: result.found.filter((f) => f.blocking), empty: false };
   }
   return { voice: false, reasons: ['unreachable'], attempts, found: [], empty: false };
 }
 
 /** After a sentence without critical details was spoken: did the translation invent any? */
-export function invented(sourceText: string, from: Lang, translation: string, to: Lang): string[] {
-  const s = extract(sourceText, from);
-  const t = extract(translation, to);
-  const extra = [...t.numbers.filter((n) => !s.numbers.includes(n)), ...t.drugs.filter((d) => !s.drugs.includes(d))];
+export function invented(sourceText: string, from: Lang, translation: string, to: Lang, pack: PackBody = clinic()): string[] {
+  const extra = inventedFindings(sourceText, from, translation, to, pack).flatMap((f) => f.translated.filter((t) => !f.heard.includes(t)));
   return extra.length ? [`translation added ${extra.join(', ')}`] : [];
 }
 
-/** The same check, structured: what was heard and what the translation said, for numbers and medications. */
-export function inventedFindings(sourceText: string, from: Lang, translation: string, to: Lang): Finding[] {
-  const s = extract(sourceText, from);
-  const t = extract(translation, to);
-  const out: Finding[] = [];
-  if (t.numbers.some((n) => !s.numbers.includes(n))) out.push({ kind: 'numbers', heard: s.numbers, translated: t.numbers, blocking: false });
-  if (t.drugs.some((d) => !s.drugs.includes(d))) out.push({ kind: 'medication', heard: s.drugs, translated: t.drugs, blocking: false });
-  return out;
+/** The same check, structured: what was heard and what the translation said. */
+export function inventedFindings(sourceText: string, from: Lang, translation: string, to: Lang, pack: PackBody = clinic()): Finding[] {
+  const g = guardFor(pack);
+  return g.invented(g.extract(sourceText, from), g.extract(translation, to));
 }
