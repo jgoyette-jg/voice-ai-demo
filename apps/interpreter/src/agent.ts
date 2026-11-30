@@ -2,6 +2,7 @@ import { keyterms, type PackBody } from '@desk/packs';
 import { packFor } from './packs.ts';
 import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent } from '@livekit/agents';
+import { context as otelContext } from '@opentelemetry/api';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
 import { initTelemetry, startTelemetry } from './otel.ts';
@@ -63,6 +64,9 @@ export default defineAgent({
     void packFor().catch(() => {}); // the active pack, fetched before any call needs it
   },
   entry: async (ctx: JobContext) => {
+    // The job's trace context, taken while the SDK still has it active: sentences are interpreted from
+    // room callbacks that do not carry it, and without it each sentence was a trace of its own.
+    const jobTrace = otelContext.active();
     const room = ctx.room;
     const job: Assignment | undefined = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : undefined;
     const desk = job?.callId ? deskClient() : undefined;
@@ -210,6 +214,7 @@ export default defineAgent({
         onGuardReport: sendGuard,
         onPlayback: sendPlayback,
         onLanguage: () => sendSession(),
+        traceContext: jobTrace,
       };
       toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
         speaker: 'caller',

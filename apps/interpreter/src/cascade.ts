@@ -1,6 +1,6 @@
 import { type llm, stt as sttTypes, telemetry, type tts as ttsTypes } from '@livekit/agents';
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
-import { context as otelContext, trace } from '@opentelemetry/api';
+import { type Context, context as otelContext, trace } from '@opentelemetry/api';
 import { BUILT_IN, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
 import { type GuardReport, type Playback, captionId, reasonsOf } from './topics.ts';
@@ -127,6 +127,8 @@ export interface CascadeDeps {
   voices?: Voices;
   /** The call's pack: how the prompt names each side, the setting, the glossary. */
   pack?: PackBody;
+  /** The job's trace context: each sentence's span is its child, however the sentence loop was started. */
+  traceContext?: Context;
   stt: () => sttTypes.STT;
   llm: llm.LLM;
   tts: (language: Lang) => ttsTypes.TTS;
@@ -325,9 +327,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         recent: deps.conversation.recent(),
       };
       deps.conversation.add(dir.speaker, text);
-      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
+      const parent = deps.traceContext ?? otelContext.active();
+      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', context: parent, attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
       // Everything below runs in the sentence's span, so the SDK's LLM and voice spans nest inside it.
-      return otelContext.with(trace.setSpan(otelContext.active(), span), async () => {
+      return otelContext.with(trace.setSpan(parent, span), async () => {
 
         if (needsGuard(text, from)) {
           // Numbers, doses or medications: the whole translation is checked before a word of it is spoken.

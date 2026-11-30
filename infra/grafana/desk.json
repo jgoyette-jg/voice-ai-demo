@@ -2,29 +2,68 @@
   "uid": "call-desk",
   "title": "Call desk: interpretation",
   "description": "Per-sentence delay by stage, dose-guard decisions, and recent agent traces. Each call runs in its own short-lived process with its own series, so totals sum each series' highest value over the range (max_over_time) rather than using increase(), which drops a new series' first sample. Content is stripped from spans (allowPii false).",
-  "tags": ["call-desk"],
+  "tags": [
+    "call-desk"
+  ],
   "timezone": "browser",
   "refresh": "10s",
-  "time": { "from": "now-3h", "to": "now" },
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
   "schemaVersion": 39,
   "panels": [
     {
       "id": 1,
       "type": "stat",
       "title": "Sentences interpreted",
-      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [{ "refId": "A", "expr": "sum(max_over_time(interpreter_stage_duration_milliseconds_count{stage=\"total\"}[$__range]))", "instant": true }],
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "none", "graphMode": "none" },
-      "fieldConfig": { "defaults": { "decimals": 0 } }
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(max_over_time(interpreter_stage_duration_milliseconds_count{stage=\"total\"}[$__range]))",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        }
+      }
     },
     {
       "id": 2,
       "type": "stat",
       "title": "End of speech to translation, median",
       "description": "Each sentence, from the end of the speaker's speech to the listener hearing the translation start.",
-      "gridPos": { "x": 6, "y": 0, "w": 9, "h": 5 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 9,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -33,26 +72,77 @@
           "instant": true
         }
       ],
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "none", "graphMode": "none", "textMode": "value_and_name" },
-      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0 } }
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0
+        }
+      }
     },
     {
       "id": 3,
       "type": "piechart",
       "title": "Dose guard decisions",
       "description": "Sentences with a number, unit or medication: spoken, spoken after one retry, or held back.",
-      "gridPos": { "x": 15, "y": 0, "w": 9, "h": 10 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [{ "refId": "A", "expr": "sum by (outcome) (max_over_time(interpreter_guard_decisions_total[$__range]))", "legendFormat": "{{outcome}}", "instant": true }],
-      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "pieType": "donut", "legend": { "displayMode": "list", "placement": "right", "values": ["value"] } }
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 9,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (max_over_time(interpreter_guard_decisions_total[$__range]))",
+          "legendFormat": "{{outcome}}",
+          "instant": true
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "pieType": "donut",
+        "legend": {
+          "displayMode": "list",
+          "placement": "right",
+          "values": [
+            "value"
+          ]
+        }
+      }
     },
     {
       "id": 4,
       "type": "bargauge",
       "title": "Where the time goes: median per stage",
       "description": "stt: speech-to-text final after speech ends. commit: waiting for the sentence to end. llm: translation to first token. tts: first token to first audio. queue: waiting behind earlier sentences.",
-      "gridPos": { "x": 0, "y": 5, "w": 15, "h": 5 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 15,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -61,15 +151,38 @@
           "instant": true
         }
       ],
-      "options": { "orientation": "horizontal", "displayMode": "basic", "reduceOptions": { "calcs": ["lastNotNull"] } },
-      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0, "min": 0, "max": 2000 } }
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "min": 0,
+          "max": 2000
+        }
+      }
     },
     {
       "id": 5,
       "type": "timeseries",
       "title": "End of speech to translation, p50 and p95 over time",
-      "gridPos": { "x": 0, "y": 10, "w": 24, "h": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -82,16 +195,83 @@
           "legendFormat": "p95"
         }
       ],
-      "fieldConfig": { "defaults": { "unit": "ms", "custom": { "spanNulls": true, "pointSize": 4, "showPoints": "always" } } }
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "spanNulls": true,
+            "pointSize": 4,
+            "showPoints": "always"
+          }
+        }
+      }
     },
     {
       "id": 6,
       "type": "table",
       "title": "Recent agent traces (click a trace to open its spans)",
-      "description": "desk-intake: the AI intake's session (turns, LLM, voice, tools). desk-interpreter: one trace per interpreted sentence, with its LLM and voice requests nested inside.",
-      "gridPos": { "x": 0, "y": 18, "w": 24, "h": 10 },
-      "datasource": { "type": "tempo", "uid": "tempo" },
-      "targets": [{ "refId": "A", "queryType": "traceql", "query": "{resource.service.name=~\"desk-.*\"}", "limit": 30, "tableType": "traces" }]
+      "description": "desk-intake: the AI intake's session (turns, LLM, voice, tools). desk-interpreter: one trace per interpreter on a call, each sentence a span inside it with its LLM and voice requests nested. Every span carries call.id: use the Call id box for one call.",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{resource.service.name=~\"desk-.*\"}",
+          "limit": 30,
+          "tableType": "traces"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "One call: every trace (enter a call id in the box above)",
+      "description": "Every trace whose spans carry this call.id: the AI intake (and its return if the call went back to the queue) and each interpreter that served it. Click a trace to open its spans. Empty until a call id is entered.",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{ span.call.id = \"${call}\" }",
+          "limit": 50,
+          "tableType": "traces"
+        }
+      ]
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "textbox",
+        "name": "call",
+        "label": "Call id",
+        "description": "A call id from the desk (History, or the call screen). Leave empty for none.",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [],
+        "hide": 0
+      }
+    ]
+  }
 }

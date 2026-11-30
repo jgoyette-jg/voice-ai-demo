@@ -47,8 +47,17 @@ export function initTelemetry(service: string): Telemetry {
  * `attributes` (the call's id and room) go on every span started after this call.
  */
 export function startTelemetry(service: string, attributes: Record<string, string>): Telemetry {
+  setCallAttributes(attributes);
+  const t = initTelemetry(service);
+  // Processes are reused for later calls: once this call's spans are flushed, stop labelling new spans
+  // with its id. Work between calls (a greeting prerendered for a newly published pack) was being filed
+  // under whichever call the process served last.
+  return { ...t, shutdown: async () => { await t.shutdown(); setCallAttributes({}); } };
+}
+
+function setCallAttributes(attributes: Record<string, string>): void {
+  for (const k of Object.keys(callAttributes)) delete callAttributes[k];
   Object.assign(callAttributes, attributes);
-  return initTelemetry(service);
 }
 
 function setUp(service: string): Telemetry {

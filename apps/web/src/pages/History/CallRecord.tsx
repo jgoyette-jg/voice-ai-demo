@@ -4,6 +4,7 @@
  * card 'Conversation text is not stored (by design).' is always on the page.
  */
 import { Badge, Band, Button, Chip, EmptyState, ErrorState, ApiMissingState, IconButton, LinkButton, LoadingState, Mono, Page, PageHeader, Panel, PiiMask, Tabs, type TabDef, Icon, useToast } from '../../components/index.ts';
+import { callTracesUrl } from '../../lib/grafana.ts';
 import { getCall, getCallEvents, getCallStages, getCallToolCalls, getOutboundJob, listCallbacks, listOutboundJobs } from '../../lib/api.ts';
 import { deriveOutboundStatus, languageLabel, languagePair, OUTBOUND_REASON_WORDS } from '../../lib/derive.ts';
 import { shortId } from '../../lib/format.ts';
@@ -186,6 +187,11 @@ function RecordHeader({ call, events }: { call: CallSummary; events: CallEventRo
           </span>
         }
         subtitle={ROOM_NOTE}
+        actions={
+          <LinkButton href={callTracesUrl(call.id)} target="_blank" rel="noopener noreferrer" variant="outline" icon="external">
+            Traces in Grafana<span className="visually-hidden"> (opens in a new tab)</span>
+          </LinkButton>
+        }
       />
       <Panel className="hx-head-panel">
         <KeyFacts

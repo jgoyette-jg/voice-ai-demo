@@ -5,7 +5,7 @@
  */
 import type { AdminHealth, CheckStatus, HealthCheck, PreflightResult, StageRow, WorkerInfo } from '../../lib/types.ts';
 
-export const GRAFANA_URL = 'http://127.0.0.1:3000/d/call-desk';
+export { GRAFANA_DASHBOARD as GRAFANA_URL } from '../../lib/grafana.ts';
 /** apps/api/src/shared.ts DRAIN_TTL_S: a drain stands for one hour, then lapses. */
 export const DRAIN_HOURS = 1;
 export const PRIVACY_NOTE = 'No conversation content is shown here.';
