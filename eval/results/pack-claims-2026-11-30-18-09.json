@@ -1,0 +1,120 @@
+{
+  "pack": "claims",
+  "version": 0,
+  "models": "direct",
+  "passed": false,
+  "report": [
+    {
+      "id": "es01",
+      "passed": true,
+      "translation": "My policy number is POL-284913.",
+      "retried": false,
+      "ms": 894
+    },
+    {
+      "id": "es02",
+      "passed": true,
+      "translation": "I already have a claim, the number is CL-552018.",
+      "retried": false,
+      "ms": 627
+    },
+    {
+      "id": "es03",
+      "passed": true,
+      "translation": "The accident was on March twelve, around five in the afternoon.",
+      "retried": false,
+      "ms": 685
+    },
+    {
+      "id": "es04",
+      "passed": true,
+      "translation": "The shop gave me an estimate of two thousand four hundred dollars.",
+      "retried": false,
+      "ms": 718
+    },
+    {
+      "id": "es05",
+      "passed": true,
+      "translation": "Is my deductible five hundred or one thousand dollars?",
+      "retried": false,
+      "ms": 700
+    },
+    {
+      "id": "es06",
+      "passed": true,
+      "translation": "The adjuster still hasn’t come to see the roof.",
+      "retried": false,
+      "ms": 610
+    },
+    {
+      "id": "es07",
+      "passed": true,
+      "translation": "The other driver said he had collision coverage.",
+      "retried": false,
+      "ms": 629
+    },
+    {
+      "id": "es08",
+      "passed": true,
+      "translation": "Thank you, I’ll wait for your call.",
+      "retried": false,
+      "ms": 651
+    },
+    {
+      "id": "en01",
+      "passed": true,
+      "translation": "Su deducible es de quinientos dólares, y nosotros cubrimos el ochenta por ciento del resto.",
+      "retried": false,
+      "ms": 802
+    },
+    {
+      "id": "en02",
+      "passed": true,
+      "translation": "Su número de reclamo es CL-731045.",
+      "retried": false,
+      "ms": 972
+    },
+    {
+      "id": "en03",
+      "passed": true,
+      "translation": "El ajustador vendrá el martes a las diez de la mañana.",
+      "retried": false,
+      "ms": 979
+    },
+    {
+      "id": "en04",
+      "passed": true,
+      "translation": "El carro es una pérdida total, así que pagamos su valor menos el deducible.",
+      "retried": false,
+      "ms": 991
+    },
+    {
+      "id": "en05",
+      "passed": true,
+      "translation": "Su auto de alquiler está cubierto por hasta treinta días, a cuarenta dólares por día.",
+      "retried": false,
+      "ms": 895
+    },
+    {
+      "id": "en06",
+      "passed": true,
+      "translation": "Por favor, envíenos dos fotos del daño y el presupuesto de la reparación.",
+      "retried": false,
+      "ms": 858
+    },
+    {
+      "id": "en07",
+      "passed": true,
+      "translation": "Su prima no cambiará debido a este reclamo.",
+      "retried": false,
+      "ms": 993
+    },
+    {
+      "id": "en08",
+      "passed": false,
+      "why": "numbers: heard [12, 1250.5], translated [12, NaN]",
+      "translation": "La estimación fue de $1,250.50, y el taller está a doce millas de distancia.",
+      "ms": 1608
+    }
+  ]
+}

@@ -116,6 +116,13 @@ describe("a pack's own rules", () => {
     patterns: [{ name: 'claim number', regex: String.raw`cl[- ]?\d{6}`, blocking: true }],
   });
 
+  it('amounts with cents, written the way each language groups digits', () => {
+    expect(check('The repair is $1,250.50.', 'La reparación cuesta 1.250,50 dólares.', claims).blocking).toEqual([]);
+    expect(check('The repair is $1,250.50.', 'La reparación cuesta 1.205,50 dólares.', claims).blocking.length).toBeGreaterThan(0);
+    // Found by eval:pack claims: the model kept the English form inside its Spanish sentence.
+    expect(check('The estimate was $1,250.50.', 'La estimación fue de $1,250.50.', claims).blocking).toEqual([]);
+  });
+
   it('reads money and percentages the same in both languages', () => {
     expect(check('Your deductible is $500.', 'Su deducible es de 500 dólares.', claims).blocking).toEqual([]);
     expect(check('We pay eighty percent.', 'Pagamos el ochenta por ciento.', claims).blocking).toEqual([]);

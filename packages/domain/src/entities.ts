@@ -122,7 +122,7 @@ export class Guard {
         units.push(fused[1]);
         i++;
       } else if (/^\d/.test(tok)) {
-        numbers.push(canonical(parseDigits(tok, L)));
+        numbers.push(written(tok, L));
         i++;
       } else if (L.numbers.has(tok)) {
         const { value, next } = readSpoken(toks, i, L);
@@ -222,11 +222,26 @@ function withoutIdioms(toks: string[], L: LanguageSupport): string[] {
 const inDate = (toks: string[], i: number, L: LanguageSupport) =>
   MONTHS.has(toks[i - 1] ?? '') || (toks[i + 1] === L.dateOf && MONTHS.has(toks[i + 2] ?? ''));
 
+/**
+ * A written number in the language's own grouping: "1,250.50" in English and "1.250,50" in Spanish are
+ * the same amount. Without full thousands groups, either mark is a decimal point ("2,5" and "2.5").
+ */
 function parseDigits(token: string, L: LanguageSupport): number {
   const sep = L.thousandsSeparator;
-  if (new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+$`).test(token)) return Number(token.replaceAll(sep, ''));
+  const dec = sep === ',' ? '.' : ',';
+  if (new RegExp(`^\\d{1,3}(\\${sep}\\d{3})+(\\${dec}\\d+)?$`).test(token)) return Number(token.replaceAll(sep, '').replace(dec, '.'));
+  // Both marks, in either order: the last is the decimal point, in any language. A model sometimes
+  // keeps "$1,250.50" as written inside a Spanish sentence; the amount is still unambiguous.
+  const last = Math.max(token.lastIndexOf(','), token.lastIndexOf('.'));
+  if (token.includes(',') && token.includes('.')) return Number(`${token.slice(0, last).replace(/[.,]/g, '')}.${token.slice(last + 1)}`);
   return Number(token.replace(/,/g, '.'));
 }
+
+/** A written number, canonical; one that cannot be read stays as written, never "NaN". */
+const written = (token: string, L: LanguageSupport) => {
+  const n = parseDigits(token, L);
+  return Number.isFinite(n) ? canonical(n) : token;
+};
 
 /** Reads one spoken number starting at `i`. "twenty five" is one number; "two three" is two. */
 function readSpoken(toks: string[], i: number, L: LanguageSupport): { value: number; next: number } {
