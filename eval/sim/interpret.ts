@@ -5,6 +5,7 @@
  * Needs the interpreter worker running (`pnpm dev`). Talks to LiveKit only; no API, no call record.
  *   tsx --env-file=.env eval/sim/interpret.ts
  */
+import { percentile } from '@desk/domain';
 import { initializeLogger, stt as sttTypes } from '@livekit/agents';
 import { makeSTT } from '../../apps/interpreter/src/models.ts';
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, type RemoteParticipant, type RemoteTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource } from '@livekit/rtc-node';
@@ -182,6 +183,12 @@ try {
   console.error(err);
 } finally {
   console.log(`latency ms: ${JSON.stringify(latencies)}`);
+  // A distribution, not one number (docs/evals.md). Heard: from the end of a speaker's sentence to the
+  // first translated audio at the other end, measured here at the listener. Server: the interpreter's
+  // own stage total per sentence. With a handful of sentences per run, p95 is close to the maximum.
+  const dist = (xs: number[]) => (xs.length ? { n: xs.length, p50: Math.round(percentile(xs, 50)!), p95: Math.round(percentile(xs, 95)!), max: Math.round(Math.max(...xs)) } : { n: 0 });
+  console.log(`heard latency: ${Object.entries(latencies).map(([dir, xs]) => `${dir} ${JSON.stringify(dist(xs))}`).join('  ')}`);
+  console.log(`server stage total: ${JSON.stringify(dist(metrics.filter((m) => m.type === 'stages' && typeof m.total === 'number').map((m) => m.total!)))}`);
   await operator.room.disconnect().catch(() => {});
   await caller.room.disconnect().catch(() => {});
   await rooms.deleteRoom(roomName).catch(() => {});

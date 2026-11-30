@@ -59,6 +59,10 @@ console.log(`pack ${pack.id}@${pack.version}: ${cases.length} sentences, models 
 
 interface CaseResult {
   id: string;
+  from: string;
+  to: string;
+  source: string;
+  reference: string;
   passed: boolean;
   why?: string;
   translation?: string;
@@ -101,7 +105,7 @@ for (const c of cases) {
         ? 'voiced after one retry'
         : undefined;
   const passed = verdict.voice && critical.length === 0;
-  report.push({ id: c.id, passed, ...(why ? { why } : {}), translation, ...(verdict.voice ? { retried: verdict.retried } : {}), ms, chrF: chrF(translation, c.translation), mqm, ...(judgeError ? { judgeError } : {}) });
+  report.push({ id: c.id, from: c.lang, to: c.to, source: c.text, reference: c.translation, passed, ...(why ? { why } : {}), translation, ...(verdict.voice ? { retried: verdict.retried } : {}), ms, chrF: chrF(translation, c.translation), mqm, ...(judgeError ? { judgeError } : {}) });
   const marks = (mqm ?? []).map((e) => `${e.severity}:${e.category}`).join(', ');
   console.log(`  ${passed ? 'ok  ' : verdict.voice ? 'MQM ' : 'HELD'}  ${c.id}  chrF ${chrF(translation, c.translation).toFixed(0).padStart(3)}  ${translation}${marks ? `\n        ${marks}` : ''}${!verdict.voice ? `\n        ${why}` : ''}${judgeError ? `\n        judge failed: ${judgeError}` : ''}`);
 }
@@ -143,7 +147,7 @@ if (!useBuiltIn && api) {
   const res = await fetch(`${api}/internal/packs/${pack.id}/evals`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ version: pack.version, passed, cases: cases.length, failures, report: report.map(({ id, passed, why }) => ({ id, passed, ...(why ? { why: why.slice(0, 500) } : {}) })) }),
+    body: JSON.stringify({ version: pack.version, passed, cases: cases.length, failures, report: report.map(({ id, passed, why }: CaseResult) => ({ id, passed, ...(why ? { why: why.slice(0, 500) } : {}) })) }),
   });
   console.log(res.ok ? `recorded against ${pack.id}@${pack.version}${passed ? ': it can now be enabled on the pack page' : ''}` : `not recorded: ${res.status} ${await res.text()}`);
 }

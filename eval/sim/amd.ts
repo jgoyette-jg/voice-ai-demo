@@ -7,6 +7,7 @@
  */
 import { initializeLogger } from '@livekit/agents';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { intervalWords, percentile, wilson } from '@desk/domain';
 import { Callee, line } from './callee.ts';
 
 initializeLogger({ pretty: false, level: 'error' });
@@ -78,21 +79,31 @@ for (const m of MACHINES) {
   console.log(`machine  ${String(t.outcome).padEnd(11)} expected ${m.expect.padEnd(11)} ${t.outcome === m.expect ? 'ok' : 'WRONG'}  "${m.text.slice(0, 50)}…"  ${t.jobId}`);
 }
 
+// ---- Summary (docs/evals.md). There is no shared AMD benchmark, so the report says exactly what it
+// counts. Convention (Twilio's): a "false machine" is a person the detector called a machine, a "false
+// human" a machine it called a person. "Unknown" is a verdict of uncertain, or none before the timeout.
+const verdictOf = (o: unknown): 'human' | 'machine' | 'unknown' => (o === 'human' ? 'human' : o === 'uncertain' || o === null || o === undefined ? 'unknown' : 'machine');
 const people = results.filter((r) => r.kind === 'person');
-const waits = people.map((r) => r.waitedMs as number | null).filter((w): w is number => w !== null).sort((a, b) => a - b);
-const pct = (p: number) => (waits.length ? waits[Math.min(waits.length - 1, Math.floor(p * waits.length))] : null);
-const summary = {
-  people: people.length,
-  calledHuman: people.filter((r) => r.outcome === 'human').length,
-  calledUncertain: people.filter((r) => r.outcome === 'uncertain').length,
-  calledMachine: people.filter((r) => r.outcome !== 'human' && r.outcome !== 'uncertain').length,
-  waitMedianMs: pct(0.5),
-  waitP90Ms: pct(0.9),
-  waitMaxMs: waits.at(-1) ?? null,
-  machinesRight: results.filter((r) => r.kind === 'machine' && r.outcome === r.expect).length,
-  machines: MACHINES.length,
+const machines = results.filter((r) => r.kind === 'machine');
+const count = (rows: typeof results, v: 'human' | 'machine' | 'unknown') => rows.filter((r) => verdictOf(r.outcome) === v).length;
+const confusion = {
+  person: { human: count(people, 'human'), machine: count(people, 'machine'), unknown: count(people, 'unknown') },
+  machine: { human: count(machines, 'human'), machine: count(machines, 'machine'), unknown: count(machines, 'unknown') },
 };
-console.log('\n', summary);
+const waits = people.map((r) => r.waitedMs as number | null).filter((w): w is number => w !== null);
+const ms = (p: number) => (waits.length ? Math.round(percentile(waits, p)!) : null);
+const summary = {
+  convention: 'false machine = a person called a machine; false human = a machine called a person; unknown = uncertain or no verdict',
+  confusion,
+  peopleRecognized: intervalWords(wilson(confusion.person.human, people.length)),
+  falseMachine: intervalWords(wilson(confusion.person.machine, people.length)),
+  falseHuman: intervalWords(wilson(confusion.machine.human, machines.length)),
+  unknown: intervalWords(wilson(confusion.person.unknown + confusion.machine.unknown, results.length)),
+  machinesRight: `${machines.filter((r) => r.outcome === r.expect).length}/${machines.length} with the expected kind (voicemail, menu)`,
+  // From the end of the person's greeting to the agent's first audio: what a person waits.
+  waitMs: { p50: ms(50), p90: ms(90), p95: ms(95), max: waits.length ? Math.max(...waits) : null, n: waits.length },
+};
+console.log('\n', JSON.stringify(summary, null, 2));
 mkdirSync('eval/results', { recursive: true });
 const file = `eval/results/amd-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
 writeFileSync(file, JSON.stringify({ models: process.env.MODELS ?? 'inference', summary, results }, null, 2));
