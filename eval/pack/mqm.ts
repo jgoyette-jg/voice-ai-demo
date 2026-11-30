@@ -73,6 +73,8 @@ export interface JudgeInput {
   source: string;
   translation: string;
   reference?: string;
+  /** The organization's approved terms per language: the term base, as MQM annotators are given one. */
+  termBase?: string;
 }
 
 export const judgeModel = (env: NodeJS.ProcessEnv = process.env) => env.EVAL_JUDGE_MODEL ?? 'gpt-4.1';
@@ -94,7 +96,14 @@ export async function annotate(i: JudgeInput, env: NodeJS.ProcessEnv = process.e
       temperature: 0,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: RUBRIC.replace('{setting}', i.setting) },
+        {
+          role: 'system',
+          content:
+            RUBRIC.replace('{setting}', i.setting) +
+            (i.termBase
+              ? `\n\nTERM BASE: the organization's approved terminology. A term rendered as listed here is correct, even if another word is also used elsewhere: ${i.termBase}`
+              : ''),
+        },
         { role: 'user', content: user },
       ],
     }),

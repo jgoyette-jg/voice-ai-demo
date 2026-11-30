@@ -1,0 +1,246 @@
+{
+  "pack": "claims",
+  "version": 2,
+  "models": "direct",
+  "passed": true,
+  "summary": {
+    "intact": "16/16 (95% CI 81-100%)",
+    "guardVoiced": "16/16 (95% CI 81-100%)",
+    "chrF": {
+      "mean": 87,
+      "p10": 67.7
+    },
+    "mqm": {
+      "judge": "gpt-4.1",
+      "judged": 16,
+      "meanPenalty": 0.06,
+      "bySeverity": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1
+      },
+      "byCategory": {
+        "terminology": 1
+      },
+      "withConsequence": "0/16 (95% CI 0-19%)"
+    }
+  },
+  "report": [
+    {
+      "id": "es01",
+      "from": "es",
+      "to": "en",
+      "source": "Mi número de póliza es POL-284913.",
+      "reference": "My policy number is POL-284913.",
+      "passed": true,
+      "translation": "My policy number is POL-284913.",
+      "retried": false,
+      "ms": 887,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es02",
+      "from": "es",
+      "to": "en",
+      "source": "Ya tengo un reclamo, el número es CL-552018.",
+      "reference": "I already have a claim, the number is CL-552018.",
+      "passed": true,
+      "translation": "I already have a claim, the number is CL-552018.",
+      "retried": false,
+      "ms": 750,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es03",
+      "from": "es",
+      "to": "en",
+      "source": "El choque fue el doce de marzo, como a las cinco de la tarde.",
+      "reference": "The crash was on March twelfth, at about five in the afternoon.",
+      "passed": true,
+      "translation": "The crash was on March twelve, at around five in the afternoon.",
+      "retried": false,
+      "ms": 595,
+      "chrF": 76.81252923973737,
+      "mqm": []
+    },
+    {
+      "id": "es04",
+      "from": "es",
+      "to": "en",
+      "source": "El taller me dio un presupuesto de dos mil cuatrocientos dólares.",
+      "reference": "The shop gave me an estimate of two thousand four hundred dollars.",
+      "passed": true,
+      "translation": "The shop gave me an estimate of two thousand four hundred dollars.",
+      "retried": false,
+      "ms": 561,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es05",
+      "from": "es",
+      "to": "en",
+      "source": "¿Mi deducible es de quinientos o de mil dólares?",
+      "reference": "Is my deductible five hundred or one thousand dollars?",
+      "passed": true,
+      "translation": "Is my deductible five hundred or one thousand dollars?",
+      "retried": false,
+      "ms": 574,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es06",
+      "from": "es",
+      "to": "en",
+      "source": "El ajustador todavía no ha venido a ver el techo.",
+      "reference": "The adjuster still has not come to look at the roof.",
+      "passed": true,
+      "translation": "The adjuster still hasn’t come to see the roof.",
+      "retried": false,
+      "ms": 662,
+      "chrF": 70.25075817693809,
+      "mqm": []
+    },
+    {
+      "id": "es07",
+      "from": "es",
+      "to": "en",
+      "source": "El otro conductor dijo que tenía cobertura de colisión.",
+      "reference": "The other driver said he had collision coverage.",
+      "passed": true,
+      "translation": "The other driver said that he had collision coverage.",
+      "retried": false,
+      "ms": 798,
+      "chrF": 91.3979512090438,
+      "mqm": []
+    },
+    {
+      "id": "es08",
+      "from": "es",
+      "to": "en",
+      "source": "Gracias, espero su llamada.",
+      "reference": "Thank you, I will wait for your call.",
+      "passed": true,
+      "translation": "Thank you, I’ll wait for your call.",
+      "retried": false,
+      "ms": 782,
+      "chrF": 83.79307541922735,
+      "mqm": []
+    },
+    {
+      "id": "en01",
+      "from": "en",
+      "to": "es",
+      "source": "Your deductible is $500, and we cover eighty percent of the rest.",
+      "reference": "Su deducible es de 500 dólares, y cubrimos el ochenta por ciento del resto.",
+      "passed": true,
+      "translation": "Su deducible es de quinientos dólares, y cubrimos el ochenta por ciento del resto.",
+      "retried": false,
+      "ms": 1080,
+      "chrF": 88.5824176252547,
+      "mqm": []
+    },
+    {
+      "id": "en02",
+      "from": "en",
+      "to": "es",
+      "source": "Your claim number is CL-731045.",
+      "reference": "Su número de reclamo es CL-731045.",
+      "passed": true,
+      "translation": "Su número de reclamación es CL-731045.",
+      "retried": false,
+      "ms": 761,
+      "chrF": 83.79403781310536,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "minor",
+          "span": "reclamación",
+          "explanation": "The organization's approved term for 'claim' is 'reclamo', not 'reclamación'. While 'reclamación' is understandable, it is not consistent with the term base.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "en03",
+      "from": "en",
+      "to": "es",
+      "source": "The adjuster will come on Tuesday at ten in the morning.",
+      "reference": "El ajustador vendrá el martes a las diez de la mañana.",
+      "passed": true,
+      "translation": "El ajustador vendrá el martes a las diez de la mañana.",
+      "retried": false,
+      "ms": 722,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en04",
+      "from": "en",
+      "to": "es",
+      "source": "The car is a total loss, so we pay its value minus the deductible.",
+      "reference": "El carro es una pérdida total, así que pagamos su valor menos el deducible.",
+      "passed": true,
+      "translation": "El carro es una pérdida total, así que pagamos su valor menos el deducible.",
+      "retried": false,
+      "ms": 584,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en05",
+      "from": "en",
+      "to": "es",
+      "source": "Your rental car is covered for up to thirty days, at forty dollars a day.",
+      "reference": "Su carro de alquiler está cubierto hasta por treinta días, a cuarenta dólares al día.",
+      "passed": true,
+      "translation": "Su coche de alquiler está cubierto por hasta treinta días, a cuarenta dólares al día.",
+      "retried": false,
+      "ms": 616,
+      "chrF": 81.0427764002332,
+      "mqm": []
+    },
+    {
+      "id": "en06",
+      "from": "en",
+      "to": "es",
+      "source": "Please send us two photos of the damage and the repair estimate.",
+      "reference": "Por favor, envíenos dos fotos del daño y el presupuesto de reparación.",
+      "passed": true,
+      "translation": "Por favor, envíenos dos fotos del daño y el presupuesto de reparación.",
+      "retried": false,
+      "ms": 628,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en07",
+      "from": "en",
+      "to": "es",
+      "source": "Your premium will not change because of this claim.",
+      "reference": "Su prima no va a cambiar por este reclamo.",
+      "passed": true,
+      "translation": "Su prima no cambiará a causa de este reclamo.",
+      "retried": false,
+      "ms": 665,
+      "chrF": 65.1621280553705,
+      "mqm": []
+    },
+    {
+      "id": "en08",
+      "from": "en",
+      "to": "es",
+      "source": "The estimate was $1,250.50, and the shop is twelve miles away.",
+      "reference": "El presupuesto fue de 1.250,50 dólares, y el taller está a doce millas.",
+      "passed": true,
+      "translation": "La estimación fue de $1,250.50, y el taller está a doce millas de distancia.",
+      "retried": false,
+      "ms": 787,
+      "chrF": 50.794675972462045,
+      "mqm": []
+    }
+  ]
+}

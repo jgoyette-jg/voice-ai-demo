@@ -17,7 +17,7 @@
  * guard cannot see. A sentence passes when the guard would speak it and the judge marks nothing
  * critical.
  */
-import { builtIn, evalsOf, languagesOf, MIN_EVAL_CASES, type Pack } from '@desk/packs';
+import { builtIn, evalsOf, glossaryText, languagesOf, MIN_EVAL_CASES, type Pack } from '@desk/packs';
 import { initializeLogger } from '@livekit/agents';
 import { makeLLM, modelSource } from '../../apps/interpreter/src/models.ts';
 import { guardedTranslate, translateOnce } from '../../apps/interpreter/src/translate.ts';
@@ -90,7 +90,7 @@ for (const c of cases) {
   let mqm: MqmError[] | null = null;
   let judgeError: string | undefined;
   if (withJudge && translation) {
-    mqm = await annotate({ setting: body.interpretation.setting, sourceLanguage: c.lang, targetLanguage: c.to, source: c.text, translation, reference: c.translation }).catch((err: unknown) => {
+    mqm = await annotate({ setting: body.interpretation.setting, sourceLanguage: c.lang, targetLanguage: c.to, source: c.text, translation, reference: c.translation, termBase: glossaryText(body) }).catch((err: unknown) => {
       judgeError = err instanceof Error ? err.message : String(err);
       return null;
     });

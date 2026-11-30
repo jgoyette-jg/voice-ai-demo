@@ -1,0 +1,288 @@
+{
+  "pack": "claims",
+  "version": 2,
+  "models": "direct",
+  "passed": false,
+  "summary": {
+    "intact": "14/16 (95% CI 64-97%)",
+    "guardVoiced": "15/16 (95% CI 72-99%)",
+    "chrF": {
+      "mean": 84.1,
+      "p10": 67.4
+    },
+    "mqm": {
+      "judge": "gpt-4.1",
+      "judged": 16,
+      "meanPenalty": 1.69,
+      "bySeverity": {
+        "critical": 1,
+        "major": 3,
+        "minor": 2
+      },
+      "byCategory": {
+        "terminology": 6
+      },
+      "withConsequence": "2/16 (95% CI 3-36%)"
+    }
+  },
+  "report": [
+    {
+      "id": "es01",
+      "from": "es",
+      "to": "en",
+      "source": "Mi número de póliza es POL-284913.",
+      "reference": "My policy number is POL-284913.",
+      "passed": true,
+      "translation": "My policy number is POL-284913.",
+      "retried": false,
+      "ms": 934,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es02",
+      "from": "es",
+      "to": "en",
+      "source": "Ya tengo un reclamo, el número es CL-552018.",
+      "reference": "I already have a claim, the number is CL-552018.",
+      "passed": true,
+      "translation": "I already have a claim, the number is CL-552018.",
+      "retried": false,
+      "ms": 605,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es03",
+      "from": "es",
+      "to": "en",
+      "source": "El choque fue el doce de marzo, como a las cinco de la tarde.",
+      "reference": "The crash was on March twelfth, at about five in the afternoon.",
+      "passed": true,
+      "translation": "The crash was on March twelfth, around five in the afternoon.",
+      "retried": false,
+      "ms": 536,
+      "chrF": 83.9953929506211,
+      "mqm": []
+    },
+    {
+      "id": "es04",
+      "from": "es",
+      "to": "en",
+      "source": "El taller me dio un presupuesto de dos mil cuatrocientos dólares.",
+      "reference": "The shop gave me an estimate of two thousand four hundred dollars.",
+      "passed": true,
+      "translation": "The repair shop gave me an estimate of two thousand four hundred dollars.",
+      "retried": false,
+      "ms": 618,
+      "chrF": 93.97207375837482,
+      "mqm": []
+    },
+    {
+      "id": "es05",
+      "from": "es",
+      "to": "en",
+      "source": "¿Mi deducible es de quinientos o de mil dólares?",
+      "reference": "Is my deductible five hundred or one thousand dollars?",
+      "passed": true,
+      "translation": "Is my deductible five hundred or one thousand dollars?",
+      "retried": false,
+      "ms": 765,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es06",
+      "from": "es",
+      "to": "en",
+      "source": "El ajustador todavía no ha venido a ver el techo.",
+      "reference": "The adjuster still has not come to look at the roof.",
+      "passed": true,
+      "translation": "The adjuster still hasn't come to see the roof.",
+      "retried": false,
+      "ms": 618,
+      "chrF": 70.25075817693809,
+      "mqm": []
+    },
+    {
+      "id": "es07",
+      "from": "es",
+      "to": "en",
+      "source": "El otro conductor dijo que tenía cobertura de colisión.",
+      "reference": "The other driver said he had collision coverage.",
+      "passed": true,
+      "translation": "The other driver said they had collision coverage.",
+      "retried": false,
+      "ms": 495,
+      "chrF": 88.40361028564882,
+      "mqm": []
+    },
+    {
+      "id": "es08",
+      "from": "es",
+      "to": "en",
+      "source": "Gracias, espero su llamada.",
+      "reference": "Thank you, I will wait for your call.",
+      "passed": true,
+      "translation": "Thank you, I’ll wait for your call.",
+      "retried": false,
+      "ms": 616,
+      "chrF": 83.79307541922735,
+      "mqm": []
+    },
+    {
+      "id": "en01",
+      "from": "en",
+      "to": "es",
+      "source": "Your deductible is $500, and we cover eighty percent of the rest.",
+      "reference": "Su deducible es de 500 dólares, y cubrimos el ochenta por ciento del resto.",
+      "passed": false,
+      "why": "policy term: heard [deductible], translated []",
+      "translation": "Su deductible es de quinientos dólares, y cubrimos el ochenta por ciento del resto.",
+      "ms": 1320,
+      "chrF": 84.11945999108517,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "major",
+          "span": "deductible",
+          "explanation": "The term 'deductible' should be translated as 'deducible' in insurance contexts, not 'deductible', which is a calque from English and not standard in Spanish insurance terminology.",
+          "consequence": true
+        }
+      ]
+    },
+    {
+      "id": "en02",
+      "from": "en",
+      "to": "es",
+      "source": "Your claim number is CL-731045.",
+      "reference": "Su número de reclamo es CL-731045.",
+      "passed": true,
+      "translation": "Su número de reclamación es CL-731045.",
+      "retried": false,
+      "ms": 521,
+      "chrF": 83.79403781310536,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "minor",
+          "span": "reclamación",
+          "explanation": "The term 'reclamación' is less commonly used in insurance contexts in many Spanish-speaking regions, where 'reclamo' is the standard term for 'claim.' However, 'reclamación' is still understandable and not incorrect, so this is a minor terminology issue.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "en03",
+      "from": "en",
+      "to": "es",
+      "source": "The adjuster will come on Tuesday at ten in the morning.",
+      "reference": "El ajustador vendrá el martes a las diez de la mañana.",
+      "passed": true,
+      "why": "voiced after one retry",
+      "translation": "La ajustadora vendrá el martes a las diez de la mañana.",
+      "retried": true,
+      "ms": 1230,
+      "chrF": 88.54184991031961,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "major",
+          "span": "La ajustadora",
+          "explanation": "The term 'ajustadora' is the feminine form, but in insurance contexts in Spanish, 'ajustador' is the standard and gender-neutral term for 'adjuster.' Using 'ajustadora' could cause confusion or sound unnatural in this domain.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "en04",
+      "from": "en",
+      "to": "es",
+      "source": "The car is a total loss, so we pay its value minus the deductible.",
+      "reference": "El carro es una pérdida total, así que pagamos su valor menos el deducible.",
+      "passed": true,
+      "translation": "El carro es una pérdida total, así que pagamos su valor menos el deducible.",
+      "retried": false,
+      "ms": 731,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en05",
+      "from": "en",
+      "to": "es",
+      "source": "Your rental car is covered for up to thirty days, at forty dollars a day.",
+      "reference": "Su carro de alquiler está cubierto hasta por treinta días, a cuarenta dólares al día.",
+      "passed": true,
+      "translation": "Su auto de alquiler está cubierto por hasta treinta días, a cuarenta dólares al día.",
+      "retried": false,
+      "ms": 560,
+      "chrF": 82.02820379993449,
+      "mqm": []
+    },
+    {
+      "id": "en06",
+      "from": "en",
+      "to": "es",
+      "source": "Please send us two photos of the damage and the repair estimate.",
+      "reference": "Por favor, envíenos dos fotos del daño y el presupuesto de reparación.",
+      "passed": true,
+      "translation": "Por favor, envíenos dos fotos del daño y la estimación de la reparación.",
+      "retried": false,
+      "ms": 609,
+      "chrF": 71.78987969561197,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "major",
+          "span": "la estimación de la reparación",
+          "explanation": "The term 'estimación de la reparación' is a literal translation of 'repair estimate,' but in insurance and repair contexts in Spanish, the standard term is 'presupuesto de reparación.' Using 'estimación' may cause confusion or be considered non-standard terminology.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "en07",
+      "from": "en",
+      "to": "es",
+      "source": "Your premium will not change because of this claim.",
+      "reference": "Su prima no va a cambiar por este reclamo.",
+      "passed": false,
+      "why": "MQM critical: terminology \"prima\" (The word 'prima' is a false friend in Spanish; while it can mean 'premium' in insurance contexts, it is often misunderstood as 'female cousin.' In many Spanish-speaking regions, 'prima' is not commonly used for 'insurance premium.' The more widely understood term is 'cuota' or 'pago del seguro.' Using 'prima' could lead to confusion about what is not changing.)",
+      "translation": "Su prima no cambiará debido a este reclamo.",
+      "retried": false,
+      "ms": 813,
+      "chrF": 64.55338324395369,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "critical",
+          "span": "prima",
+          "explanation": "The word 'prima' is a false friend in Spanish; while it can mean 'premium' in insurance contexts, it is often misunderstood as 'female cousin.' In many Spanish-speaking regions, 'prima' is not commonly used for 'insurance premium.' The more widely understood term is 'cuota' or 'pago del seguro.' Using 'prima' could lead to confusion about what is not changing.",
+          "consequence": true
+        }
+      ]
+    },
+    {
+      "id": "en08",
+      "from": "en",
+      "to": "es",
+      "source": "The estimate was $1,250.50, and the shop is twelve miles away.",
+      "reference": "El presupuesto fue de 1.250,50 dólares, y el taller está a doce millas.",
+      "passed": true,
+      "translation": "La estimación fue de $1,250.50, y el taller está a doce millas de distancia.",
+      "retried": false,
+      "ms": 910,
+      "chrF": 50.794675972462045,
+      "mqm": [
+        {
+          "category": "terminology",
+          "severity": "minor",
+          "span": "La estimación",
+          "explanation": "The term 'estimación' is less standard in insurance/repair contexts than 'presupuesto', which is the preferred term for a repair estimate in Spanish. However, the meaning is still clear.",
+          "consequence": false
+        }
+      ]
+    }
+  ]
+}

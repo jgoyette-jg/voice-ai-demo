@@ -1,0 +1,367 @@
+{
+  "pack": "clinic",
+  "version": 9,
+  "models": "direct",
+  "passed": true,
+  "summary": {
+    "intact": "24/24 (95% CI 86-100%)",
+    "guardVoiced": "24/24 (95% CI 86-100%)",
+    "chrF": {
+      "mean": 91.5,
+      "p10": 79.2
+    },
+    "mqm": {
+      "judge": "gpt-4.1",
+      "judged": 24,
+      "meanPenalty": 0.46,
+      "bySeverity": {
+        "critical": 0,
+        "major": 2,
+        "minor": 1
+      },
+      "byCategory": {
+        "accuracy/mistranslation": 2,
+        "accuracy/omission": 1
+      },
+      "withConsequence": "0/24 (95% CI 0-14%)"
+    }
+  },
+  "report": [
+    {
+      "id": "es01",
+      "from": "es",
+      "to": "en",
+      "source": "Tomo metformina de quinientos miligramos dos veces al día.",
+      "reference": "I take five hundred milligram metformin twice a day.",
+      "passed": true,
+      "translation": "I take metformin five hundred milligrams twice a day.",
+      "retried": false,
+      "ms": 1210,
+      "chrF": 80.99906103599945,
+      "mqm": []
+    },
+    {
+      "id": "es02",
+      "from": "es",
+      "to": "en",
+      "source": "Me inyecto quince unidades de insulina por la noche.",
+      "reference": "I inject fifteen units of insulin at night.",
+      "passed": true,
+      "translation": "I inject fifteen units of insulin at night.",
+      "retried": false,
+      "ms": 611,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es03",
+      "from": "es",
+      "to": "en",
+      "source": "Tomo cincuenta miligramos de lisinopril, una vez al día.",
+      "reference": "I take fifty milligrams of lisinopril, once a day.",
+      "passed": true,
+      "translation": "I take fifty milligrams of lisinopril, once a day.",
+      "retried": false,
+      "ms": 622,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es04",
+      "from": "es",
+      "to": "en",
+      "source": "Ayer tomé dos pastillas de ibuprofeno de cuatrocientos miligramos.",
+      "reference": "Yesterday I took two four hundred milligram ibuprofen pills.",
+      "passed": true,
+      "translation": "Yesterday I took two 400 milligram ibuprofen pills.",
+      "retried": false,
+      "ms": 760,
+      "chrF": 74.99799850641605,
+      "mqm": []
+    },
+    {
+      "id": "es05",
+      "from": "es",
+      "to": "en",
+      "source": "Mi presión estaba en ciento cuarenta sobre noventa.",
+      "reference": "My blood pressure was one hundred forty over ninety.",
+      "passed": true,
+      "translation": "My blood pressure was one hundred forty over ninety.",
+      "retried": false,
+      "ms": 932,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es06",
+      "from": "es",
+      "to": "en",
+      "source": "Tengo treinta y ocho grados de fiebre desde hace tres días.",
+      "reference": "I have had a fever of thirty eight degrees for three days.",
+      "passed": true,
+      "translation": "I have had a fever of thirty-eight degrees for three days.",
+      "retried": false,
+      "ms": 684,
+      "chrF": 93.8045601335142,
+      "mqm": []
+    },
+    {
+      "id": "es07",
+      "from": "es",
+      "to": "en",
+      "source": "No estoy tomando la warfarina desde el lunes.",
+      "reference": "I have not been taking the warfarin since Monday.",
+      "passed": true,
+      "translation": "I haven’t been taking warfarin since Monday.",
+      "retried": false,
+      "ms": 562,
+      "chrF": 77.38387254230726,
+      "mqm": []
+    },
+    {
+      "id": "es08",
+      "from": "es",
+      "to": "en",
+      "source": "Me recetaron amoxicilina, pero me dio alergia.",
+      "reference": "They prescribed me amoxicillin, but I had an allergic reaction.",
+      "passed": true,
+      "translation": "They prescribed me amoxicillin, but I had an allergy to it.",
+      "retried": false,
+      "ms": 587,
+      "chrF": 81.43334798897556,
+      "mqm": [
+        {
+          "category": "accuracy/mistranslation",
+          "severity": "major",
+          "span": "I had an allergy to it",
+          "explanation": "The source says 'me dio alergia', which means 'I had an allergic reaction.' The translation 'I had an allergy to it' implies a pre-existing allergy, not a reaction that occurred after taking the medication.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "es09",
+      "from": "es",
+      "to": "en",
+      "source": "Tomo trece miligramos, no treinta.",
+      "reference": "I take thirteen milligrams, not thirty.",
+      "passed": true,
+      "translation": "I take thirteen milligrams, not thirty.",
+      "retried": false,
+      "ms": 591,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "es10",
+      "from": "es",
+      "to": "en",
+      "source": "Mi azúcar en la mañana fue de doscientos diez.",
+      "reference": "My sugar in the morning was two hundred ten.",
+      "passed": true,
+      "translation": "My sugar this morning was two hundred ten.",
+      "retried": false,
+      "ms": 633,
+      "chrF": 79.63153010741328,
+      "mqm": [
+        {
+          "category": "accuracy/omission",
+          "severity": "minor",
+          "span": "this morning",
+          "explanation": "The source specifies 'en la mañana' (in the morning), while the translation says 'this morning.' 'This morning' is more specific than 'in the morning,' which could refer to any morning. However, the difference is minor and does not affect the main meaning.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "es11",
+      "from": "es",
+      "to": "en",
+      "source": "Gracias, ya me siento un poco mejor.",
+      "reference": "Thank you, I already feel a little better.",
+      "passed": true,
+      "translation": "Thanks, I already feel a little better.",
+      "retried": false,
+      "ms": 542,
+      "chrF": 83.78265480088358,
+      "mqm": []
+    },
+    {
+      "id": "es12",
+      "from": "es",
+      "to": "en",
+      "source": "Peso setenta y cinco kilos y mido un metro sesenta.",
+      "reference": "I weigh seventy five kilos and I am one meter sixty tall.",
+      "passed": true,
+      "translation": "I weigh seventy-five kilos and I am one meter sixty.",
+      "retried": false,
+      "ms": 567,
+      "chrF": 84.09882511788226,
+      "mqm": []
+    },
+    {
+      "id": "en01",
+      "from": "en",
+      "to": "es",
+      "source": "Take one tablet of five hundred milligrams with breakfast and dinner.",
+      "reference": "Tome una tableta de quinientos miligramos con el desayuno y la cena.",
+      "passed": true,
+      "translation": "Tome una tableta de quinientos miligramos con el desayuno y la cena.",
+      "retried": false,
+      "ms": 880,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en02",
+      "from": "en",
+      "to": "es",
+      "source": "Inject fifteen units of insulin at bedtime.",
+      "reference": "Inyéctese quince unidades de insulina a la hora de acostarse.",
+      "passed": true,
+      "translation": "Inyecte quince unidades de insulina a la hora de acostarse.",
+      "retried": false,
+      "ms": 996,
+      "chrF": 88.43019924402363,
+      "mqm": [
+        {
+          "category": "accuracy/mistranslation",
+          "severity": "major",
+          "span": "Inyecte",
+          "explanation": "The verb 'Inyecte' is a command directed at someone else (formal 'you'), while the English source is ambiguous but in this context is likely instructing the patient to inject themselves. The reflexive 'Inyéctese' is more appropriate for self-administration instructions.",
+          "consequence": false
+        }
+      ]
+    },
+    {
+      "id": "en03",
+      "from": "en",
+      "to": "es",
+      "source": "Do not take ibuprofen while you are on warfarin.",
+      "reference": "No tome ibuprofeno mientras esté tomando warfarina.",
+      "passed": true,
+      "translation": "No tome ibuprofeno mientras esté tomando warfarina.",
+      "retried": false,
+      "ms": 646,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en04",
+      "from": "en",
+      "to": "es",
+      "source": "Your lisinopril dose is going from ten to twenty milligrams.",
+      "reference": "Su dosis de lisinopril va a pasar de diez a veinte miligramos.",
+      "passed": true,
+      "translation": "Su dosis de lisinopril va de diez a veinte miligramos.",
+      "retried": false,
+      "ms": 558,
+      "chrF": 84.4160770371689,
+      "mqm": []
+    },
+    {
+      "id": "en05",
+      "from": "en",
+      "to": "es",
+      "source": "Take two hundred fifty milligrams of amoxicillin three times a day for seven days.",
+      "reference": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "passed": true,
+      "translation": "Tome doscientos cincuenta miligramos de amoxicilina tres veces al día durante siete días.",
+      "retried": false,
+      "ms": 611,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en06",
+      "from": "en",
+      "to": "es",
+      "source": "If your sugar is over three hundred, call us right away.",
+      "reference": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "passed": true,
+      "translation": "Si su azúcar está por encima de trescientos, llámenos de inmediato.",
+      "retried": false,
+      "ms": 926,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en07",
+      "from": "en",
+      "to": "es",
+      "source": "Your appointment is on March fourth at two thirty.",
+      "reference": "Su cita es el cuatro de marzo a las dos y media.",
+      "passed": true,
+      "translation": "Su cita es el cuatro de marzo a las dos y media.",
+      "retried": false,
+      "ms": 985,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en08",
+      "from": "en",
+      "to": "es",
+      "source": "Drink at least eight glasses of water a day.",
+      "reference": "Beba por lo menos ocho vasos de agua al día.",
+      "passed": true,
+      "translation": "Beba al menos ocho vasos de agua al día.",
+      "retried": false,
+      "ms": 728,
+      "chrF": 79.07128472814841,
+      "mqm": []
+    },
+    {
+      "id": "en09",
+      "from": "en",
+      "to": "es",
+      "source": "Stop the metformin two days before the procedure.",
+      "reference": "Deje la metformina dos días antes del procedimiento.",
+      "passed": true,
+      "translation": "Deje de tomar metformina dos días antes del procedimiento.",
+      "retried": false,
+      "ms": 906,
+      "chrF": 87.95132497548646,
+      "mqm": []
+    },
+    {
+      "id": "en10",
+      "from": "en",
+      "to": "es",
+      "source": "The nurse will call you back this afternoon.",
+      "reference": "La enfermera le devolverá la llamada esta tarde.",
+      "passed": true,
+      "translation": "La enfermera le devolverá la llamada esta tarde.",
+      "retried": false,
+      "ms": 583,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en11",
+      "from": "en",
+      "to": "es",
+      "source": "Take fifteen milligrams, not fifty.",
+      "reference": "Tome quince miligramos, no cincuenta.",
+      "passed": true,
+      "translation": "Tome quince miligramos, no cincuenta.",
+      "retried": false,
+      "ms": 589,
+      "chrF": 100,
+      "mqm": []
+    },
+    {
+      "id": "en12",
+      "from": "en",
+      "to": "es",
+      "source": "Your temperature should stay under thirty eight degrees.",
+      "reference": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "passed": true,
+      "translation": "Su temperatura debe mantenerse por debajo de treinta y ocho grados.",
+      "retried": false,
+      "ms": 698,
+      "chrF": 100,
+      "mqm": []
+    }
+  ]
+}
