@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BUILT_IN } from '@desk/packs';
 import { Outbound } from '../src/outbound.ts';
+import { Packs } from '../src/packs.ts';
 import type { Store } from '../src/store.ts';
 import { testStore } from './db.ts';
 
@@ -74,5 +76,25 @@ describe('dialing', () => {
   it('a voicemail left or a person reached is done', async () => {
     const { callId } = await callingJob();
     expect(await q.settle(callId, 'voicemail', OPEN)).toBe('done');
+  });
+});
+
+describe("a job's pack", () => {
+  it("the gate applies the calling policy of the job's pack", async () => {
+    const packs = new Packs(store.pool);
+    await packs.seed();
+    const body = structuredClone(BUILT_IN.clinic!);
+    body.outbound.policy = 'us-business-hours';
+    await packs.publish('daytime', body);
+    // Drain anything earlier tests left due, so this pass sees only these two.
+    await q.takeDue(new Date('2027-01-01T00:00:00Z'), new Set(), 500);
+    const at = new Date('2026-12-01T13:30:00Z'); // 8:30 in New York
+    const desk = await q.enqueue(await patient(), 'appointment_reminder', at);
+    const daytime = await q.enqueue(await patient(), 'appointment_reminder', at, 'daytime');
+    const r = await q.takeDue(at, allow, 50);
+    expect(r.toCall.map((j) => j.id)).toEqual([desk]);
+    expect(r.toCall[0]!.packId).toBeNull();
+    expect(r.refused).toEqual([expect.objectContaining({ id: daytime, deferred: true })]);
+    expect((await q.job(daytime, at, allow))?.policy).toMatch(/business hours/);
   });
 });

@@ -70,7 +70,9 @@ export default defineAgent({
       callerIdentity = caller.identity;
       if (resume) callId = resume.callId;
       else {
-        const registered = await desk.register(room.name!);
+        // The number the caller dialed (one of ours) picks the pack; it goes to the API and nowhere else.
+        const dialed = caller.attributes['sip.trunkPhoneNumber']?.replace(/[^\d+]/g, '') || undefined;
+        const registered = await desk.register(room.name!, dialed);
         callId = registered?.id;
         pin ??= registered?.pack ?? undefined;
       }

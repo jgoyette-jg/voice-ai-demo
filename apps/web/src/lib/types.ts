@@ -147,7 +147,8 @@ export interface CallbackRequest {
 }
 
 export type OutboundStatusCode = 'due' | 'deferred' | 'retry_scheduled' | 'dispatch_retrying' | 'calling' | 'done' | 'failed' | 'blocked';
-export type OutboundReason = 'appointment_reminder' | 'lab_results_ready';
+/** A key of the job's pack's outbound reasons ('appointment_reminder' for the clinic). */
+export type OutboundReason = string;
 
 /** GET /api/outbound (apps/api/src/outbound.ts OutboundJob) plus Phase 2 fields. Never a phone. */
 export interface OutboundJob {
@@ -189,6 +190,8 @@ export interface QueueOutboundBody {
   consent: boolean;
   doNotCall: boolean;
   reason: OutboundReason;
+  /** The pack its calls use; absent for the desk's. */
+  packId?: string;
 }
 export interface QueueOutboundOk {
   jobId: string;
@@ -215,6 +218,9 @@ export interface PackSummary {
   activeVersion: number;
   versions: number;
   updatedAt: string;
+  /** May take calls (a route, an outbound job): set once its eval passed. */
+  enabled?: boolean;
+  enabledAt?: string | null;
 }
 export interface PackVersionInfo {
   version: number;

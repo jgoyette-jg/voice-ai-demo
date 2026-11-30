@@ -1,15 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { CallEventBody, CallState } from '@desk/domain';
+import type { CallEventBody, CallState, Lang } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
 import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness, type WorkerReport } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
-import type { Packs } from './packs.ts';
+import { PackInvalid, type Packs } from './packs.ts';
 import type { Secrets } from './secrets.ts';
 import { type ApplyResult, type CallQuery, type CallRecord, CallNotFound, type OutboundAttempt, type Store } from './store.ts';
 
 /** What the browser sees of a call. */
+/** How a call arrived, for choosing its pack. The dialed number is used for that and never stored. */
+export interface CallOrigin {
+  /** Our number the caller dialed (inbound). */
+  dialed?: string;
+  /** The pack an outbound job named. */
+  packId?: string;
+}
+
 export interface CallSummary {
   id: string;
   direction: 'inbound' | 'outbound';
@@ -182,10 +190,16 @@ export class Desk {
     return this.outbound !== undefined;
   }
 
-  /** Pins a call to its pack's active version, once; the record is re-read so the pin goes out with it. */
-  private async pinned(call: CallRecord): Promise<CallRecord> {
+  /**
+   * Pins a call to its pack's active version, once; the record is re-read so the pin goes out with it.
+   * The pack: the one an outbound job named, else the one routed to the dialed number, else the desk's.
+   */
+  private async pinned(call: CallRecord, via: CallOrigin = {}): Promise<CallRecord> {
     if (call.pack || !this.packs) return call;
-    await this.packs.store.pin(call.id, this.packs.packId).catch((err: unknown) => console.error(`call ${call.id}: pinning the pack failed`, err));
+    const store = this.packs.store;
+    const routed = via.dialed ? await store.routeFor(via.dialed).catch(() => undefined) : undefined;
+    const id = via.packId ?? routed ?? this.packs.packId;
+    await store.pin(call.id, id).catch((err: unknown) => console.error(`call ${call.id}: pinning the pack failed`, err));
     return this.store.get(call.id);
   }
 
@@ -202,7 +216,7 @@ export class Desk {
       // No phone number in the room name: room names reach logs and traces.
       const room = `call-out-${randomUUID().slice(0, 12)}`;
       try {
-        const call = await this.register(room, 'outbound');
+        const call = await this.register(room, 'outbound', job.packId ? { packId: job.packId } : {});
         await this.outbound.queue.attachCall(job.id, call.id);
         await this.apply(call.id, { type: 'dialing' }, 'dialing');
         await this.lk.dispatchIntake(room, { callId: call.id, outbound: true, language: job.contact.language, ...(call.pack ? { pack: call.pack } : {}) });
@@ -216,10 +230,17 @@ export class Desk {
   }
 
   /** Queues a call to a (synthetic) patient. The gate decides later whether and when it is placed. */
-  async queueOutbound(c: { label: string; phone: string; language: 'en' | 'es'; usState?: string | null; consent: boolean; doNotCall?: boolean; reason: string }) {
+  async queueOutbound(c: { label: string; phone: string; language: Lang; usState?: string | null; consent: boolean; doNotCall?: boolean; reason: string; packId?: string | undefined }) {
     if (!this.outbound) throw new Error('outbound calling is not configured');
+    // A job may only name a pack that takes calls; none named is the desk's own. Its reason must be one
+    // the pack can explain on the phone.
+    if (this.packs) {
+      if (c.packId) await this.packs.store.assertEnabled(c.packId);
+      const pack = await this.packs.store.active(c.packId ?? this.packs.packId);
+      if (!(c.reason in pack.body.outbound.reasons)) throw new PackInvalid([`reason: ${pack.id} has no outbound reason "${c.reason}"`]);
+    }
     const contact = await this.outbound.queue.addContact(c);
-    return { jobId: await this.outbound.queue.enqueue(contact, c.reason, new Date(this.now())) };
+    return { jobId: await this.outbound.queue.enqueue(contact, c.reason, new Date(this.now()), c.packId ?? null) };
   }
 
   async outboundJobs() {
@@ -246,8 +267,8 @@ export class Desk {
   }
 
   /** Called by the intake agent when it answers. Idempotent per room. */
-  async register(room: string, direction: 'inbound' | 'outbound'): Promise<CallSummary> {
-    const call = summarize(await this.pinned(await this.store.createForRoom(direction, room, new Date(this.now()))));
+  async register(room: string, direction: 'inbound' | 'outbound', via: CallOrigin = {}): Promise<CallSummary> {
+    const call = summarize(await this.pinned(await this.store.createForRoom(direction, room, new Date(this.now())), via));
     await this.bus.publish(call);
     return call;
   }

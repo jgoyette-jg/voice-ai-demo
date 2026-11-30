@@ -33,7 +33,7 @@ const desk = new Desk(
   Date.now,
   redisLiveness(redis),
   redisBus(redis, 'desk:calls'),
-  { queue: new Outbound(store.pool), allowlist: dialAllowlist() },
+  { queue: new Outbound(store.pool, defaultPackId()), allowlist: dialAllowlist() },
   { store: packs, packId: defaultPackId() },
   secrets,
 );

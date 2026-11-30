@@ -25,13 +25,13 @@ import {
   issuesByPath,
   useToast,
 } from '../../components/index.ts';
-import { getActivePack, queueOutbound } from '../../lib/api.ts';
+import { getActivePack, listPacks, queueOutbound } from '../../lib/api.ts';
 import { useOnCallLock } from '../../lib/callSession.tsx';
 import { useConfig } from '../../lib/config.tsx';
 import { OUTBOUND_REASON_WORDS } from '../../lib/derive.ts';
 import { href, useRoute } from '../../lib/routes.ts';
 import { serverNow, useNow } from '../../lib/time.ts';
-import type { OutboundReason, Pack } from '../../lib/types.ts';
+import type { OutboundReason, Pack, PackSummary } from '../../lib/types.ts';
 import { estimateGate, PHONE_PATTERN, STATE_NAMES, STATE_OPTIONS } from './callingWindow.ts';
 import { DNC_NOTE } from './JobDetail.tsx';
 import { GATE_ORDER, GateRuleRow } from './status.tsx';
@@ -48,9 +48,27 @@ interface FormState {
   reason: OutboundReason;
   consent: boolean;
   doNotCall: boolean;
+  /** The pack the call speaks for; '' is the desk's. */
+  packId: string;
 }
 
-const PRISTINE: FormState = { label: '', phone: '', language: 'es', usState: '', reason: 'appointment_reminder', consent: false, doNotCall: false };
+const PRISTINE: FormState = { label: '', phone: '', language: 'es', usState: '', reason: '', consent: false, doNotCall: false, packId: '' };
+
+/** The packs a job may name: those that take calls. */
+function useEnabledPacks(): PackSummary[] {
+  const [list, setList] = useState<PackSummary[]>([]);
+  useEffect(() => {
+    let live = true;
+    void listPacks().then((r) => live && r.ok && setList(r.data.filter((p) => p.enabled !== false)));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return list;
+}
+
+/** A reason key in words: the desk's wording when it has one, else the key itself. */
+const reasonLabel = (key: string) => OUTBOUND_REASON_WORDS[key] ?? `${key[0]?.toUpperCase() ?? ''}${key.slice(1).replace(/_/g, ' ')}`;
 
 type Submit =
   | { kind: 'idle' }
@@ -100,7 +118,13 @@ export function NewJobPage() {
   }));
   const [submit, setSubmit] = useState<Submit>({ kind: 'idle' });
   const [issues, setIssues] = useState<Record<string, string>>({});
-  const { pack, error: packError } = useDeskPack(deskPack);
+  const packs = useEnabledPacks();
+  const { pack, error: packError } = useDeskPack(f.packId || deskPack);
+  const reasons = pack ? Object.keys(pack.body.outbound.reasons) : [];
+  // A pack's reasons are its own: when the pack changes, start from its first one.
+  useEffect(() => {
+    if (reasons.length && !reasons.includes(f.reason)) setF((s) => ({ ...s, reason: reasons[0]! }));
+  }, [reasons.join('|'), f.reason]);
   const now = useNow(15_000);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
@@ -145,10 +169,11 @@ export function NewJobPage() {
       consent: f.consent,
       doNotCall: f.doNotCall,
       reason: f.reason,
+      ...(f.packId && f.packId !== deskPack ? { packId: f.packId } : {}),
     });
     if (r.ok) {
       // The phone goes now: it is never kept, shown or sent again.
-      setF((s) => ({ ...PRISTINE, language: s.language, reason: s.reason }));
+      setF((s) => ({ ...PRISTINE, language: s.language, reason: s.reason, packId: s.packId }));
       setIssues({});
       setSubmit({ kind: 'queued', jobId: r.data.jobId, label });
       toast.show(`Queued the call to ${label}.`, { tone: 'live', action: { label: 'Open job', href: href.outbound({ job: r.data.jobId }) } });
@@ -244,14 +269,21 @@ export function NewJobPage() {
             options={[{ value: '', label: 'Guess from the area code' }, ...STATE_OPTIONS.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }))]}
             error={issues.usState ?? null}
           />
+          {packs.length > 1 && (
+            <Select
+              id="ob-packId"
+              label="Calling for"
+              help="Only packs whose eval has passed can place calls."
+              value={f.packId || deskPack}
+              onChange={(e) => set('packId', e.target.value === deskPack ? '' : e.target.value)}
+              options={packs.map((p) => ({ value: p.id, label: p.id === deskPack ? `${p.name} (the desk's pack)` : p.name }))}
+            />
+          )}
           <RadioGroup<OutboundReason>
             legend="Reason"
             value={f.reason}
             onChange={(v) => set('reason', v)}
-            options={[
-              { value: 'appointment_reminder', label: OUTBOUND_REASON_WORDS.appointment_reminder! },
-              { value: 'lab_results_ready', label: OUTBOUND_REASON_WORDS.lab_results_ready! },
-            ]}
+            options={reasons.map((k) => ({ value: k, label: reasonLabel(k) }))}
             error={issues.reason ?? null}
           />
           <Checkbox

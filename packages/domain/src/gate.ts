@@ -43,10 +43,35 @@ export const STATE_ZONES: Record<string, string[]> = {
   WY: ['America/Denver'], PR: ['America/Puerto_Rico'],
 };
 
+/**
+ * When calls may be placed, in the callee's local time. A jurisdiction's rules plus any stricter house
+ * rule, shared by every pack that names it; the gate stays a pure function of the policy it is given.
+ */
+export interface CallingPolicy {
+  id: string;
+  /** For a screen: what the policy allows, in a few words. */
+  name: string;
+  startHour: number;
+  endHour: number;
+  /** States that end earlier than `endHour`. */
+  stateEndHour: Record<string, number>;
+}
+
 /** Some states end earlier than the federal 21:00. Examples, not a complete list. */
 export const STATE_END_HOUR: Record<string, number> = { FL: 20, OK: 20, MD: 20 };
-export const START_HOUR = 8;
-export const END_HOUR = 21;
+
+export const POLICIES = {
+  'us-federal': { id: 'us-federal', name: '8 am to 9 pm local (US federal), earlier where a state requires', startHour: 8, endHour: 21, stateEndHour: STATE_END_HOUR },
+  'us-business-hours': { id: 'us-business-hours', name: '9 am to 6 pm local, business hours', startHour: 9, endHour: 18, stateEndHour: {} },
+} as const satisfies Record<string, CallingPolicy>;
+export type PolicyId = keyof typeof POLICIES;
+export const POLICY_IDS = Object.keys(POLICIES) as PolicyId[];
+export const DEFAULT_POLICY: PolicyId = 'us-federal';
+/** A policy by id; an unknown or missing id is the default, the federal rule. */
+export const policyOf = (id: string | null | undefined): CallingPolicy => (id && id in POLICIES ? POLICIES[id as PolicyId] : POLICIES[DEFAULT_POLICY]);
+
+export const START_HOUR = POLICIES['us-federal'].startHour;
+export const END_HOUR = POLICIES['us-federal'].endHour;
 
 /**
  * Area code to state, for a contact with no state on file. Deliberately partial: an area code we do not
@@ -74,15 +99,15 @@ function localMinutes(now: Date, zone: string): number {
 }
 
 /** How long until the window opens in this zone; 0 if open now. */
-function minutesUntilOpen(now: Date, zone: string, endHour: number): number {
+function minutesUntilOpen(now: Date, zone: string, startHour: number, endHour: number): number {
   const m = localMinutes(now, zone);
-  const open = START_HOUR * 60;
+  const open = startHour * 60;
   const close = endHour * 60;
   if (m >= open && m < close) return 0;
   return m < open ? open - m : 24 * 60 - m + open;
 }
 
-export function gate(contact: Contact, now: Date, allowlist: ReadonlySet<string>): GateResult {
+export function gate(contact: Contact, now: Date, allowlist: ReadonlySet<string>, policy: CallingPolicy = POLICIES[DEFAULT_POLICY]): GateResult {
   const phone = normalize(contact.phone);
   if (!allowlist.has(phone)) return { ok: false, final: true, reason: 'not on the dial allowlist' };
   if (contact.doNotCall) return { ok: false, final: true, reason: 'on the do-not-call list' };
@@ -92,10 +117,10 @@ export function gate(contact: Contact, now: Date, allowlist: ReadonlySet<string>
   const zones = state ? STATE_ZONES[state] : undefined;
   if (!state || !zones) return { ok: false, final: true, reason: 'time zone unknown, so the calling window cannot be checked' };
 
-  const endHour = STATE_END_HOUR[state] ?? END_HOUR;
+  const endHour = Math.min(policy.endHour, policy.stateEndHour[state] ?? policy.endHour);
   // Every zone must be open. Waiting for the latest opening, then checking again, covers zones whose
   // windows only partly overlap.
-  const wait = Math.max(...zones.map((z) => minutesUntilOpen(now, z, endHour)));
+  const wait = Math.max(...zones.map((z) => minutesUntilOpen(now, z, policy.startHour, endHour)));
   if (wait > 0) {
     return { ok: false, final: false, reason: `outside the calling window in ${state}`, notBefore: new Date(now.getTime() + wait * 60_000) };
   }
@@ -116,7 +141,7 @@ export interface GateChecks {
  * The same decision as `gate`, rule by rule, for a screen: rules after the one that decided are
  * 'unchecked', because the gate never looks at them.
  */
-export function gateChecks(contact: Contact, now: Date, allowlist: ReadonlySet<string>): GateChecks {
+export function gateChecks(contact: Contact, now: Date, allowlist: ReadonlySet<string>, policy: CallingPolicy = POLICIES[DEFAULT_POLICY]): GateChecks {
   const out: GateChecks = { allowlist: 'unchecked', dnc: 'unchecked', consent: 'unchecked', timezone: 'unchecked', window: 'unchecked' };
   out.allowlist = allowlist.has(normalize(contact.phone)) ? 'pass' : 'block';
   if (out.allowlist === 'block') return out;
@@ -127,7 +152,7 @@ export function gateChecks(contact: Contact, now: Date, allowlist: ReadonlySet<s
   const state = stateOf(contact);
   out.timezone = state && STATE_ZONES[state] ? 'pass' : 'block';
   if (out.timezone === 'block') return out;
-  const verdict = gate(contact, now, allowlist);
+  const verdict = gate(contact, now, allowlist, policy);
   out.window = verdict.ok ? 'pass' : 'defer';
   return out;
 }

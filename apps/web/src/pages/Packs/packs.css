@@ -841,3 +841,10 @@
   width: 100%;
   min-width: 0;
 }
+
+.pk-route-form {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}

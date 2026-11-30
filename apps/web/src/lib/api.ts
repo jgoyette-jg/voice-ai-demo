@@ -124,6 +124,31 @@ export const publishPack = (id: string, body: PublishPackBody) =>
 export const activatePackVersion = (id: string, version: number, opts: { force?: boolean } = {}) =>
   request<Ok, PackIssues>({ method: 'POST', path: `/api/packs/${enc(id)}/activate`, body: { version, ...(opts.force ? { force: true } : {}) } });
 
+// ---- Which pack takes calls: evals, enabling, and the numbers routed to it ----
+
+export interface PackEvalRun {
+  version: number;
+  passed: boolean;
+  cases: number;
+  failures: number;
+  report: Array<{ id: string; passed: boolean; why?: string }>;
+  createdAt: string;
+}
+export interface PackRoute {
+  last4: string;
+  packId: string;
+  updatedAt: string;
+}
+export const listPackEvals = (id: string) => request<PackEvalRun[]>({ method: 'GET', path: `/api/packs/${enc(id)}/evals` });
+/** 409 {error} when the active version's latest eval did not pass, or there is none. */
+export const enablePack = (id: string) => request<Ok>({ method: 'POST', path: `/api/packs/${enc(id)}/enable` });
+export const disablePack = (id: string) => request<Ok>({ method: 'POST', path: `/api/packs/${enc(id)}/disable` });
+/** Numbers as their last 4 digits only. */
+export const listPackRoutes = () => request<PackRoute[]>({ method: 'GET', path: '/api/pack-routes' });
+/** The number is sent once and never comes back. 409 when the pack is not enabled. */
+export const setPackRoute = (number: string, packId: string) => request<Ok>({ method: 'PUT', path: '/api/pack-routes', body: { number, packId } });
+export const deletePackRoute = (last4: string) => request<Ok>({ method: 'DELETE', path: `/api/pack-routes/${enc(last4)}` });
+
 // ---- Secrets (exist; conditional writes are Phase 2) ----
 
 /** 503 when the store is not set up (SECRETS_KEY missing). */

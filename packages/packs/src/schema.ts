@@ -1,4 +1,4 @@
-import { fold, LANGS, LANGUAGES, type Lang } from '@desk/domain';
+import { fold, LANGS, LANGUAGES, type Lang, POLICY_IDS, type PolicyId } from '@desk/domain';
 import { z } from 'zod';
 
 export { LANGS, type Lang };
@@ -94,6 +94,8 @@ export const PackBody = z.object({
     defaultReason: text(500),
     opening: perLang,
     voicemail: perLang,
+    /** When this pack's calls may be placed (packages/domain/src/gate.ts). Absent: the federal rule. */
+    policy: z.enum(POLICY_IDS as [PolicyId, ...PolicyId[]]).optional(),
   }),
   tools: z.array(ToolSpec),
   /** What the brief carries besides reason, facts and open questions. */

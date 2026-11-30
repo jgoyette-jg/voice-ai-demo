@@ -139,3 +139,35 @@ describe('activating a version', () => {
     expect(await strict.active('hooked')).toMatchObject({ version: 2 });
   });
 });
+
+describe('which pack takes a call', () => {
+  // Fictional numbers (555-01xx is reserved for fiction).
+  const OURS = '+12125550142';
+  const passing = { passed: true, cases: 3, failures: 0, report: [{ id: 'a', passed: true }] };
+
+  it('the built-in clinic takes calls; a new pack does not until its eval passes', async () => {
+    expect((await packs.list()).find((p) => p.id === 'clinic')).toMatchObject({ enabled: true });
+    await packs.publish('routed', clinic());
+    await expect(packs.setRoute(OURS, 'routed')).rejects.toThrow(/not enabled/);
+    await expect(packs.enable('routed')).rejects.toThrow(/no eval yet/);
+    await packs.recordEval('routed', 1, { ...passing, passed: false, failures: 1 });
+    await expect(packs.enable('routed')).rejects.toThrow(/failed/);
+    await packs.recordEval('routed', 1, passing);
+    await packs.enable('routed');
+    expect((await packs.list()).find((p) => p.id === 'routed')).toMatchObject({ enabled: true });
+  });
+
+  it('a routed number picks its pack; screens see only the last 4 digits', async () => {
+    await packs.setRoute('(212) 555-0142', 'routed');
+    expect(await packs.routeFor(OURS)).toBe('routed');
+    expect(await packs.routeFor('+12125550143')).toBeUndefined();
+    expect(await packs.routes()).toEqual([expect.objectContaining({ last4: '0142', packId: 'routed' })]);
+    expect(JSON.stringify(await packs.routes())).not.toContain('555');
+  });
+
+  it('disabling a pack removes its routes, so no number points at a pack that cannot answer', async () => {
+    await packs.disable('routed');
+    expect(await packs.routeFor(OURS)).toBeUndefined();
+    expect(await packs.routes()).toEqual([]);
+  });
+});

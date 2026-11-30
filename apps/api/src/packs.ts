@@ -1,3 +1,4 @@
+import { normalize } from '@desk/domain';
 import { allowedWebhookHosts, BUILT_IN, type Pack, type PackBody, secretsUsed, validatePack } from '@desk/packs';
 import type pg from 'pg';
 
@@ -7,7 +8,26 @@ export interface PackSummary {
   activeVersion: number;
   versions: number;
   updatedAt: Date;
+  /** Whether it may take calls: routed to a number, named by an outbound job. Set once its eval passed. */
+  enabled: boolean;
+  enabledAt: Date | null;
 }
+
+/** One eval run of a pack version, as `pnpm eval:pack` reports it. */
+export interface PackEval {
+  version: number;
+  passed: boolean;
+  cases: number;
+  failures: number;
+  report: Array<{ id: string; passed: boolean; why?: string }>;
+  createdAt: Date;
+}
+
+/** Built-in packs whose eval predates recorded eval runs (docs/decisions.md, 19). */
+const MEASURED_BEFORE_EVALS = new Set(['clinic']);
+
+/** A pack that may not take calls yet. */
+export class PackNotEnabled extends Error {}
 
 export class PackInvalid extends Error {
   constructor(readonly issues: string[]) {
@@ -57,7 +77,14 @@ export class Packs {
           "INSERT INTO pack_versions (pack_id, version, body, note) VALUES ($1, 1, $2, 'built-in') ON CONFLICT DO NOTHING",
           [id, JSON.stringify(body)],
         );
-        if (rowCount) await c.query('INSERT INTO packs (pack_id, active_version) VALUES ($1, 1) ON CONFLICT DO NOTHING', [id]);
+        // A built-in pack starts enabled only if it was measured before eval runs were recorded (the
+        // clinic: eval:interp, 24 of 24). Any other takes calls once its own eval passes.
+        const measured = MEASURED_BEFORE_EVALS.has(id);
+        if (rowCount)
+          await c.query(
+            `INSERT INTO packs (pack_id, active_version, enabled_at, enabled_version) VALUES ($1, 1, ${measured ? 'now(), 1' : 'NULL, NULL'}) ON CONFLICT DO NOTHING`,
+            [id],
+          );
         await c.query('COMMIT');
       } catch (err) {
         await c.query('ROLLBACK').catch(() => {});
@@ -75,7 +102,8 @@ export class Packs {
   async list(): Promise<PackSummary[]> {
     const { rows } = await this.pool.query(
       `SELECT p.pack_id AS id, v.body->>'name' AS name, p.active_version AS "activeVersion",
-              (SELECT count(*)::int FROM pack_versions x WHERE x.pack_id = p.pack_id) AS versions, p.updated_at AS "updatedAt"
+              (SELECT count(*)::int FROM pack_versions x WHERE x.pack_id = p.pack_id) AS versions, p.updated_at AS "updatedAt",
+              p.enabled_at IS NOT NULL AS enabled, p.enabled_at AS "enabledAt"
          FROM packs p JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version ORDER BY p.pack_id`,
     );
     return rows as PackSummary[];
@@ -171,6 +199,94 @@ export class Packs {
       c.release();
     }
     await this.onChange(id, version);
+  }
+
+  /** Records an eval run. The version must exist; the result is whatever the runner measured. */
+  async recordEval(id: string, version: number, run: Omit<PackEval, 'version' | 'createdAt'>): Promise<void> {
+    await this.version(id, version);
+    await this.pool.query('INSERT INTO pack_evals (pack_id, version, passed, cases, failures, report) VALUES ($1, $2, $3, $4, $5, $6)', [
+      id,
+      version,
+      run.passed,
+      run.cases,
+      run.failures,
+      JSON.stringify(run.report),
+    ]);
+  }
+
+  async evals(id: string): Promise<PackEval[]> {
+    const { rows } = await this.pool.query(
+      'SELECT version, passed, cases, failures, report, created_at AS "createdAt" FROM pack_evals WHERE pack_id = $1 ORDER BY created_at DESC LIMIT 20',
+      [id],
+    );
+    return rows as PackEval[];
+  }
+
+  /**
+   * Lets a pack take calls. Only if the latest eval of its active version passed: a pack's world (its
+   * terms, units, identifiers) is checked against real translations before any caller depends on it.
+   */
+  async enable(id: string): Promise<void> {
+    const { rows } = await this.pool.query<{ active_version: number; passed: boolean | null }>(
+      `SELECT p.active_version, (SELECT e.passed FROM pack_evals e WHERE e.pack_id = p.pack_id AND e.version = p.active_version
+                                  ORDER BY e.created_at DESC LIMIT 1) AS passed
+         FROM packs p WHERE p.pack_id = $1`,
+      [id],
+    );
+    const r = rows[0];
+    if (!r) throw new PackNotFound(id);
+    if (r.passed !== true) {
+      throw new PackNotEnabled(
+        r.passed === null
+          ? `version ${r.active_version} has no eval yet: run pnpm eval:pack ${id}`
+          : `the latest eval of version ${r.active_version} failed: fix the pack or its eval cases, and run it again`,
+      );
+    }
+    await this.pool.query('UPDATE packs SET enabled_at = now(), enabled_version = active_version WHERE pack_id = $1', [id]);
+  }
+
+  /** Takes a pack off calls: its routes go too, so no number is left pointing at it. */
+  async disable(id: string): Promise<void> {
+    await this.pool.query('DELETE FROM pack_routes WHERE pack_id = $1', [id]);
+    await this.pool.query('UPDATE packs SET enabled_at = NULL, enabled_version = NULL WHERE pack_id = $1', [id]);
+  }
+
+  /** Refuses a pack that may not take calls. */
+  async assertEnabled(id: string): Promise<void> {
+    const { rows } = await this.pool.query<{ enabled: boolean }>('SELECT enabled_at IS NOT NULL AS enabled FROM packs WHERE pack_id = $1', [id]);
+    if (!rows[0]) throw new PackNotFound(id);
+    if (!rows[0].enabled) throw new PackNotEnabled(`pack ${id} is not enabled: its eval has not passed`);
+  }
+
+  /** The pack that answers a dialed number, if one is routed and enabled. */
+  async routeFor(dialed: string): Promise<string | undefined> {
+    const { rows } = await this.pool.query<{ pack_id: string }>(
+      'SELECT r.pack_id FROM pack_routes r JOIN packs p ON p.pack_id = r.pack_id WHERE r.number = $1 AND p.enabled_at IS NOT NULL',
+      [normalize(dialed)],
+    );
+    return rows[0]?.pack_id;
+  }
+
+  /** Every route, with only the last 4 digits of each number. */
+  async routes(): Promise<Array<{ last4: string; packId: string; updatedAt: Date }>> {
+    const { rows } = await this.pool.query<{ number: string; pack_id: string; updated_at: Date }>('SELECT number, pack_id, updated_at FROM pack_routes ORDER BY pack_id, number');
+    return rows.map((r) => ({ last4: r.number.slice(-4), packId: r.pack_id, updatedAt: r.updated_at }));
+  }
+
+  async setRoute(number: string, packId: string): Promise<void> {
+    await this.assertEnabled(packId);
+    await this.pool.query(
+      'INSERT INTO pack_routes (number, pack_id) VALUES ($1, $2) ON CONFLICT (number) DO UPDATE SET pack_id = excluded.pack_id, updated_at = now()',
+      [normalize(number), packId],
+    );
+  }
+
+  /** Removes a route by its last 4 digits, as screens know it; refuses if that is not one number. */
+  async deleteRoute(last4: string): Promise<boolean> {
+    const { rows } = await this.pool.query<{ number: string }>('SELECT number FROM pack_routes WHERE right(number, 4) = $1', [last4]);
+    if (rows.length !== 1) return false;
+    await this.pool.query('DELETE FROM pack_routes WHERE number = $1', [rows[0]!.number]);
+    return true;
   }
 
   /** Pins a call to the active version of its pack, once. Returns the pin either way. */

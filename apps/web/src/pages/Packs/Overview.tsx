@@ -15,6 +15,7 @@ import { isDirty, startDraft, useDraft } from './draft.ts';
 import { MakeLiveDialog } from './MakeLive.tsx';
 import { EFFECT_WORDS, hostOf, isDevUrl, PHASE_WORDS, recipientHosts, toolEnabled } from './model.ts';
 import { PackSubnav } from './parts.tsx';
+import { TakingCallsPanel } from './Routing.tsx';
 
 export function OpenCallsLine() {
   const { openByVersion } = usePackData();
@@ -243,6 +244,7 @@ export function OverviewPage({ route }: { route: MatchedRoute }) {
         <OpenCallsLine />
         <p className="muted">Each call keeps the version it started on. Counted from the live call list.</p>
       </Panel>
+      <TakingCallsPanel />
       <PackCards body={active.body} />
       <Panel title="Recent versions" actions={<LinkButton href={href.packVersions(id)} variant="link">All versions</LinkButton>}>
         <VersionsTable limit={5} />

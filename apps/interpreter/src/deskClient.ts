@@ -7,7 +7,8 @@ export interface DeskClient {
   claimDial(callId: string): Promise<{ jobId: string; phone: string; language: 'en' | 'es'; label: string; reason: string } | 'taken' | undefined>;
   dialOutcome(callId: string, outcome: string): Promise<void>;
   /** Registers the call; the answer includes the pack version it is pinned to. */
-  register(room: string): Promise<{ id: string; pack?: { id: string; version: number } | null } | undefined>;
+  /** `dialed`: our number the caller rang, which picks the call's pack. */
+  register(room: string, dialed?: string): Promise<{ id: string; pack?: { id: string; version: number } | null } | undefined>;
   /** The outcome as the API's state machine saw it; undefined if the API could not be reached. */
   event(callId: string, eventId: string, body: Record<string, unknown>): Promise<EventResult | undefined>;
   toolCall(callId: string, t: { tool: string; argNames: string[]; ok: boolean; reason?: string; durationMs: number }): Promise<void>;
@@ -89,9 +90,9 @@ export function deskClient(base = process.env.API_URL, token = process.env.INTER
     async dialOutcome(callId, outcome) {
       await post(`/internal/calls/${callId}/outcome`, { outcome }).catch((err: unknown) => console.error('could not report the dial outcome', err));
     },
-    async register(room) {
+    async register(room, dialed) {
       try {
-        return await post('/internal/calls', { room, direction: 'inbound' });
+        return await post('/internal/calls', { room, direction: 'inbound', ...(dialed ? { dialed } : {}) });
       } catch (err) {
         console.error('could not register the call', err);
         return undefined;

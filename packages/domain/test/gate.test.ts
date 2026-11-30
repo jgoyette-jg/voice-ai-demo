@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Contact, gate, gateChecks, normalize, stateOf } from '../src/gate.ts';
+import { type Contact, gate, gateChecks, normalize, POLICIES, policyOf, stateOf } from '../src/gate.ts';
 
 // Fictional numbers (555-01xx is reserved for fiction).
 const PHONE = '+12125550123';
@@ -69,5 +69,28 @@ describe('the gate rule by rule', () => {
     expect(gateChecks(contact({ doNotCall: true }), open, allow)).toEqual({ allowlist: 'pass', dnc: 'block', consent: 'unchecked', timezone: 'unchecked', window: 'unchecked' });
     expect(gateChecks(contact({ phone: '+12125550199' }), open, allow).allowlist).toBe('block');
     expect(gateChecks(contact(), at('2026-11-26T11:00:00Z'), allow)).toMatchObject({ timezone: 'pass', window: 'defer' });
+  });
+});
+
+describe("a pack's calling policy", () => {
+  const hours = POLICIES['us-business-hours'];
+
+  it('a stricter policy defers a call the federal rule would place', () => {
+    // 8:30 in New York: open under the federal rule, before 9 under business hours.
+    expect(gate(contact(), at('2026-11-26T13:30:00Z'), allow)).toMatchObject({ ok: true });
+    const r = gate(contact(), at('2026-11-26T13:30:00Z'), allow, hours);
+    expect(r.ok === false && !r.final && r.notBefore.toISOString()).toBe('2026-11-26T14:00:00.000Z');
+    expect(gateChecks(contact(), at('2026-11-26T13:30:00Z'), allow, hours).window).toBe('defer');
+  });
+
+  it('ends at the earlier of the policy and the state', () => {
+    // 19:30 in Florida (Eastern): past business hours; under the federal rule Florida still allows it.
+    expect(gate(contact({ usState: 'FL' }), at('2026-11-27T00:30:00Z'), allow).ok).toBe(true);
+    expect(gate(contact({ usState: 'FL' }), at('2026-11-27T00:30:00Z'), allow, hours).ok).toBe(false);
+  });
+
+  it('an unknown policy id is the federal rule', () => {
+    expect(policyOf('mars-local')).toBe(POLICIES['us-federal']);
+    expect(policyOf(undefined)).toBe(POLICIES['us-federal']);
   });
 });

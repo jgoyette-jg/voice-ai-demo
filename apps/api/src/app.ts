@@ -1,18 +1,23 @@
 import { timingSafeEqual } from 'node:crypto';
-import { CALL_STATES, CallEvent, HELD_BY_ANOTHER } from '@desk/domain';
+import { CALL_STATES, CallEvent, HELD_BY_ANOTHER, type Lang, LANGS } from '@desk/domain';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { type DeskConfig, deskConfig, health, preflight } from './admin.ts';
 import { BadCursor, type CallSummary, type Desk } from './desk.ts';
 import { InferenceReport, type InferenceStatus, memoryInference } from './inference.ts';
 import { DIAL_OUTCOMES } from './outbound.ts';
-import { PackConflict, PackInvalid, PackNotFound } from './packs.ts';
+import { PackConflict, PackInvalid, PackNotEnabled, PackNotFound } from './packs.ts';
 import { SECRET_NAME, SecretNotFound, SecretPrecondition, SecretsUnavailable, type SetMode } from './secrets.ts';
 import { CallNotFound } from './store.ts';
 
 const OperatorBody = z.object({ operatorId: z.string().regex(/^[\w.-]{1,64}$/) });
 const Id = z.object({ id: z.uuid() });
-const Register = z.object({ room: z.string().min(1).max(200), direction: z.enum(['inbound', 'outbound']).default('inbound') });
+const Register = z.object({
+  room: z.string().min(1).max(200),
+  direction: z.enum(['inbound', 'outbound']).default('inbound'),
+  /** Our number the caller dialed: it picks the call's pack. Used for that, never stored or logged. */
+  dialed: z.string().regex(/^\+?\d{7,15}$/).optional(),
+});
 const ToolCallBody = z.object({
   tool: z.string().max(64),
   argNames: z.array(z.string().max(64)).max(20),
@@ -218,8 +223,8 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   });
 
   app.post('/internal/calls', async (req) => {
-    const { room, direction } = Register.parse(req.body);
-    return desk.register(room, direction);
+    const { room, direction, dialed } = Register.parse(req.body);
+    return desk.register(room, direction, dialed ? { dialed } : {});
   });
 
   app.post('/internal/calls/:id/events', async (req, reply) => {
@@ -246,13 +251,16 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   const QueueBody = z.object({
     label: z.string().min(1).max(80),
     phone: z.string().regex(/^\+?[\d\s().-]{10,20}$/),
-    language: z.enum(['en', 'es']),
+    language: z.enum(LANGS as [Lang, ...Lang[]]),
     usState: z.string().length(2).nullable().default(null),
     consent: z.boolean(),
     doNotCall: z.boolean().default(false),
-    reason: z.enum(['appointment_reminder', 'lab_results_ready']),
+    /** One of the pack's outbound reasons. */
+    reason: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+    /** The pack its calls use; absent, the desk's. */
+    packId: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional(),
   });
-  app.post('/api/outbound', async (req) => desk.queueOutbound(QueueBody.parse(req.body)));
+  app.post('/api/outbound', async (req, reply) => packErrors(reply, () => desk.queueOutbound(QueueBody.parse(req.body))));
   app.get('/api/outbound', async () => desk.outboundJobs());
   app.get('/api/outbound/:jobId', async (req, reply) => {
     const { jobId } = z.object({ jobId: z.string() }).parse(req.params);
@@ -311,6 +319,7 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     } catch (err) {
       if (err instanceof PackInvalid) return reply.code(422).send({ error: 'invalid pack', issues: err.issues });
       if (err instanceof PackNotFound) return reply.code(404).send({ error: `no such pack: ${err.message}` });
+      if (err instanceof PackNotEnabled) return reply.code(409).send({ error: err.message });
       if (err instanceof PackConflict) return reply.code(409).send({ error: err.message, activeVersion: err.activeVersion, latestVersion: err.latestVersion });
       throw err;
     }
@@ -321,6 +330,37 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   app.get('/api/packs/:id/versions/:version', async (req, reply) => {
     const { id, version } = PackVersion.parse(req.params);
     return packErrors(reply, () => packs().version(id, version));
+  });
+  // Which pack answers which of our numbers. Numbers come back as their last 4 digits only.
+  app.get('/api/pack-routes', async () => packs().routes());
+  app.put('/api/pack-routes', async (req, reply) => {
+    const { number, packId } = z.object({ number: z.string().regex(/^\+?[\d\s().-]{10,20}$/), packId: PackId.shape.id }).parse(req.body);
+    return packErrors(reply, async () => (await packs().setRoute(number, packId), { ok: true }));
+  });
+  app.delete('/api/pack-routes/:last4', async (req, reply) => {
+    const { last4 } = z.object({ last4: z.string().regex(/^\d{4}$/) }).parse(req.params);
+    return (await packs().deleteRoute(last4)) ? { ok: true } : reply.code(404).send({ error: 'no single route ends in those digits' });
+  });
+  // Evals: workers' eval runner posts results; a pack is enabled only after its active version passed.
+  app.get('/api/packs/:id/evals', async (req) => packs().evals(PackId.parse(req.params).id));
+  app.post('/internal/packs/:id/evals', async (req, reply) => {
+    const run = z
+      .object({
+        version: z.number().int().min(1),
+        passed: z.boolean(),
+        cases: z.number().int().min(0),
+        failures: z.number().int().min(0),
+        report: z.array(z.object({ id: z.string().max(80), passed: z.boolean(), why: z.string().max(500).optional() })).max(200),
+      })
+      .parse(req.body);
+    const { version, ...rest } = run;
+    return packErrors(reply, async () => (await packs().recordEval(PackId.parse(req.params).id, version, rest), { ok: true }));
+  });
+  app.post('/api/packs/:id/enable', async (req, reply) => packErrors(reply, async () => (await packs().enable(PackId.parse(req.params).id), { ok: true })));
+  app.post('/api/packs/:id/disable', async (req, reply) => {
+    const { id } = PackId.parse(req.params);
+    if (desk.packs?.packId === id) return reply.code(409).send({ error: 'this is the desk pack (DESK_PACK): it answers every number without a route' });
+    return packErrors(reply, async () => (await packs().disable(id), { ok: true }));
   });
   app.post('/api/packs/:id/validate', async (req) => ({ issues: await packs().check((req.body as { body?: unknown })?.body) }));
 
