@@ -187,7 +187,13 @@ try {
   // first translated audio at the other end, measured here at the listener. Server: the interpreter's
   // own stage total per sentence. With a handful of sentences per run, p95 is close to the maximum.
   const dist = (xs: number[]) => (xs.length ? { n: xs.length, p50: Math.round(percentile(xs, 50)!), p95: Math.round(percentile(xs, 95)!), max: Math.round(Math.max(...xs)) } : { n: 0 });
-  console.log(`heard latency: ${Object.entries(latencies).map(([dir, xs]) => `${dir} ${JSON.stringify(dist(xs))}`).join('  ')}`);
+  // Negative means the first translated sentence began while the speaker was still talking (consecutive
+  // interpreting of a multi-sentence turn): counted apart, not averaged in with real waits.
+  console.log(
+    `heard latency: ${Object.entries(latencies)
+      .map(([dir, xs]) => `${dir} waited ${JSON.stringify(dist(xs.filter((x) => x >= 0)))}, began before the end ${xs.filter((x) => x < 0).length}`)
+      .join('  ')}`,
+  );
   console.log(`server stage total: ${JSON.stringify(dist(metrics.filter((m) => m.type === 'stages' && typeof m.total === 'number').map((m) => m.total!)))}`);
   await operator.room.disconnect().catch(() => {});
   await caller.room.disconnect().catch(() => {});

@@ -1,0 +1,107 @@
+{
+  "summary": {
+    "comet_model": "Unbabel/wmt22-comet-da",
+    "comet_mean": 0.9469,
+    "chrF_sacrebleu_mean": 86.98,
+    "chrF_largest_gap_vs_ours": 0.0,
+    "sentences": 16
+  },
+  "sentences": [
+    {
+      "id": "es01",
+      "comet": 0.985,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "es02",
+      "comet": 0.9741,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "es03",
+      "comet": 0.904,
+      "chrF_sacrebleu": 76.81,
+      "chrF_ours": 76.81
+    },
+    {
+      "id": "es04",
+      "comet": 0.9603,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "es05",
+      "comet": 0.9806,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "es06",
+      "comet": 0.9102,
+      "chrF_sacrebleu": 70.25,
+      "chrF_ours": 70.25
+    },
+    {
+      "id": "es07",
+      "comet": 0.9617,
+      "chrF_sacrebleu": 91.4,
+      "chrF_ours": 91.4
+    },
+    {
+      "id": "es08",
+      "comet": 0.9591,
+      "chrF_sacrebleu": 83.79,
+      "chrF_ours": 83.79
+    },
+    {
+      "id": "en01",
+      "comet": 0.9478,
+      "chrF_sacrebleu": 88.58,
+      "chrF_ours": 88.58
+    },
+    {
+      "id": "en02",
+      "comet": 0.961,
+      "chrF_sacrebleu": 83.79,
+      "chrF_ours": 83.79
+    },
+    {
+      "id": "en03",
+      "comet": 0.9656,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "en04",
+      "comet": 0.9644,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "en05",
+      "comet": 0.9557,
+      "chrF_sacrebleu": 81.04,
+      "chrF_ours": 81.04
+    },
+    {
+      "id": "en06",
+      "comet": 0.969,
+      "chrF_sacrebleu": 100.0,
+      "chrF_ours": 100
+    },
+    {
+      "id": "en07",
+      "comet": 0.8676,
+      "chrF_sacrebleu": 65.16,
+      "chrF_ours": 65.16
+    },
+    {
+      "id": "en08",
+      "comet": 0.8848,
+      "chrF_sacrebleu": 50.79,
+      "chrF_ours": 50.79
+    }
+  ]
+}

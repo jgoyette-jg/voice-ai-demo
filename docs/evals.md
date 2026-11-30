@@ -19,7 +19,7 @@ known terms. Researched 2026-11-30; sources at the end.
 | Eval | Method | Reports |
 |---|---|---|
 | `pnpm eval:pack <id>` | The pack's own sentences through the live translation and guard. MQM annotation by an LLM judge (Freitag et al. 2021 weights; categories as in WMT's MQM). chrF against each reference. | Intact rate with interval; MQM errors by category and severity, and how many have consequences; chrF mean and 10th percentile |
-| `eval/metrics/learned.py` | COMET (`Unbabel/wmt22-comet-da`) on the same results, and chrF re-scored by sacreBLEU to check ours. Python, run separately. | COMET per sentence and mean; chrF agreement |
+| `eval/metrics/learned.py` | COMET (`Unbabel/wmt22-comet-da`) on the same results, and chrF re-scored by sacreBLEU to check ours. Python 3.12 venv (`.venv-metrics`), run separately; CPU is enough for these sizes. | COMET per sentence and mean; chrF agreement |
 | `pnpm eval:agent [k]` | The intake's real-model tests run k times; pass^k as defined by tau-bench, estimated C(c,k)/C(n,k) | Passes per test out of k; pass^1 with interval; pass^1 to pass^k |
 | `pnpm eval:amd` | A confusion matrix; there is no shared AMD benchmark. Twilio's convention: a false machine is a person called a machine, a false human a machine called a person | Matrix; false-machine, false-human and unknown rates with intervals; wait p50, p90, p95, max |
 | `pnpm eval:call` | Two-sided interpreted call | Heard latency per direction and server stage total: n, p50, p95, max |
@@ -53,6 +53,18 @@ model from the translator.
 - `eval:agent 4`: 11 intake tests, 44/44 tries (95% CI 92-100%); pass^4 100%; 11/11 tests right on all
   four tries (74-100%). Eleven tests is a small sample: the interval says so.
 - `eval:pack clinic`: 24/24 intact (86-100%); chrF mean 93.2; MQM 0 critical, 3 major, 2 minor.
+- After glossary forms got a language (and the prompt and judge use them): clinic 24/24 (86-100%),
+  MQM penalty 0.5 per sentence, no errors of consequence; claims 16/16 (81-100%), penalty 0.06. The
+  first per-language run had failed claims at 14/16: the translator kept "deductible" in Spanish
+  (caught by the guard), and the judge called "prima" a false friend until it was given the term base.
+- `eval:call`: ALL PASS. Server time per sentence, end of speech to first translated audio: n 5,
+  p50 1697 ms, p95 2914 ms, max 3093 ms. At the listener: one wait of 1458 ms; two turns began
+  translating before the speaker finished (multi-sentence turns). Five sentences: a run, not a sample.
+- `eval/metrics/learned.py` (COMET `Unbabel/wmt22-comet-da`, on the runs above): clinic mean 0.954,
+  lowest 0.907 (en09); claims mean 0.947, lowest 0.868 (en07). chrF re-scored by sacreBLEU 2.6
+  matches ours exactly on all 40 sentences (largest gap 0.0). COMET's lowest sentences are not the
+  MQM judge's: the two disagree on which sentence is weakest, as metrics do, which is why both are
+  kept and neither replaces the guard.
 
 ## Not measured yet, and how it would be
 

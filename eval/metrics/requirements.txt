@@ -1,2 +1,4 @@
 unbabel-comet>=2.2
 sacrebleu>=2.4
+# COMET pins a torchmetrics that imports pkg_resources, removed in setuptools 81.
+setuptools<81
