@@ -1,0 +1,140 @@
+# Product requirements: voice AI call desk with live interpretation
+
+Written 2026-12-01. What the product is for, what is built, and what comes next. How each part works is in
+`README.md`; why it was built that way, with the measurement behind it, is in `docs/decisions.md` (numbers
+in brackets below are its entries).
+
+The data is synthetic. This is not a certified medical interpreter and has not been assessed for HIPAA.
+
+## Problem
+
+A clinic (or any line of business) takes and places calls with people who do not speak the staff's
+language. Today that means waiting for a remote interpreter, or not calling at all. Routine calls such as
+reminders, scheduling and follow-ups need someone to answer at once, find out why the person is calling,
+and get them to a person in a language they both understand, without a wrong dose or date being spoken.
+
+## Users
+
+- **Callers and patients**, on any phone, in their own language.
+- **Operators**: clinic or business staff at a browser, who claim calls and talk through the interpreter.
+- **Administrators** of an org: they edit packs, tools and secrets, and read billing.
+- **Platform operations**: worker health, draining, quality.
+
+## Goals
+
+1. Every call is answered at once, in the caller's language.
+2. A person can take over any call, with a written brief, and keep talking through live interpretation.
+3. No critical detail (number, dose, unit, medication, identifier) is spoken changed in translation.
+4. A new line of business is data (a pack), not code, and takes calls only after its own eval passes.
+5. Every number shown to a customer is measured and traceable to a stored run.
+
+## Built (as of the demo)
+
+| Area | What it does | Measured |
+|---|---|---|
+| Intake | Answers or places the call, talks in the caller's language, writes a brief, asks for a person | People heard about 1.4 s after "¿Bueno?" [17] |
+| Outbound | Gate (allowlist, consent, do-not-call, calling hours), one dial per attempt, machine detection | People 16/16, none taken for a machine [17] |
+| Handoff | Operator claims in the browser; intake leaves; interpreter joins; one room, track permissions | Claim race: one winner of 50 [2] |
+| Interpretation | Cascade per direction: STT, sentence commit, LLM translation with glossary and context, voice | Live p50 1.7 s, p95 2.9 s, 5 sentences [7] |
+| Guard | Holds back a sentence whose critical details changed; one retry; then not spoken | Clinic 24/24, claims 16/16 [8, 19] |
+| Resilience | Crash replacement, make-before-break handover on drain, fencing by attempt | About 8 s to replace; handover with no line lost [10] |
+| Packs | Versioned per line of business, pinned per call, enabled only after an eval | Two packs on the same code [19] |
+| Billing | Usage events with item codes, price book per org, live ledger | |
+| Access | Descope, tenants as orgs, every operator route filtered by org [21] | |
+
+## Not in scope for the demo
+
+Certified medical interpretation; HIPAA assessment; a real Spanish speaker in testing; scale beyond one
+machine; in-person interpretation on a shared device; languages other than English and Spanish.
+
+## Next: interpretation latency (after the demo)
+
+**Decision:** no changes to the interpreter before the demo. The demo runs as measured; these are the
+next work items, in order of payoff.
+
+**Baseline** (simulated call through LiveKit Cloud [7]; LLM and voice timings from `docs/models.md`):
+
+| Sentence | STT | Commit | LLM | Voice | End of speech to first translated audio |
+|---|---|---|---|---|---|
+| Ends in `.`, `?` or `!` | ~150 ms | 0 | 145–220 ms | ~90 ms | 394–441 ms |
+| No end punctuation | ~150 ms | ~700 ms | ~200 ms | ~90 ms | ~1.1 s |
+| Guarded (critical details) | ~150 ms | 0–700 ms | whole translation | after it | slower |
+| Behind another sentence | | | | | plus queue, up to 2.8 s |
+
+The live call measured p50 1.7 s and p95 2.9 s across all of these, from a laptop.
+
+**Rule for every item:** no sentence is heard before it is committed and, if it has critical details,
+checked. Each item is proven by `eval/sim/interpret.ts` before and after (stage timings) and
+`pnpm eval:interp` (critical errors stay at 0 of 24 on clean audio).
+
+### L1. Translate during the commit wait
+
+- When a final transcript arrives without end punctuation, start the translation and the voice at once,
+  and buffer the audio without playing it.
+- If the sentence commits unchanged, play the buffered audio. If more words arrive first, cancel the
+  draft (LLM and TTS streams closed, not abandoned) and start again from the longer text.
+- Guarded sentences run the guard on the draft too; a draft that fails is never voiced.
+- **Done when:** an unpunctuated sentence's `llm` and `tts` stages overlap its `commit` stage, saving about
+  300 ms; LLM requests per sentence are reported, so the extra cost is visible.
+
+### L2. A smarter end of sentence
+
+- Commit sooner (about 300 ms) when the pending text reads as complete. Keep 700 ms when it ends on a
+  connective (`y`, `pero`, `que`, `and`, `but`, `because`) or a number still being spoken.
+- Alternative to evaluate: the recognizer's own end-of-turn signal (Deepgram Flux, already the STT fallback).
+- **Before shipping:** the split-negation eval cases asked for in [8], so a negation is never translated
+  apart from its verb.
+- **Done when:** unpunctuated sentences approach the punctuated 394–441 ms, and the negation cases pass.
+
+### L3. Reuse one voice per language
+
+- `apps/interpreter/src/agent.ts:50` creates a TTS object for every sentence, and `cascade.ts` closes it
+  after each, which likely opens a new provider connection per sentence. Keep one per language per lane,
+  closed at the end of the call.
+- **Done when:** the `tts` stage is measured before and after; the saving is recorded, whatever it is.
+
+### L4. Synthesize while the guard checks
+
+- For a guarded sentence, stream the translation into the voice as it arrives, but hold the audio until
+  the comparison passes. On a mismatch, discard the audio and retry as today.
+- **Done when:** guarded sentences lose about 90–180 ms (the voice's first audio); the held-back count in
+  `eval:interp` is unchanged.
+
+### L5. Choose the LLM host for speed
+
+- The same model measured 212 ms to first token through LiveKit Inference and 893 ms direct from Google;
+  GPT-5.4 mini direct, first today, 435 ms. Measure Cerebras (already wired as a fallback) and re-measure
+  Inference.
+- Keep the prompt's fixed part (setting, rules, glossary) first so providers can cache it; it already is.
+- Optional, guarded sentences only: send to two providers and take the first answer.
+- **Done when:** `docs/models.md` has the new first-token medians and `LLM_ORDER` follows them; any
+  provider added has an agreement suitable for health data before real patients.
+
+### L6. Run the workers next to the providers
+
+- Deploy the workers in the same region as the LiveKit Cloud edge and the model providers (the AWS layout
+  on the deployment page).
+- **Done when:** the live call is re-measured from there, and mouth-to-ear is measured from a recording,
+  separately from the server's stages.
+
+### L7. Shrink the queue without dropping anything
+
+- When more than one sentence is waiting, speak 10–15% faster. Never shorten translations.
+- **Done when:** queue time under overlapping speech is measured before and after, and a listener check
+  confirms the faster speech is still clear for older patients.
+
+### Not planned
+
+- **Speech-to-speech for speed.** It starts about 0.8 s before the speaker finishes, but spoke 3 of 24
+  critical errors with no way to hold them back [12].
+- **Shorter translations** asked of the LLM: trades fidelity for time.
+
+## Other known gaps
+
+- **Session transcripts are not stored.** Captions carry the source and translation per sentence id, but
+  only events, the brief and timings reach Postgres.
+- **The SIP trunk is not encrypted.** The outbound trunk signals over TCP (`infra/sip/setup.ts`) with no
+  media encryption set. Real patient calls need SIP over TLS and SRTP on both ends.
+- **A replacement intake always resumes as "still finding someone"**, even when the first intake died
+  before asking for a person. It should start in that phase only when the call was `offered`.
+- **Provider agreements:** business associate agreements with every model provider before health data.
