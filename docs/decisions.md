@@ -793,9 +793,8 @@ Spanish digit grouping read it as NaN, and a correct amount was held. A number w
 read with the last mark as the decimal point. Rerun: 16 of 16. The clinic: 24 of 24.
 
 **What is not done.**
-- *Per-tenant isolation:* separate keys, data and dashboards per customer. Every pack shares one
-  database, one set of model keys and one Grafana. This is the step before a second *customer*,
-  rather than a second line of business.
+- *Per-tenant isolation:* access per org is done (decision 21); separate model keys and dashboards
+  per customer are not. Every pack shares one database, one set of model keys and one Grafana.
 - *Only English and Spanish are supported languages.* Each pack chooses among them.
 - *Patterns are checked on text.* A claim number read out digit by digit on a phone line has not been
   tested through speech-to-text.
@@ -869,8 +868,7 @@ shows each as it arrives, and re-rates the month's statement. The ledger of a pe
 - *Invoices, payment and tax.* The ledger is what an invoicing system (Stripe or similar) would read.
 - *Model cost per call* (tokens, speech minutes) is not a billed item. The providers bill us for it,
   and it could become a pass-through code.
-- *Operators still see every org's calls.* Isolation per org is the tenant step from decision 19,
-  still to do.
+- (Done since, decision 21: operators see only their own org's calls.)
 - *Usage is stamped with the API's clock.* A worker that reports late shifts a tool call by that
   delay, never across a whole month in practice.
 
@@ -902,7 +900,7 @@ the tests stand in their own provider. An earlier version carried the desk's own
 a generic OIDC verifier and a token exchange; all were removed in favour of this one target.
 
 Our operators table mirrors each person on their first request (id = the Descope user id; name = the
-email; org and role as the token says, updated when they change). Billing counts seats from it and
+token's `name` claim, else the email; org and role as the token says, updated when they change). Billing counts seats from it and
 calls name who claimed them; an account disabled there is refused even while Descope vouches for it.
 The first request of a month counts the account's active seat.
 
@@ -930,3 +928,10 @@ the desk shows none of the clinic's 176 calls.
 - No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.
+
+**Found when checking the deployment page against the code (2026-11-30).**
+- A pack's eval gates `enable()` only. Publishing a later version makes it active at once, with no
+  new eval; `enabled_version` is recorded but never read. Gating each version is still to do.
+- One outbound hand-off refusal in `apps/intake/src/intake.ts` still names the clinic and doses; it
+  should come from the pack.
+- The intake worker has no load function of its own: it uses the SDK's CPU default.

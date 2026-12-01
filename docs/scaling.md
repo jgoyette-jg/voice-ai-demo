@@ -10,7 +10,7 @@ options, Cloud pricing).
 
 | Piece | Holds | Work per call | Scales on |
 |---|---|---|---|
-| Intake worker | One job per ringing or queued call, minutes | STT, LLM, TTS for one conversation | job slots, then CPU |
+| Intake worker | One job per ringing or queued call, minutes | STT, LLM, TTS for one conversation | CPU (the SDK's default load; no slot limit yet) |
 | Interpreter worker | One job per live call, up to the call's length | Two STT streams, LLM, TTS, resampling, noise filtering | job slots, then CPU |
 | API | Nothing per call: heartbeats live in Redis | Requests, live event stream, reconciler | requests; one reconciler leader |
 | Postgres | Calls, events, outbound jobs, packs, secrets | Small writes per call | not a concern at demo scale |
