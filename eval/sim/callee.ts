@@ -34,6 +34,9 @@ export class Callee {
   readonly room = new Room();
   readonly heard: Array<{ at: number; text: string }> = [];
   firstAgentAudio = 0;
+  /** When the agent's audio was last loud, and when each stretch of its speech began (ms since epoch). */
+  lastAgentAudio = 0;
+  readonly agentSpeechStarts: number[] = [];
   private source?: AudioSource;
   private rate = 0;
   private speaking = false;
@@ -101,7 +104,12 @@ export class Callee {
     })().catch(() => {});
     for await (const frame of new AudioStream(track, { sampleRate: 16000, numChannels: 1 })) {
       stream.pushFrame(frame);
-      if (!this.firstAgentAudio && frame.data.some((s) => Math.abs(s) > 800)) this.firstAgentAudio = Date.now();
+      if (frame.data.some((s) => Math.abs(s) > 800)) {
+        const now = Date.now();
+        if (!this.firstAgentAudio) this.firstAgentAudio = now;
+        if (now - this.lastAgentAudio > 600) this.agentSpeechStarts.push(now); // a new stretch of speech
+        this.lastAgentAudio = now;
+      }
     }
   }
 
