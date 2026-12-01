@@ -33,6 +33,7 @@ import type {
   SecretInfo,
   SecretWriteMode,
   ToolCallRow,
+  TranscriptLine,
   WorkerInfo,
 } from './types.ts';
 
@@ -78,6 +79,8 @@ export const getCallEvents = (id: string, opts: { detail?: boolean } = {}) =>
   request<CallEventRow[]>({ method: 'GET', path: `/api/calls/${enc(id)}/events${query({ detail: opts.detail ? 1 : undefined })}` });
 
 export const getCallToolCalls = (id: string) => request<ToolCallRow[]>({ method: 'GET', path: `/api/calls/${enc(id)}/tool-calls` });
+
+export const getCallTranscript = (id: string) => request<TranscriptLine[]>({ method: 'GET', path: `/api/calls/${enc(id)}/transcript` });
 
 export const getCallStages = (id: string) => request<CallStages>({ method: 'GET', path: `/api/calls/${enc(id)}/stages` });
 

@@ -24,7 +24,7 @@ const notFoundRoute = (req: TransportRequest) => respond(404, { message: `Route 
 const PHASE2_PREFIXES = ['/api/config', '/api/callbacks', '/admin/'];
 const isPhase2 = (req: TransportRequest, path: string, q: URLSearchParams) =>
   PHASE2_PREFIXES.some((p) => path.startsWith(p)) ||
-  /^\/api\/calls\/[^/]+(\/(events|tool-calls|stages))?$/.test(path) && req.method === 'GET' ||
+  /^\/api\/calls\/[^/]+(\/(events|tool-calls|stages|transcript))?$/.test(path) && req.method === 'GET' ||
   /^\/api\/outbound\/[^/]+$/.test(path) ||
   (path === '/api/calls' && q.get('include') === 'ended');
 
@@ -320,6 +320,7 @@ function route(req: TransportRequest): TransportResponse {
       if (!sub) return respond(200, c);
       if (sub === 'events') return respond(200, db.events[id] ?? []);
       if (sub === 'tool-calls') return respond(200, db.toolCalls[id] ?? []);
+      if (sub === 'transcript') return respond(200, []);
       if (sub === 'stages') return respond(200, db.stages[id] ?? { rows: [], medians: {}, p95: {} });
     }
   }

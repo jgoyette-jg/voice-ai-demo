@@ -1,11 +1,11 @@
 /**
  * S08 Call record and audit (#/history/:callId?tab=…): what happened, what was refused, tools, latency
  * and pack, for one call. Each tab loads on its own; a missing route locks only its tab's card. The
- * card 'Conversation text is not stored (by design).' is always on the page.
+ * card saying what the record keeps is always on the page.
  */
 import { Badge, Band, Button, Chip, EmptyState, ErrorState, ApiMissingState, IconButton, LinkButton, LoadingState, Mono, Page, PageHeader, Panel, PiiMask, Tabs, type TabDef, Icon, useToast } from '../../components/index.ts';
 import { callTracesUrl } from '../../lib/grafana.ts';
-import { getCall, getCallEvents, getCallStages, getCallToolCalls, getOutboundJob, listCallbacks, listOutboundJobs } from '../../lib/api.ts';
+import { getCall, getCallEvents, getCallStages, getCallToolCalls, getCallTranscript, getOutboundJob, listCallbacks, listOutboundJobs } from '../../lib/api.ts';
 import { deriveOutboundStatus, languageLabel, languagePair, OUTBOUND_REASON_WORDS } from '../../lib/derive.ts';
 import { shortId } from '../../lib/format.ts';
 import { useHotkeys } from '../../lib/keyboard.ts';
@@ -17,10 +17,11 @@ import type { CallEventRow, CallSummary } from '../../lib/types.ts';
 import { attemptsOf, AttemptsStrip, BriefBlock, DirectionText, durationOf, KeyFacts, Outcome, PackLink, startedText } from './parts.tsx';
 import { LatencyChart, ToolCallTable } from './Stats.tsx';
 import { EventTimeline } from './Timeline.tsx';
+import { TranscriptTable } from './Transcript.tsx';
 import { useApi } from './useApi.ts';
 import { attemptsStrip, callbackFromEvents, CALLBACK_CHECK_NOTE, NOT_STORED_BODY, NOT_STORED_TITLE, refusedWords, ROOM_NOTE } from './words.ts';
 
-const TAB_WORDS: Record<HistoryTab, string> = { summary: 'Summary', timeline: 'Timeline', tools: 'Tools', latency: 'Latency', outbound: 'Outbound' };
+const TAB_WORDS: Record<HistoryTab, string> = { summary: 'Summary', transcript: 'Transcript', timeline: 'Timeline', tools: 'Tools', latency: 'Latency', outbound: 'Outbound' };
 
 function NotStoredCard() {
   return (
@@ -223,6 +224,7 @@ export function CallRecord({ route }: { route: MatchedRoute }) {
   const events = useApi(call ? `ev:${id}:${version}` : null, () => getCallEvents(id), { group: `ev:${id}` });
   const tab: HistoryTab = (HISTORY_TABS as readonly string[]).includes(q ?? '') ? (q as HistoryTab) : 'summary';
   const tools = useApi(call && tab === 'tools' ? `tools:${id}:${version}` : null, () => getCallToolCalls(id), { group: `tools:${id}` });
+  const transcript = useApi(call && tab === 'transcript' ? `tx:${id}:${version}` : null, () => getCallTranscript(id), { group: `tx:${id}` });
   const stages = useApi(call && tab === 'latency' ? `stages:${id}:${version}` : null, () => getCallStages(id), { group: `stages:${id}` });
 
   const isOutbound = call?.direction === 'outbound';
@@ -298,6 +300,7 @@ export function CallRecord({ route }: { route: MatchedRoute }) {
       )}
       <Tabs<HistoryTab> label="Call record" tabs={tabs} value={shownTab} onChange={setTab}>
         {shownTab === 'summary' && <SummaryTab call={call} events={evRows} eventsLoading={events.loading} />}
+        {shownTab === 'transcript' && <TranscriptTable result={transcript.result} loading={transcript.loading} onRetry={transcript.reload} />}
         {shownTab === 'timeline' && <EventTimeline callId={call.id} result={events.result} loading={events.loading} onRetry={events.reload} />}
         {shownTab === 'tools' && <ToolCallTable result={tools.result} loading={tools.loading} onRetry={tools.reload} />}
         {shownTab === 'latency' && <LatencyChart result={stages.result} loading={stages.loading} onRetry={stages.reload} callerLanguage={call.brief?.language} />}

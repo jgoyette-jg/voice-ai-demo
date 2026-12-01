@@ -590,6 +590,16 @@ export class Desk {
     return this.liveness.unstash(id);
   }
 
+  recordTranscriptLine(id: string, line: Parameters<Store['recordTranscriptLine']>[1]): Promise<void> {
+    return this.store.recordTranscriptLine(id, line);
+  }
+
+  /** What was said on the call: source lines and their translations, as captioned. */
+  async transcript(id: string, scope: OrgScope = 'all') {
+    await this.store.getIn(id, scope);
+    return (await this.store.transcript(id)).map((l) => ({ ...l, recordedAt: l.recordedAt.toISOString() }));
+  }
+
   recordStages(id: string, direction: string, stages: Record<string, number>): Promise<void> {
     return this.store.recordStages(id, direction, 'cascade', stages);
   }

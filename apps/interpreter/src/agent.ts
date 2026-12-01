@@ -172,7 +172,15 @@ export default defineAgent({
       void room.localParticipant!
         .publishData(new TextEncoder().encode(JSON.stringify(m)), { reliable: true, destination_identities: [OPERATOR], topic })
         .catch(() => {});
-    const sendCaption: (c: Caption) => void = sendTo(TOPICS.captions);
+    const toScreen: (c: Caption) => void = sendTo(TOPICS.captions);
+    // The transcript: every finished line goes to Postgres too (interim lines are still changing).
+    const sendCaption = (c: Caption): void => {
+      toScreen(c);
+      if (callId && desk && c.kind !== 'interim') {
+        const { id, kind, speaker, language, text, voice } = c;
+        void desk.transcript(callId, { captionId: id, kind, speaker, language, text, ...(voice !== undefined ? { voice } : {}) });
+      }
+    };
     const sendGuard: (g: GuardReport) => void = sendTo(TOPICS.guard);
     const sendPlayback: (p: Playback) => void = sendTo(TOPICS.playback);
     // Only an active interpreter speaks for the call: a standby says nothing until it takes over.

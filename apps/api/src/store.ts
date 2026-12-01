@@ -150,6 +150,19 @@ export interface ToolCallRow {
   recordedAt: Date;
 }
 
+export interface TranscriptLineIn {
+  captionId: string;
+  speaker: 'caller' | 'operator';
+  kind: 'source' | 'translation' | 'blocked' | 'flag';
+  language: string;
+  text: string;
+  voice?: number;
+}
+export interface TranscriptLineRow extends Omit<TranscriptLineIn, 'voice'> {
+  voice: number | null;
+  recordedAt: Date;
+}
+
 export interface StageRow {
   direction: string;
   stage: string;
@@ -310,6 +323,24 @@ export class Store {
        SELECT $1, $2, $3, s.stage, s.ms FROM unnest($4::text[], $5::float8[]) AS s(stage, ms)`,
       [callId, direction, engine, entries.map(([k]) => k), entries.map(([, v]) => v)],
     );
+  }
+
+  /** One finished caption line (source, translation, blocked or flag). */
+  async recordTranscriptLine(callId: string, l: TranscriptLineIn): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO transcript_lines (call_id, caption_id, speaker, kind, language, text, voice) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [callId, l.captionId, l.speaker, l.kind, l.language, l.text, l.voice ?? null],
+    );
+  }
+
+  /** The call's transcript, in the order the lines were recorded. */
+  async transcript(callId: string): Promise<TranscriptLineRow[]> {
+    const { rows } = await this.pool.query(
+      `SELECT caption_id AS "captionId", speaker, kind, language, text, voice, recorded_at AS "recordedAt"
+         FROM transcript_lines WHERE call_id = $1 ORDER BY id`,
+      [callId],
+    );
+    return rows as TranscriptLineRow[];
   }
 
   /** Which of these rooms already have a call, open or not. */

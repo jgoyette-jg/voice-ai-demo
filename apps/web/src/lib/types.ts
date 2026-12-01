@@ -119,6 +119,18 @@ export interface ToolCallRow {
   recordedAt: string;
 }
 
+/** One finished caption line, as kept by the API (GET /api/calls/:id/transcript). */
+export interface TranscriptLine {
+  /** `${attempt}:${n}`: a source line and its translation (or blocked/flag note) share it. */
+  captionId: string;
+  speaker: 'caller' | 'operator';
+  kind: 'source' | 'translation' | 'blocked' | 'flag';
+  language: string;
+  text: string;
+  voice: number | null;
+  recordedAt: string;
+}
+
 export const STAGES = ['stt', 'commit', 'llm', 'tts', 'queue'] as const;
 export type StageName = (typeof STAGES)[number];
 export type StageMedians = Record<StageName | 'total', number | null>;

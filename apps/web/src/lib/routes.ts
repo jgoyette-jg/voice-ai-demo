@@ -9,7 +9,7 @@ export type Area = 'Desk' | 'LiveCall' | 'History' | 'Outbound' | 'Packs' | 'Sec
 
 export const PACK_SECTIONS = ['identity', 'intake', 'interpretation', 'glossary', 'outbound', 'advanced'] as const;
 export type PackSection = (typeof PACK_SECTIONS)[number];
-export const HISTORY_TABS = ['summary', 'timeline', 'tools', 'latency', 'outbound'] as const;
+export const HISTORY_TABS = ['summary', 'transcript', 'timeline', 'tools', 'latency', 'outbound'] as const;
 export type HistoryTab = (typeof HISTORY_TABS)[number];
 
 interface RouteDef {

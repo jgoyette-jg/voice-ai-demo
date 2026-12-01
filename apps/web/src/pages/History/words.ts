@@ -53,9 +53,10 @@ export function eventWords(e: Pick<CallEventRow, 'type' | 'fields'>): string {
 export const refusedWords = (reason: string | null) => (reason ? `Refused: ${reason}` : 'Refused (no reason recorded)');
 
 export const REFUSED_LEGEND = 'Refused events are normal. They show what the system declined to do.';
-export const NOT_STORED_TITLE = 'Conversation text is not stored (by design).';
+export const NOT_STORED_TITLE = 'What this record keeps.';
 export const NOT_STORED_BODY =
-  'Captions and translations go to the operator’s screen during the call and are not kept by the API. This record holds events, tool names, argument names and timings only.';
+  'The interpreted part of the call: each finished line and its translation, on the Transcript tab. The AI intake’s conversation and tool argument values are not kept. The data is synthetic; real calls need a retention rule first.';
+export const NO_TRANSCRIPT = 'No interpreted lines were kept for this call.';
 export const ARG_VALUES_NOTE = 'Argument values are never stored.';
 export const NO_TOOLS = 'The AI used no tools on this call.';
 export const NO_STAGES = 'No latency data: English passthrough and speech-to-speech calls record none.';

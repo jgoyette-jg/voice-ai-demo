@@ -131,8 +131,10 @@ checked. Each item is proven by `eval/sim/interpret.ts` before and after (stage 
 
 ## Other known gaps
 
-- **Session transcripts are not stored.** Captions carry the source and translation per sentence id, but
-  only events, the brief and timings reach Postgres.
+- **Transcripts have no retention rule.** Since 2026-12-01 every finished caption line of an interpreted
+  call (source, translation, held-back and flagged notes) is kept in `transcript_lines` and shown on the
+  call record's Transcript tab. The data is synthetic; real calls need a retention period, deletion, and
+  access logging first. The AI intake's own conversation is still not kept.
 - **The SIP trunk is not encrypted.** The outbound trunk signals over TCP (`infra/sip/setup.ts`) with no
   media encryption set. Real patient calls need SIP over TLS and SRTP on both ends.
 - **A replacement intake always resumes as "still finding someone"**, even when the first intake died

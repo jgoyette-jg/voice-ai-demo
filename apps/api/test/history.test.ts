@@ -183,6 +183,21 @@ describe('the call record', () => {
     expect(stages.p95.caller.total).toBe(990);
     expect(stages.medians.operator.total).toBeNull();
   });
+
+  it('keeps the transcript: finished lines in order, never interim ones', async () => {
+    const id = await offeredCall();
+    const line = (captionId: string, kind: string, language: string, text: string) =>
+      internal(`/internal/calls/${id}/transcript`, { captionId, speaker: 'caller', kind, language, text });
+    await line('1:1', 'source', 'es', 'Tomo 20 miligramos.');
+    await line('1:1', 'translation', 'en', 'I take 20 milligrams.');
+    expect((await line('1:0', 'interim', 'es', 'Tomo')).statusCode).toBe(400);
+    const lines = (await get(`/api/calls/${id}/transcript`)).json();
+    expect(lines).toEqual([
+      { captionId: '1:1', speaker: 'caller', kind: 'source', language: 'es', text: 'Tomo 20 miligramos.', voice: null, recordedAt: expect.any(String) },
+      { captionId: '1:1', speaker: 'caller', kind: 'translation', language: 'en', text: 'I take 20 milligrams.', voice: null, recordedAt: expect.any(String) },
+    ]);
+    expect((await get('/api/calls/not-a-call/transcript')).statusCode).toBe(404);
+  });
 });
 
 describe('callbacks', () => {

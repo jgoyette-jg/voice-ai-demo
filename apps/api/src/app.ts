@@ -31,6 +31,14 @@ const ToolCallBody = z.object({
   durationMs: z.number().min(0),
 });
 const Stages = z.object({ direction: z.string().max(32) }).catchall(z.number().min(0).max(120_000));
+const TranscriptLine = z.object({
+  captionId: z.string().min(1).max(40),
+  speaker: z.enum(['caller', 'operator']),
+  kind: z.enum(['source', 'translation', 'blocked', 'flag']),
+  language: z.string().max(16),
+  text: z.string().max(4000),
+  voice: z.number().int().min(0).max(100).optional(),
+});
 const Beat = z.object({ role: z.enum(['interpreter', 'intake']), attempt: z.number().int().min(0).default(0), workerId: z.string().max(100).optional() });
 // Workers supply the event id (so retries deduplicate); the API supplies the time.
 const WorkerEvent = z.object({ eventId: z.string().min(1).max(200) }).passthrough();
@@ -212,6 +220,7 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   });
   app.get('/api/calls/:id/tool-calls', async (req) => desk.toolCalls(ReadId.parse(req.params), scopeOf(req)));
   app.get('/api/calls/:id/stages', async (req) => desk.stages(ReadId.parse(req.params), scopeOf(req)));
+  app.get('/api/calls/:id/transcript', async (req) => desk.transcript(ReadId.parse(req.params), scopeOf(req)));
 
   // Callback requests for staff: the phone's last four digits only, never the number.
   app.get('/api/callbacks', async (req) => {
@@ -298,6 +307,12 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     const { id } = Id.parse(req.params);
     const { direction, ...stages } = Stages.parse(req.body);
     await desk.recordStages(id, direction, stages as Record<string, number>);
+    return { ok: true };
+  });
+
+  app.post('/internal/calls/:id/transcript', async (req) => {
+    const { id } = Id.parse(req.params);
+    await desk.recordTranscriptLine(id, TranscriptLine.parse(req.body));
     return { ok: true };
   });
 
