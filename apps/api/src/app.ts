@@ -429,7 +429,7 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
       })
       .parse(req.body);
     const { version, ...rest } = run;
-    return packErrors(reply, async () => (await packs().recordEval(PackId.parse(req.params).id, version, rest), { ok: true }));
+    return packErrors(reply, async () => ({ ok: true, ...(await packs().recordEval(PackId.parse(req.params).id, version, rest)) }));
   });
   app.post('/api/packs/:id/enable', async (req, reply) => packErrors(reply, async () => (adminOnly(req), await packs().enable(await ownPack(req)), { ok: true })));
   app.post('/api/packs/:id/disable', async (req, reply) => {
@@ -495,9 +495,11 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   });
   app.post('/api/packs/:id/activate', async (req, reply) => {
     const { version, force } = z.object({ version: z.number().int().min(1), force: z.boolean().default(false) }).parse(req.body);
-    return packErrors(reply, async () => (adminOnly(req), await packs().activate(await ownPack(req), version, force), { ok: true }));
+    return packErrors(reply, async () => (adminOnly(req), { ok: true, ...(await packs().activate(await ownPack(req), version, force)) }));
   });
-  app.get('/internal/packs/:id', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
+  // Workers get the live version (what new calls use); the eval runner measures the newest, not yet live.
+  app.get('/internal/packs/:id', async (req, reply) => packErrors(reply, () => packs().live(PackId.parse(req.params).id)));
+  app.get('/internal/packs/:id/latest', async (req, reply) => packErrors(reply, () => packs().active(PackId.parse(req.params).id)));
   app.get('/internal/packs/:id/versions/:version', async (req, reply) => {
     const { id, version } = PackVersion.parse(req.params);
     return packErrors(reply, () => packs().version(id, version));

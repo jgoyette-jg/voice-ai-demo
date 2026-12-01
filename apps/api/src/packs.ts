@@ -5,7 +5,10 @@ import type pg from 'pg';
 export interface PackSummary {
   id: string;
   name: string;
+  /** The newest published version: what editors build on, and what `pnpm eval:pack` measures. */
   activeVersion: number;
+  /** The version new calls get: the last one whose eval passed. Null while the pack is not enabled. */
+  liveVersion: number | null;
   versions: number;
   updatedAt: Date;
   /** Whether it may take calls: routed to a number, named by an outbound job. Set once its eval passed. */
@@ -27,6 +30,12 @@ export interface PackEval {
 /** Built-in packs whose eval predates recorded eval runs (docs/decisions.md, 19). */
 const MEASURED_BEFORE_EVALS = new Set(['clinic']);
 
+/**
+ * The version a new call gets. An enabled pack's live version moves only to a version whose eval
+ * passed; a pack that takes no calls has none, and its active version stands in (nothing pins it).
+ */
+const LIVE = 'coalesce(p.enabled_version, p.active_version)';
+
 /** A pack that may not take calls yet. */
 export class PackNotEnabled extends Error {}
 
@@ -47,8 +56,11 @@ export class PackConflict extends Error {
 }
 
 /**
- * Packs in Postgres: immutable versions, one active per pack. `onChange` announces a publish or a
- * rollback, so workers fetch the new version before the next call needs it.
+ * Packs in Postgres: immutable versions. Two pointers per pack: `active_version`, the newest published
+ * (or rolled back to), which editors build on and the eval measures; and `enabled_version`, the live one
+ * that new calls get, which only ever points at a version whose eval passed. A publish therefore reaches
+ * calls only after `pnpm eval:pack` passes for it; until then calls keep the last approved version.
+ * `onChange` announces a new live version, so workers fetch it before the next call needs it.
  */
 export class Packs {
   constructor(
@@ -110,13 +122,24 @@ export class Packs {
     const { rows } = await this.pool.query(
       `SELECT p.pack_id AS id, v.body->>'name' AS name, p.active_version AS "activeVersion",
               (SELECT count(*)::int FROM pack_versions x WHERE x.pack_id = p.pack_id) AS versions, p.updated_at AS "updatedAt",
-              p.enabled_at IS NOT NULL AS enabled, p.enabled_at AS "enabledAt", p.org_id AS "orgId"
+              p.enabled_version AS "liveVersion", p.enabled_at IS NOT NULL AS enabled, p.enabled_at AS "enabledAt", p.org_id AS "orgId"
          FROM packs p JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version WHERE ($1::text IS NULL OR p.org_id = $1) ORDER BY p.pack_id`,
       [scope === 'all' ? null : scope],
     );
     return rows as PackSummary[];
   }
 
+  /** The version new calls get (LIVE). Workers read this; editors read `active`. */
+  async live(id: string): Promise<Pack> {
+    const { rows } = await this.pool.query<{ version: number; body: PackBody }>(
+      `SELECT v.version, v.body FROM packs p JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = ${LIVE} WHERE p.pack_id = $1`,
+      [id],
+    );
+    if (!rows[0]) throw new PackNotFound(id);
+    return { id, version: rows[0].version, body: rows[0].body };
+  }
+
+  /** The newest published version, live or not. */
   async active(id: string): Promise<Pack> {
     const { rows } = await this.pool.query<{ version: number; body: PackBody }>(
       'SELECT v.version, v.body FROM packs p JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version WHERE p.pack_id = $1',
@@ -132,17 +155,43 @@ export class Packs {
     return { id, version, body: rows[0].body };
   }
 
-  async versions(id: string): Promise<Array<{ version: number; note: string | null; createdAt: Date; active: boolean }>> {
+  async versions(id: string): Promise<Array<{ version: number; note: string | null; createdAt: Date; active: boolean; live: boolean }>> {
     const { rows } = await this.pool.query(
-      `SELECT v.version, v.note, v.created_at AS "createdAt", (p.active_version = v.version) AS active
+      `SELECT v.version, v.note, v.created_at AS "createdAt", (p.active_version = v.version) AS active,
+              (p.enabled_version IS NOT DISTINCT FROM v.version) AS live
          FROM pack_versions v JOIN packs p ON p.pack_id = v.pack_id WHERE v.pack_id = $1 ORDER BY v.version DESC`,
       [id],
     );
-    return rows as Array<{ version: number; note: string | null; createdAt: Date; active: boolean }>;
+    return rows as Array<{ version: number; note: string | null; createdAt: Date; active: boolean; live: boolean }>;
   }
 
   /**
-   * Validates, writes the next version, makes it active, and announces it. A new pack id starts at 1.
+   * Makes the active version live, if the pack takes calls and the latest eval of that version passed
+   * (or it is a built-in measured before evals were recorded). Returns the live version, and announces
+   * it when it changed. Called after anything that moves the active version or records an eval.
+   */
+  private async promote(id: string): Promise<number | null> {
+    const { rows } = await this.pool.query<{ enabled_version: number }>(
+      `UPDATE packs p SET enabled_version = p.active_version
+        WHERE p.pack_id = $1 AND p.enabled_at IS NOT NULL AND p.enabled_version IS DISTINCT FROM p.active_version
+          AND (coalesce((SELECT e.passed FROM pack_evals e WHERE e.pack_id = p.pack_id AND e.version = p.active_version
+                         ORDER BY e.created_at DESC LIMIT 1), false)
+               OR (p.pack_id = ANY($2::text[]) AND p.active_version = 1))
+        RETURNING p.enabled_version`,
+      [id, [...MEASURED_BEFORE_EVALS]],
+    );
+    if (rows[0]) {
+      await this.onChange(id, rows[0].enabled_version);
+      return rows[0].enabled_version;
+    }
+    const { rows: now } = await this.pool.query<{ enabled_version: number | null }>('SELECT enabled_version FROM packs WHERE pack_id = $1', [id]);
+    return now[0]?.enabled_version ?? null;
+  }
+
+  /**
+   * Validates, writes the next version and makes it active (the one editors and the eval see). It goes
+   * live for calls once its eval passes (`promote`); `live` says which version calls get now. A new pack
+   * id starts at 1.
    * With `baseVersion` (the active version the edit began from), refuses with PackConflict if the active
    * version is no longer that one, so one editor never silently replaces another's publish or rollback.
    */
@@ -150,7 +199,7 @@ export class Packs {
    * `scope`: the publishing org. An existing pack must be its own; a new pack id becomes its. A pack id
    * another org uses is refused as taken, without saying whose.
    */
-  async publish(id: string, body: unknown, note?: string, baseVersion?: number, scope: string | 'all' = 'all'): Promise<{ version: number }> {
+  async publish(id: string, body: unknown, note?: string, baseVersion?: number, scope: string | 'all' = 'all'): Promise<{ version: number; live: number | null }> {
     if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) throw new PackInvalid(['pack id: lowercase letters, digits and dashes']);
     const owner = await this.orgOf(id).catch(() => undefined);
     if (scope !== 'all' && owner !== undefined && owner !== scope) throw new PackInvalid(['pack id: taken; choose another']);
@@ -183,16 +232,15 @@ export class Packs {
     } finally {
       c.release();
     }
-    await this.onChange(id, version);
-    return { version };
+    return { version, live: await this.promote(id) };
   }
 
   /**
    * Rolls back (or forward) to a version that exists. Calls in progress keep theirs. The version is checked
    * as a publish would check it today (a secret it names may since have been deleted); PackInvalid unless
-   * `force`.
+   * `force`. It goes live at once if its eval passed; otherwise calls keep the live version until it does.
    */
-  async activate(id: string, version: number, force = false): Promise<void> {
+  async activate(id: string, version: number, force = false): Promise<{ live: number | null }> {
     const target = await this.version(id, version); // must exist
     if (!force) {
       const issues = await this.check(target.body);
@@ -212,11 +260,14 @@ export class Packs {
     } finally {
       c.release();
     }
-    await this.onChange(id, version);
+    return { live: await this.promote(id) };
   }
 
-  /** Records an eval run. The version must exist; the result is whatever the runner measured. */
-  async recordEval(id: string, version: number, run: Omit<PackEval, 'version' | 'createdAt'>): Promise<void> {
+  /**
+   * Records an eval run. The version must exist; the result is whatever the runner measured. A pass of
+   * the active version of an enabled pack makes it live.
+   */
+  async recordEval(id: string, version: number, run: Omit<PackEval, 'version' | 'createdAt'>): Promise<{ live: number | null }> {
     await this.version(id, version);
     await this.pool.query('INSERT INTO pack_evals (pack_id, version, passed, cases, failures, report) VALUES ($1, $2, $3, $4, $5, $6)', [
       id,
@@ -226,6 +277,7 @@ export class Packs {
       run.failures,
       JSON.stringify(run.report),
     ]);
+    return { live: await this.promote(id) };
   }
 
   async evals(id: string): Promise<PackEval[]> {
@@ -257,6 +309,7 @@ export class Packs {
       );
     }
     await this.pool.query('UPDATE packs SET enabled_at = now(), enabled_version = active_version WHERE pack_id = $1', [id]);
+    await this.onChange(id, r.active_version);
   }
 
   /** Takes a pack off calls: its routes go too, so no number is left pointing at it. */
@@ -325,10 +378,10 @@ export class Packs {
     return true;
   }
 
-  /** Pins a call to the active version of its pack, once. Returns the pin either way. */
+  /** Pins a call to the live version of its pack, once. Returns the pin either way. */
   async pin(callId: string, packId: string): Promise<{ id: string; version: number }> {
     const { rows } = await this.pool.query<{ pack_id: string; pack_version: number }>(
-      `UPDATE calls SET pack_id = $2, pack_version = (SELECT active_version FROM packs WHERE pack_id = $2),
+      `UPDATE calls SET pack_id = $2, pack_version = (SELECT ${LIVE} FROM packs p WHERE p.pack_id = $2),
                         org_id = (SELECT org_id FROM packs WHERE pack_id = $2)
         WHERE id = $1 AND pack_id IS NULL RETURNING pack_id, pack_version`,
       [callId, packId],

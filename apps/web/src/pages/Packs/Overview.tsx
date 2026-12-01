@@ -120,9 +120,14 @@ function versionColumns(id: string, live: number | null, openOn: Map<number, num
           <a href={href.packVersion(id, v.version)} className="mono">
             v{v.version}
           </a>
-          {v.active && (
+          {(v.live ?? v.active) && (
             <Badge tone="live" icon="live" filled>
               Live
+            </Badge>
+          )}
+          {v.active && v.live === false && (
+            <Badge tone="check" icon="clock" outline title="The newest version. New calls get it once its eval passes.">
+              Awaiting eval
             </Badge>
           )}
         </span>
@@ -213,14 +218,15 @@ export function OverviewPage({ route }: { route: MatchedRoute }) {
   const { id, active, versions, failure } = usePackData();
   const { locked, reason } = useOnCallLock();
   if (!active || !versions) return null;
-  const live = versions.find((v) => v.active);
+  const live = versions.find((v) => v.live ?? v.active);
   return (
     <Page>
       <PageHeader
         title={active.body.name}
         subtitle={
           <>
-            <Mono>{id}</Mono> · <span className="mono">v{active.version}</span> live{live ? ` since ${shortDate(live.createdAt, { time: true })}` : ''}
+            <Mono>{id}</Mono> · {live ? <><span className="mono">v{live.version}</span> live</> : 'not live'}
+            {live && live.version !== active.version && <> · <span className="mono">v{active.version}</span> awaiting eval</>}
           </>
         }
         actions={

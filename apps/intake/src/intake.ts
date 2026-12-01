@@ -44,7 +44,7 @@ export class IntakeAgent extends voice.Agent {
       preamble?: string;
       /** The call's pack: the instructions and the waiting addendum come from it. */
       pack: PackBody;
-      /** The clinic placed this call: request_person waits for the patient (see the class comment). */
+      /** We placed this call: request_person waits for the person called (see the class comment). */
       outbound?: boolean;
     },
   ) {
@@ -93,7 +93,9 @@ export class IntakeAgent extends voice.Agent {
     if (!this.outbound) return undefined;
     const spoke = this.chatCtx.items.slice(this.openingAt).filter((i) => i.type === 'message' && i.role === 'user').length;
     if (spoke >= 2) return undefined;
-    return 'Not yet: the clinic placed this call, so knowing why is not a reason to hand off. Tell the patient why you are calling and let them answer. Do not say anyone is coming and do not end the call. If they then ask for someone, or raise a dose, result or symptom, call request_person with what they said.';
+    // Generic on purpose: what only a person may handle (a dose, a payment...) is the pack's outbound
+    // preamble, which the model already has; this names no domain.
+    return 'Not yet: you placed this call, so knowing why is not a reason to hand off. Tell them why you are calling and let them answer. Do not say anyone is coming and do not end the call. If they then ask for someone, or raise something your instructions say you cannot handle, call request_person with what they said.';
   }
 
   get currentLanguage(): Lang {

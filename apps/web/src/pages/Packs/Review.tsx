@@ -230,7 +230,7 @@ function IssueList({ issues, packId, body }: { issues: string[]; packId: string;
   );
 }
 
-type Outcome = { kind: 'published'; version: number } | { kind: 'conflict'; activeVersion: number; latestVersion: number; error: string } | { kind: 'error'; error: string } | null;
+type Outcome = { kind: 'published'; version: number; live: number | null } | { kind: 'conflict'; activeVersion: number; latestVersion: number; error: string } | { kind: 'error'; error: string } | null;
 
 export function ReviewPage({ route }: { route: MatchedRoute }) {
   const data = usePackData();
@@ -270,9 +270,20 @@ export function ReviewPage({ route }: { route: MatchedRoute }) {
       <Page width="narrow">
         <PageHeader title="Published" back={{ href: href.pack(id), label: 'Pack overview' }} />
         <PackSubnav route={route} />
-        <StatusLine tone="live">
-          <span className="mono">v{outcome.version}</span> is live for new calls. Workers pick it up within about 30 s; we cannot confirm each worker.
-        </StatusLine>
+        {outcome.live === outcome.version ? (
+          <StatusLine tone="live">
+            <span className="mono">v{outcome.version}</span> is live for new calls. Workers pick it up within about 30 s; we cannot confirm each worker.
+          </StatusLine>
+        ) : outcome.live === null ? (
+          <StatusLine tone="check">
+            <span className="mono">v{outcome.version}</span> is published. This pack takes no calls until its eval passes and it is enabled.
+          </StatusLine>
+        ) : (
+          <StatusLine tone="check">
+            <span className="mono">v{outcome.version}</span> is published and waiting for its eval. New calls stay on <span className="mono">v{outcome.live}</span> until{' '}
+            <span className="mono">pnpm eval:pack {id}</span> passes for it.
+          </StatusLine>
+        )}
         <p className="muted">{inProgressSentence(openTotal)}</p>
         <div className="pk-actions-row">
           <LinkButton href={href.packVersions(id)} variant="primary">
@@ -315,7 +326,7 @@ export function ReviewPage({ route }: { route: MatchedRoute }) {
     setPublishing(false);
     if (r.ok) {
       discardDraft(id);
-      setOutcome({ kind: 'published', version: r.data.version });
+      setOutcome({ kind: 'published', version: r.data.version, live: r.data.live === undefined ? r.data.version : r.data.live });
       await data.reload();
       return;
     }

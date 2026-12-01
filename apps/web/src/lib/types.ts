@@ -218,7 +218,10 @@ export type FeatureName = keyof DeskConfig['features'];
 export interface PackSummary {
   id: string;
   name: string;
+  /** The newest published version (what editors build on). */
   activeVersion: number;
+  /** What new calls get: the last version whose eval passed. Null while not enabled; absent in demo mode. */
+  liveVersion?: number | null;
   versions: number;
   updatedAt: string;
   /** May take calls (a route, an outbound job): set once its eval passed. */
@@ -229,7 +232,10 @@ export interface PackVersionInfo {
   version: number;
   note: string | null;
   createdAt: string;
+  /** The newest published (or rolled-back-to) version. */
   active: boolean;
+  /** New calls get this one. Absent in demo mode, where the active version is live. */
+  live?: boolean;
 }
 export interface PublishPackBody {
   body: unknown;
@@ -239,6 +245,8 @@ export interface PublishPackBody {
 }
 export interface PublishPackOk {
   version: number;
+  /** The version calls get now: `version` once its eval passed, else the previous one. Absent in demo mode. */
+  live?: number | null;
 }
 export interface PublishPackConflict {
   error?: string;

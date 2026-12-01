@@ -761,8 +761,15 @@ is data.
    term known in one language only. (Removing a unit does not fail a reference: both sides go blind
    equally. That is a limit of checking with references; the model eval is what exercises it.)
 2. *Before taking calls:* `pnpm eval:pack <id>` sends each sentence through `guardedTranslate` with the
-   live models, the path a call uses. It records the run against the live version. The pack can be
+   live models, the path a call uses. It records the run against the newest version. The pack can be
    enabled only if that run passed. Disabling a pack removes its number routes.
+3. *Every later version too.* A pack has two pointers: the *active* version (the newest published, or
+   rolled back to), which editors build on and the eval measures; and the *live* version
+   (`enabled_version`), which new calls are pinned to. The live pointer only moves to a version whose
+   latest eval passed: on publish, rollback or a recorded eval, whichever comes last. Until then calls
+   keep the last approved version, and the desk shows the new one as "awaiting eval". A rollback to a
+   version that passed before is live at once, which is what a rollback is for. (The built-in clinic
+   v1 counts as approved: it was measured by `eval:interp` before eval runs were recorded.)
 
 **Which pack a call gets.**
 - *Inbound:* the intake passes the number dialed (`sip.trunkPhoneNumber`) to the API, which looks it up
@@ -929,9 +936,13 @@ the desk shows none of the clinic's 176 calls.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.
 
-**Found when checking the deployment page against the code (2026-11-30).**
-- A pack's eval gates `enable()` only. Publishing a later version makes it active at once, with no
-  new eval; `enabled_version` is recorded but never read. Gating each version is still to do.
-- One outbound hand-off refusal in `apps/intake/src/intake.ts` still names the clinic and doses; it
-  should come from the pack.
-- The intake worker has no load function of its own: it uses the SDK's CPU default.
+**Found when checking the deployment page against the code (2026-11-30), and fixed (2026-12-01).**
+- A pack's eval gated `enable()` only: a later publish went to calls at once, and `enabled_version`
+  was never read. Now every version is gated (pack evals, point 3 above; migration 015 keeps each
+  enabled pack on the version it was serving).
+- One outbound hand-off refusal in `apps/intake/src/intake.ts` named the clinic and doses. It is now
+  generic and points at the pack's outbound preamble, which already lists what only a person may
+  handle (clinic: a dose, a result, a symptom; claims: coverage, a payment, a dispute).
+- The intake worker used the SDK's CPU default. It now uses the same CPU-or-slots load as the
+  interpreter (`apps/interpreter/src/load.ts`), with `INTAKE_SLOTS` (default 8, an estimate, not
+  measured).

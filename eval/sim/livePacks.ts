@@ -163,9 +163,19 @@ try {
   check('the secret is stored through the API', stored.ok, stored.status);
   const listed = await (await fetch(`${API}/api/secrets`)).text();
   check('listing secrets never shows the value', listed.includes(SECRET_NAME) && !listed.includes(HOOK_SECRET), '');
-  const published = await post<{ version?: number; issues?: string[] }>('/api/packs/clinic', { body: next, note: 'live test: new greeting and a webhook tool' });
+  const published = await post<{ version?: number; live?: number | null; issues?: string[] }>('/api/packs/clinic', { body: next, note: 'live test: new greeting and a webhook tool' });
   check('the new version is published while call A is in progress', typeof published.version === 'number', published);
   const v2 = published.version!;
+  check('it is not live yet: calls stay on the approved version until its eval passes', published.live === original.version, published);
+  // Approve it the way `pnpm eval:pack` does, by recording a run. Labelled as this test's, not a
+  // translation eval: the version only exists for this test and is rolled back at the end.
+  const approved = await fetch(`${API}/internal/packs/clinic/evals`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-internal-token': process.env.INTERNAL_TOKEN ?? '' },
+    body: JSON.stringify({ version: v2, passed: true, cases: 0, failures: 0, report: [{ id: 'eval:packs', passed: true, why: 'approved by the live-packs test for its own test version; not a translation eval' }] }),
+  });
+  const approval = (await approved.json()) as { live?: number | null };
+  check('a passing eval makes it live', approval.live === v2, approval);
   await sleep(4000); // workers hear the announcement, fetch the version and render its greeting
 
   // --- Call B: pinned to the new version, new greeting, uses the webhook tool.

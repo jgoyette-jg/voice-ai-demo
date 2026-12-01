@@ -103,11 +103,11 @@ export class Outbound {
     private readonly deskPack = 'clinic',
   ) {}
 
-  /** The calling policy a job's pack names, from its active version. */
+  /** The calling policy a job's pack names, from its live version (the one the call will get). */
   private async policyOfJob(jobId: string) {
     const { rows } = await this.pool.query<{ policy: string | null }>(
       `SELECT v.body->'outbound'->>'policy' AS policy FROM outbound_jobs j
-         JOIN packs p ON p.pack_id = coalesce(j.pack_id, $2) JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version
+         JOIN packs p ON p.pack_id = coalesce(j.pack_id, $2) JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = coalesce(p.enabled_version, p.active_version)
         WHERE j.id = $1`,
       [jobId, this.deskPack],
     );
@@ -148,7 +148,7 @@ export class Outbound {
                 c.us_state, c.consent, c.do_not_call, j.pack_id, v.body->'outbound'->>'policy' AS policy
            FROM outbound_jobs j JOIN contacts c ON c.id = j.contact_id
            LEFT JOIN packs p ON p.pack_id = coalesce(j.pack_id, $3)
-           LEFT JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = p.active_version
+           LEFT JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = coalesce(p.enabled_version, p.active_version)
           WHERE j.status = 'queued' AND j.not_before <= $1
           ORDER BY j.not_before
           LIMIT $2

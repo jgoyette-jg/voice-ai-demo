@@ -116,13 +116,13 @@ export const getPackVersion = (id: string, version: number) =>
 export const validatePack = (id: string, body: unknown) =>
   request<{ issues: string[] }>({ method: 'POST', path: `/api/packs/${enc(id)}/validate`, body: { body } });
 
-/** A new version, live for new calls. 422 {issues}; Phase 2: 409 {activeVersion, latestVersion} when baseVersion moved. */
+/** A new version; live for new calls once its eval passes (`live` says which calls get). 422 {issues}; 409 {activeVersion, latestVersion} when baseVersion moved. */
 export const publishPack = (id: string, body: PublishPackBody) =>
   request<PublishPackOk, PackIssues & Partial<PublishPackConflict>>({ method: 'POST', path: `/api/packs/${enc(id)}`, body });
 
 /** Phase 2: 422 {issues} unless force. Today's API ignores force and does not validate. */
 export const activatePackVersion = (id: string, version: number, opts: { force?: boolean } = {}) =>
-  request<Ok, PackIssues>({ method: 'POST', path: `/api/packs/${enc(id)}/activate`, body: { version, ...(opts.force ? { force: true } : {}) } });
+  request<Ok & { live?: number | null }, PackIssues>({ method: 'POST', path: `/api/packs/${enc(id)}/activate`, body: { version, ...(opts.force ? { force: true } : {}) } });
 
 // ---- Which pack takes calls: evals, enabling, and the numbers routed to it ----
 

@@ -153,8 +153,8 @@ With `pnpm dev` running:
 | `pnpm eval:conversation` | A Spanish caller with the real intake, through handoff and hangup |
 | `pnpm eval:outbound` | Outbound: a person, voicemail, no answer, a duplicate dial, blocked numbers |
 | `pnpm eval:amd` | Answering-machine detection: 8 greetings and 3 machines, how long a person waits |
-| `pnpm eval:packs` | A pack published mid-call reaches the next call only; a webhook tool, signed |
-| `pnpm eval:pack <id>` | A pack's own eval sentences through the live translation and guard; recorded, it lets the pack be enabled |
+| `pnpm eval:packs` | A pack published mid-call is not live until its eval passes, then reaches the next call only; a webhook tool, signed |
+| `pnpm eval:pack <id>` | A pack's own eval sentences through the live translation and guard, on its newest version; a pass lets the pack be enabled, and puts that version live |
 | `pnpm eval:secrets` | Secrets stored, never listed, retrieved by workers with an audit, rotated live |
 | `pnpm eval:handover` | A worker drained mid-sentence, then the interpreter killed (needs `FAULT_INJECTION=1`) |
 | `pnpm eval:speakerphone` | A family member on the caller's line, through the interpreter |

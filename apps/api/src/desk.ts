@@ -253,7 +253,7 @@ export class Desk {
       // An org places calls only for its own packs; another org's pack is "not found", as if absent.
       const orgOfPack = await this.packs.store.orgOf(packId);
       if (scope !== 'all' && orgOfPack !== scope) throw new PackNotFound(packId);
-      const pack = await this.packs.store.active(packId);
+      const pack = await this.packs.store.live(packId); // the version the call will be pinned to
       if (!(c.reason in pack.body.outbound.reasons)) throw new PackInvalid([`reason: ${pack.id} has no outbound reason "${c.reason}"`]);
       const contact = await this.outbound.queue.addContact({ ...c, orgId: orgOfPack });
       return { jobId: await this.outbound.queue.enqueue(contact, c.reason, new Date(this.now()), c.packId ?? null, orgOfPack) };

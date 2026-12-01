@@ -78,7 +78,9 @@ export function MakeLiveDialog({ version, open, onClose }: { version: number | n
     if (!ready) return 'Still checking.';
     const r = await activatePackVersion(id, version, { force: ready.problems.length > 0 });
     if (r.ok) {
-      toast.show(`v${version} is live for new calls. Calls in progress keep their version.`, { tone: 'live' });
+      const live = r.data.live === undefined ? version : r.data.live;
+      if (live === version) toast.show(`v${version} is live for new calls. Calls in progress keep their version.`, { tone: 'live' });
+      else toast.show(`v${version} is now the newest version. It has no passing eval, so new calls stay on ${live === null ? 'nothing: the pack is not enabled' : `v${live}`} until it passes.`, { tone: 'check' });
       await reload();
       onClose();
       return null;
@@ -109,7 +111,7 @@ export function MakeLiveDialog({ version, open, onClose }: { version: number | n
     >
       <div className="pk-dialog-stack">
         <p>
-          New calls use <span className="mono">v{version}</span> immediately. Calls in progress keep their version.
+          New calls use <span className="mono">v{version}</span> immediately if its eval passed, otherwise once it does. Calls in progress keep their version.
           {openTotal > 0 && ` (${openTotal} in progress now${active ? `; v${active.version} is live` : ''}.)`}
         </p>
         {state.status === 'checking' && <LoadingState label={`Checking v${version} as a publish would…`} />}

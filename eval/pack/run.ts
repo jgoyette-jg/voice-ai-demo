@@ -44,7 +44,8 @@ async function load(): Promise<Pack> {
     return pack;
   }
   if (!api) throw new Error('API_URL is not set (or pass --builtin)');
-  const res = await fetch(`${api}/internal/packs/${id}`, { headers });
+  // The newest published version: the one waiting for this eval before calls get it.
+  const res = await fetch(`${api}/internal/packs/${id}/latest`, { headers });
   if (!res.ok) throw new Error(`pack ${id}: ${res.status} ${await res.text()}`);
   return (await res.json()) as Pack;
 }

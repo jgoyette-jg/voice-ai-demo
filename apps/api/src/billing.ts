@@ -63,7 +63,7 @@ export async function callAccount(q: Q, callId: string): Promise<{ orgId: string
     `SELECT p.org_id, p.pack_id, v.body->'languages'->>'staff' AS staff, k.brief->>'language' AS lang
        FROM calls k
        JOIN packs p ON p.pack_id = coalesce(k.pack_id, $2)
-       LEFT JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = coalesce(k.pack_version, p.active_version)
+       LEFT JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = coalesce(k.pack_version, p.enabled_version, p.active_version)
       WHERE k.id = $1`,
     [callId, defaultPackId()],
   );
@@ -243,7 +243,7 @@ export class Billing {
     const account = await callAccount(this.pool, callId);
     if (!account?.orgId) return;
     const { rows } = await this.pool.query<{ kind: string | null }>(
-      `SELECT t->'handler'->>'kind' AS kind FROM calls k JOIN pack_versions v ON v.pack_id = $2 AND v.version = coalesce(k.pack_version, (SELECT active_version FROM packs WHERE pack_id = $2)),
+      `SELECT t->'handler'->>'kind' AS kind FROM calls k JOIN pack_versions v ON v.pack_id = $2 AND v.version = coalesce(k.pack_version, (SELECT coalesce(enabled_version, active_version) FROM packs WHERE pack_id = $2)),
               jsonb_array_elements(v.body->'tools') t
         WHERE k.id = $1 AND t->>'name' = $3`,
       [callId, account.packId, t.tool],

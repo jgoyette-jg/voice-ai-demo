@@ -1,6 +1,7 @@
 import type { AgentServer, JobRequest } from '@livekit/agents';
 import os from 'node:os';
 import { deskClient } from './deskClient.ts';
+import { slotLoad } from './load.ts';
 
 /**
  * Admission for a self-hosted interpreter worker (docs/scaling.md). Load is normalized so 1.0 means
@@ -50,21 +51,7 @@ export function capacity({
     void server?.drain().catch(() => {});
   };
 
-  let previous = os.cpus();
-  const busy = (): number => {
-    const now = os.cpus();
-    let idle = 0;
-    let total = 0;
-    now.forEach((c, i) => {
-      const p = previous[i];
-      if (!p) return;
-      const sum = (t: os.CpuInfo['times']) => t.user + t.nice + t.sys + t.idle + t.irq;
-      idle += c.times.idle - p.times.idle;
-      total += sum(c.times) - sum(p.times);
-    });
-    previous = now;
-    return total > 0 ? 1 - idle / total : 0;
-  };
+  const measure = slotLoad({ slots, cpuShare, ...(cpu ? { cpu } : {}) });
 
   // The drain flag lives in the API, so an orchestrator, an operator or our own SIGTERM can set it.
   const poll = setInterval(() => {
@@ -94,7 +81,7 @@ export function capacity({
         warmedUp = true;
         console.log(`worker ${worker.id}: warmed up; taking jobs`);
       }
-      lastLoad = Math.max((cpu ?? busy)() / cpuShare, worker.activeJobs.length / slots);
+      lastLoad = measure.of(worker);
       return lastLoad;
     },
     request: async (req: JobRequest): Promise<void> => {

@@ -10,7 +10,7 @@ options, Cloud pricing).
 
 | Piece | Holds | Work per call | Scales on |
 |---|---|---|---|
-| Intake worker | One job per ringing or queued call, minutes | STT, LLM, TTS for one conversation | CPU (the SDK's default load; no slot limit yet) |
+| Intake worker | One job per ringing or queued call, minutes | STT, LLM, TTS for one conversation | job slots (`INTAKE_SLOTS`, 8, not measured), then CPU |
 | Interpreter worker | One job per live call, up to the call's length | Two STT streams, LLM, TTS, resampling, noise filtering | job slots, then CPU |
 | API | Nothing per call: heartbeats live in Redis | Requests, live event stream, reconciler | requests; one reconciler leader |
 | Postgres | Calls, events, outbound jobs, packs, secrets | Small writes per call | not a concern at demo scale |
@@ -27,8 +27,10 @@ LiveKit's default is CPU above 0.7. That reacts late for us. A call accepted at 
 expensive seconds later, once its STT streams and TTS start, so a burst can be accepted onto one
 worker before its CPU rises.
 
-- **Self-hosted:** load = the larger of CPU and active jobs / job slots. The slot count comes from a
-  measured CPU cost per call, with headroom. This is our `loadFunc`.
+- **Self-hosted:** load = the larger of CPU and active jobs / job slots, for both worker types
+  (`apps/interpreter/src/load.ts`). The slot count should come from a measured CPU cost per call, with
+  headroom: the interpreter's 4 does; the intake's 8 is an estimate (about half an interpreted call's
+  work) until it is measured.
 - **LiveKit Cloud hosting:** a custom load function and threshold are ignored. There, admission is CPU
   only, plus the plan's concurrent-session limit.
 - **Full everywhere:** the call must still be answered. The intake answers first, so a call waiting for

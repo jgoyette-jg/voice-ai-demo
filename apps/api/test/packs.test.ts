@@ -16,6 +16,7 @@ beforeAll(async () => {
 afterAll(() => drop());
 
 const clinic = (): PackBody => structuredClone(BUILT_IN.clinic!);
+const passing = { passed: true, cases: 3, failures: 0, report: [{ id: 'a', passed: true }] };
 const issuesOf = async (body: unknown) => {
   try {
     await packs.publish('scratch', body);
@@ -77,35 +78,47 @@ describe('what a publish refuses', () => {
 });
 
 describe('versions', () => {
-  it('a publish is the next version, active at once, and announced', async () => {
+  it('a publish is the next version and active for editors, but calls get it only once its eval passes', async () => {
     const b = clinic();
     b.intake.bridging.es = 'Ya encontré a una persona. Le comunico.';
-    const { version } = await packs.publish('clinic', b, 'warmer bridging line');
-    expect(version).toBe(2);
+    const before = announced.length;
+    expect(await packs.publish('clinic', b, 'warmer bridging line')).toEqual({ version: 2, live: 1 });
     expect((await packs.active('clinic')).body.intake.bridging.es).toBe('Ya encontré a una persona. Le comunico.');
+    expect(await packs.live('clinic')).toMatchObject({ version: 1 });
+    expect(announced.length).toBe(before); // nothing new for workers yet
+    // A failed eval changes nothing; a pass makes it live and tells the workers.
+    expect(await packs.recordEval('clinic', 2, { ...passing, passed: false, failures: 1 })).toEqual({ live: 1 });
+    expect(await packs.recordEval('clinic', 2, passing)).toEqual({ live: 2 });
+    expect(await packs.live('clinic')).toMatchObject({ version: 2 });
     expect(announced.at(-1)).toEqual({ id: 'clinic', version: 2 });
+    expect((await packs.list()).find((p) => p.id === 'clinic')).toMatchObject({ activeVersion: 2, liveVersion: 2 });
   });
   it('ten editors publishing at once get ten different versions', async () => {
     const results = await Promise.all(Array.from({ length: 10 }, () => packs.publish('race', clinic())));
     expect(new Set(results.map((r) => r.version))).toEqual(new Set(Array.from({ length: 10 }, (_, i) => i + 1)));
   });
-  it('a rollback points at an older version without changing it', async () => {
-    await packs.activate('clinic', 1);
+  it('a rollback points at an older version without changing it, and is live at once if that version was approved', async () => {
+    expect(await packs.activate('clinic', 1)).toEqual({ live: 1 }); // the built-in, measured before evals were recorded
     expect(await packs.active('clinic')).toMatchObject({ version: 1 });
     expect((await packs.version('clinic', 2)).body.intake.bridging.es).toBe('Ya encontré a una persona. Le comunico.');
-    await packs.activate('clinic', 2);
+    expect(await packs.activate('clinic', 2)).toEqual({ live: 2 });
+    expect((await packs.versions('clinic')).map((v) => [v.version, v.active, v.live])).toEqual([[2, true, true], [1, false, false]]);
   });
 });
 
 describe('a call keeps its version', () => {
-  it('is pinned once when it starts; a later publish does not change it', async () => {
+  it('is pinned once when it starts, to the live version; a later publish does not change it', async () => {
     const call = await store.create('inbound');
     expect(await packs.pin(call.id, 'clinic')).toEqual({ id: 'clinic', version: 2 });
     await packs.publish('clinic', clinic(), 'later edit');
     expect(await packs.pin(call.id, 'clinic')).toEqual({ id: 'clinic', version: 2 });
     expect((await store.get(call.id)).pack).toEqual({ id: 'clinic', version: 2 });
+    // Version 3 has no eval yet: a new call still gets 2. Once it passes, the next call gets 3.
     const next = await store.create('inbound');
-    expect(await packs.pin(next.id, 'clinic')).toEqual({ id: 'clinic', version: 3 });
+    expect(await packs.pin(next.id, 'clinic')).toEqual({ id: 'clinic', version: 2 });
+    await packs.recordEval('clinic', 3, passing);
+    const after = await store.create('inbound');
+    expect(await packs.pin(after.id, 'clinic')).toEqual({ id: 'clinic', version: 3 });
   });
 });
 
@@ -120,7 +133,7 @@ describe('two editors', () => {
   });
   it('after a rollback, an edit of the active version publishes', async () => {
     await packs.activate('editors', 1);
-    expect(await packs.publish('editors', clinic(), 'from v1', 1)).toEqual({ version: 3 });
+    expect(await packs.publish('editors', clinic(), 'from v1', 1)).toEqual({ version: 3, live: null }); // not enabled: no live version
   });
 });
 
@@ -143,7 +156,6 @@ describe('activating a version', () => {
 describe('which pack takes a call', () => {
   // Fictional numbers (555-01xx is reserved for fiction).
   const OURS = '+12125550142';
-  const passing = { passed: true, cases: 3, failures: 0, report: [{ id: 'a', passed: true }] };
 
   it('the built-in clinic takes calls; a new pack does not until its eval passes', async () => {
     expect((await packs.list()).find((p) => p.id === 'clinic')).toMatchObject({ enabled: true });
