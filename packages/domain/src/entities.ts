@@ -110,6 +110,28 @@ export class Guard {
     return hit ? { unit: hit[1], len: hit[0].length } : undefined;
   }
 
+  /**
+   * "nineteen seventy-eight" as 1978, "twenty twenty-four" as 2024, "nineteen oh five" as 1905: only
+   * after a month or a year cue ("born", "since"), with a first pair of 13 to 20 (no twelve-hour clock
+   * time starts there), and no unit after it ("in fifteen twenty minutes" stays 15 and 20).
+   */
+  private spokenYear(toks: string[], i: number, L: LanguageSupport): { value: number; next: number } | undefined {
+    if (!L.years) return undefined;
+    const first = readSpoken(toks, i, L);
+    if (first.next !== i + 1 || first.value < 13 || first.value > 20) return undefined;
+    const before = toks.slice(Math.max(0, i - 3), i);
+    if (!before.some((w) => MONTHS.has(w) || L.years!.cues.includes(w))) return undefined;
+    let year: { value: number; next: number } | undefined;
+    const after = toks[first.next] ?? '';
+    const digit = L.numbers.get(toks[first.next + 1] ?? '');
+    if (after === L.years.oh && digit !== undefined && digit >= 1 && digit <= 9) year = { value: first.value * 100 + digit, next: first.next + 2 };
+    else if (L.numbers.has(after)) {
+      const second = readSpoken(toks, first.next, L);
+      if (second.value >= 10 && second.value <= 99) year = { value: first.value * 100 + second.value, next: second.next };
+    }
+    return year && !this.unitAt(toks, year.next) ? year : undefined;
+  }
+
   extract(text: string, lang: Lang): Entities {
     const L: LanguageSupport = LANGUAGES[lang];
     const toks = withoutIdioms(tokenize(text), L);
@@ -136,7 +158,7 @@ export class Guard {
         numbers.push(written(tok, L));
         i++;
       } else if (L.numbers.has(tok)) {
-        const { value, next } = readSpoken(toks, i, L);
+        const { value, next } = this.spokenYear(toks, i, L) ?? readSpoken(toks, i, L);
         const bareArticle = L.ambiguous.includes(tok) && next === i + 1 && !this.unitAt(toks, next);
         if (!bareArticle) numbers.push(canonical(value));
         i = next;
@@ -263,7 +285,7 @@ function readSpoken(toks: string[], i: number, L: LanguageSupport): { value: num
   let j = i + 1;
   for (; j < toks.length; j++) {
     const w = toks[j]!;
-    if (L.hundred && w === L.hundred && group < 10) {
+    if (L.hundred && w === L.hundred && group > 0 && group < 100 && last < 100) {
       group *= 100;
       last = 100;
     } else if (w === L.thousand) {

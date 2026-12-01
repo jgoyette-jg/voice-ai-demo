@@ -52,6 +52,30 @@ describe('equivalent across languages', () => {
   ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [], found: [] }));
 });
 
+describe('years, said in English as two pairs', () => {
+  it.each([
+    // Call 1a8180e9 (2026-12-01): a date of birth was held back, "nineteen seventy-eight" read as 19 and 78.
+    ['I was born on March twelfth, nineteen seventy-eight.', 'Nací el 12 de marzo de 1978.'],
+    ['I was born in nineteen seventy-eight.', 'Nací en mil novecientos setenta y ocho.'],
+    ['I have had diabetes since twenty nineteen.', 'Tengo diabetes desde 2019.'],
+    ['Since twenty twenty-four.', 'Desde el año dos mil veinticuatro.'],
+    ['She was born in nineteen oh five.', 'Nació en 1905.'],
+    ['Born in nineteen hundred.', 'Nacida en 1900.'],
+  ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [], found: [] }));
+
+  it('stays two numbers where it is not a year', () => {
+    expect(extract('Wait fifteen twenty minutes.', 'en').numbers).toEqual(['15', '20']);
+    expect(extract('Come back in fifteen twenty minutes.', 'en').numbers).toEqual(['15', '20']);
+    // A time is not a year: no hour is 13 to 20 on a twelve-hour clock, and twelve is not taken.
+    expect(extract('Your appointment is March third at twelve fifteen.', 'en').numbers).toEqual(['12', '15', '3']);
+  });
+
+  it('reads a hundreds count of any size: "fifteen hundred milligrams" is 1500', () => {
+    expect(check('Take fifteen hundred milligrams.', 'Tome 1500 miligramos.')).toEqual({ blocking: [], advisory: [], found: [] });
+    expect(extract('twenty five hundred units', 'en').numbers).toEqual(['2500']);
+  });
+});
+
 it('a half tablet is not a clock time', () => {
   expect(extract('Tome dos tabletas y media.', 'es').numbers).toEqual(['2']);
   expect(extract('Wait a second, then take the first tablet.', 'en').numbers).toEqual([]);

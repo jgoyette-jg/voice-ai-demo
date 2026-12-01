@@ -20,6 +20,11 @@ export interface LanguageSupport {
   and: string;
   /** Multiplier words outside the number table. */
   hundred?: string;
+  /**
+   * Years said as two pairs, "nineteen seventy-eight" (English; Spanish says "mil novecientos..."):
+   * read as one year only after a month or one of `cues`, and never when a unit follows.
+   */
+  years?: { cues: readonly string[]; oh: string };
   thousand: string;
   /** Digit grouping in written numbers: 1,000 in English, 1.000 in Spanish. */
   thousandsSeparator: ',' | '.';
@@ -65,6 +70,8 @@ export const LANGUAGES = {
     dateOf: 'of',
     and: 'and',
     hundred: 'hundred',
+    // Not "in", "from" or "until": "in fifteen twenty minutes" is a range, not 1520.
+    years: { cues: ['born', 'since', 'year'], oh: 'oh' },
     thousand: 'thousand',
     thousandsSeparator: ',',
     clock: {},
