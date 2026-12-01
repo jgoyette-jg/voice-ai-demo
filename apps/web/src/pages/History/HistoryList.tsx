@@ -175,7 +175,7 @@ export function HistoryList({ route }: { route: MatchedRoute }) {
     { key: 'direction', header: 'Direction', cell: (c) => <DirectionText direction={c.direction} /> },
     { key: 'language', header: 'Language', cell: (c) => (c.brief ? <LanguageChip code={c.brief.language} /> : <span className="muted">Not recorded</span>) },
     { key: 'outcome', header: 'End reason', cell: (c) => <Outcome call={c} /> },
-    { key: 'operator', header: 'Operator', cell: (c) => (c.operatorId ? <Mono>{c.operatorId}</Mono> : <span className="muted">None</span>) },
+    { key: 'operator', header: 'Operator', cell: (c) => (c.operatorId ? c.operatorName ? <span title={c.operatorId}>{c.operatorName}</span> : <Mono>{c.operatorId}</Mono> : <span className="muted">None</span>) },
     {
       key: 'duration',
       header: 'Duration',

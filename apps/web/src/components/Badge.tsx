@@ -73,7 +73,7 @@ export function LanguageChip({ code, long = false }: { code: string | null | und
 }
 
 /** 'With you' (accent outline) / 'With maria.p' (lock, neutral). Nothing when nobody holds it. */
-export function HolderChip({ holder, me }: { holder: string | null | undefined; me: string }) {
+export function HolderChip({ holder, name, me }: { holder: string | null | undefined; name?: string | null | undefined; me: string }) {
   if (!holder) return null;
   if (holder === me)
     return (
@@ -83,7 +83,7 @@ export function HolderChip({ holder, me }: { holder: string | null | undefined; 
     );
   return (
     <Chip tone="neutral" icon="lock">
-      With <span className="mono">{holder}</span>
+      With {name ? <span title={holder}>{name}</span> : <span className="mono">{holder}</span>}
     </Chip>
   );
 }

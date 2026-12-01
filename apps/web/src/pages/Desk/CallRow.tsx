@@ -121,7 +121,7 @@ export function CallRow({ call, me, previewHref, selected, onOpen, ended, onKeep
                 {fresh > 0 && <NewChip count={fresh} />}
               </span>
             )}
-            <HolderChip holder={call.operatorId} me={me} />
+            <HolderChip holder={call.operatorId} name={call.operatorName} me={me} />
           </span>
         </a>
 

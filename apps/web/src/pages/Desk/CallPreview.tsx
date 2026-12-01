@@ -113,7 +113,7 @@ function PreviewBody({ call, guardWords }: { call: CallSummary; guardWords: stri
         </span>
         <LanguageChip code={callLanguage(call)} long />
         <span className="qrow-line">
-          <HolderChip holder={call.operatorId} me={operatorId} />
+          <HolderChip holder={call.operatorId} name={call.operatorName} me={operatorId} />
           {call.pack && <Mono className="qrow-pin">{packPin(call.pack)}</Mono>}
           {call.bridgeAttempt > 1 && (
             <span className="qrow-meta">

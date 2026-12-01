@@ -86,6 +86,9 @@ export default function BillingView() {
 function OrgBilling({ org, period, current }: { org: string; period: string; current: boolean }) {
   const statement = useAdminResource(useCallback(() => getStatement(org, period), [org, period]), null);
   const recent = useAdminResource(useCallback(() => getRecentUsage(org), [org]), null);
+  // Names for the feed's operator ids: the account list, loaded once with the page (the live events carry ids).
+  const accounts = useAdminResource(listAllOperators, null);
+  const nameOf = useMemo(() => new Map((accounts.data ?? []).map((o) => [o.id, o.name])), [accounts.data]);
   const [events, setEvents] = useState<UsageEventRow[]>([]);
   const [live, setLive] = useState(false);
   const toast = useToast();
@@ -198,7 +201,7 @@ function OrgBilling({ org, period, current }: { org: string; period: string; cur
                 {e.operatorId && (
                   <>
                     {' '}
-                    operator <Mono>{e.operatorId}</Mono>
+                    operator {nameOf.get(e.operatorId) ? <span title={e.operatorId}>{nameOf.get(e.operatorId)}</span> : <Mono>{e.operatorId}</Mono>}
                   </>
                 )}
                 {typeof e.detail.tool === 'string' && (

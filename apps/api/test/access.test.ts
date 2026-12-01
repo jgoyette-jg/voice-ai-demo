@@ -159,6 +159,9 @@ describe('the API, per org', () => {
     const r = await app.inject({ method: 'POST', url: `/api/calls/${clinicCall}/claim`, headers: as('ana'), payload: { operatorId: 'riverside-admin' } });
     expect(r.statusCode).toBe(200);
     expect((r.json() as { call: { operatorId: string } }).call.operatorId).toBe('ana');
+    // The holder's name comes with the call (one join in call_rows), for the queue and history.
+    const queue = (await app.inject({ url: '/api/calls', headers: as('ana') })).json() as Array<{ id: string; operatorName: string | null }>;
+    expect(queue.find((c) => c.id === clinicCall)?.operatorName).toBe('Ana (simulations)');
   });
 
   it("packs: an org sees and edits its own; another org's is not found; only admins publish", async () => {

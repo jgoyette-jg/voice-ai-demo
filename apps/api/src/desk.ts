@@ -27,6 +27,8 @@ export interface CallSummary {
   state: CallState;
   brief: CallRecord['brief'];
   operatorId: string | null;
+  /** The holder's name, for screens; operatorId stays the key. */
+  operatorName: string | null;
   bridgeAttempt: number;
   pendingAttempt: number | null;
   endReason: string | null;
@@ -54,6 +56,7 @@ export const summarize = (c: CallRecord): CallSummary => ({
   state: c.state,
   brief: c.brief,
   operatorId: c.operatorId,
+  operatorName: c.operatorId ? (c.operatorName ?? null) : null,
   bridgeAttempt: c.bridgeAttempt,
   pendingAttempt: c.pendingAttempt,
   endReason: c.endReason,

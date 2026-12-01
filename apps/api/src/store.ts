@@ -8,6 +8,8 @@ export interface CallRecord extends Call {
   id: string;
   /** The org the call belongs to, from its pack; null only before it is pinned. */
   orgId: string | null;
+  /** The holder's name (operators, mirrored from Descope); null when no one holds it. */
+  operatorName?: string | null;
   /** The pack version this call was pinned to when it started. */
   pack: { id: string; version: number } | null;
   direction: 'inbound' | 'outbound';
@@ -109,6 +111,7 @@ interface Row {
   ob_max_attempts: number | null;
   ob_label: string | null;
   ob_language: string | null;
+  operator_name: string | null;
 }
 
 const toRecord = (r: Row): CallRecord => ({
@@ -117,6 +120,7 @@ const toRecord = (r: Row): CallRecord => ({
   room: r.room,
   state: r.state,
   operatorId: r.operator_id,
+  operatorName: r.operator_name ?? null,
   brief: r.brief === null ? null : Brief.parse(r.brief),
   bridgeAttempt: r.bridge_attempt,
   pendingAttempt: r.pending_attempt,

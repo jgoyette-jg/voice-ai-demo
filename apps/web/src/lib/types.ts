@@ -39,6 +39,8 @@ export interface CallSummary {
   state: CallState;
   brief: Brief | null;
   operatorId: string | null;
+  /** The holder's name (older APIs and ?demo may not send it): show it, fall back to the id. */
+  operatorName?: string | null;
   bridgeAttempt: number;
   /** A replacement standing by during a planned handover. */
   pendingAttempt: number | null;

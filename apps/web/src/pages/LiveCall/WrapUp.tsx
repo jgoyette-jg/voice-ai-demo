@@ -361,7 +361,7 @@ export function WrapUp({ callId }: { callId: string }) {
           You are on another call. <a href={href.liveCall(session.joined!.callId)}>Back to that call</a>
         </p>
       )}
-      {call && isWithOperator(call.state) && call.operatorId && !ended && cause?.kind !== 'released_by_me' && <p className="muted">The call is now with {call.operatorId}.</p>}
+      {call && isWithOperator(call.state) && call.operatorId && !ended && cause?.kind !== 'released_by_me' && <p className="muted">The call is now with {call.operatorName ?? call.operatorId}.</p>}
     </div>
   );
 }
