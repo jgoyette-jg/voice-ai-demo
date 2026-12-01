@@ -37,6 +37,7 @@ describe('Descope sessions', () => {
     'no-tenant': { sub: 'U3None', email: 'none@example.test' },
     'no-role': { sub: 'U4NoRole', tenants: { riverside: { roles: ['Tenant Admin'] } } },
     'unknown-org': { sub: 'U5Elsewhere', tenants: { elsewhere: { roles: ['admin'] } } },
+    'named': { sub: 'U7Named', name: 'Dana Reyes', email: 'dana@riverside.test', tenants: { riverside: { roles: ['operator'] } } },
     'access-key': { sub: 'K6Sims', dct: 'riverside', tenants: { riverside: { roles: ['admin'] }, bayview: { roles: ['admin'] } } },
   };
   let audience: unknown;
@@ -56,6 +57,16 @@ describe('Descope sessions', () => {
     expect(audience).toBe(PROJECT);
     const { rows } = await store.pool.query("SELECT org_id, name, role FROM operators WHERE id = 'U1Admin'");
     expect(rows).toEqual([{ org_id: 'riverside', name: 'admin@riverside.test', role: 'admin' }]);
+  });
+
+  it("names the account from the token's name claim, else its email, else its id", async () => {
+    await descope().resolve(as('named'));
+    await descope().resolve(as('access-key'));
+    const { rows } = await store.pool.query("SELECT id, name FROM operators WHERE id IN ('U7Named', 'K6Sims') ORDER BY id");
+    expect(rows).toEqual([
+      { id: 'K6Sims', name: 'K6Sims' },
+      { id: 'U7Named', name: 'Dana Reyes' },
+    ]);
   });
 
   it("the browser's DS cookie works as well as a bearer; no credentials is no principal; a bad token is refused", async () => {

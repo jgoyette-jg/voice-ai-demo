@@ -99,7 +99,10 @@ export function descopeProvider(pool: Pick<pg.Pool, 'query'>, projectId: string,
       const roles = tenants[current]?.roles ?? [];
       const role: Role | undefined = roles.includes('admin') ? 'admin' : roles.includes('operator') ? 'operator' : undefined;
       if (!role) throw new Forbidden('this account has no desk role (operator or admin) in its org');
-      const name = typeof t.email === 'string' && t.email ? t.email : subject;
+      // The person's name, when the project's user JWT template adds a `name` claim ({{user.name}});
+      // else their email (in the default template); else, for an access key, its id.
+      const claim = (k: string) => (typeof t[k] === 'string' && (t[k] as string).trim() ? (t[k] as string).trim() : undefined);
+      const name = claim('name') ?? claim('email') ?? subject;
       return mirror(pool, { operatorId: subject, orgId: current, role, name, via: 'descope' });
     },
   };

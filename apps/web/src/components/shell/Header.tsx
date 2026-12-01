@@ -79,7 +79,7 @@ function NameMenu() {
     >
       <button ref={trigger} type="button" className="name-chip" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}>
         <Icon name="person" />
-        <span className="name-chip-label">Signed in as</span> <span className="mono">{operatorId || 'nobody'}</span>
+        <span className="name-chip-label">Signed in as</span> {me ? <span title={operatorId}>{me.name}</span> : <span className="mono">{operatorId || 'nobody'}</span>}
         {me && <span className="muted"> · {me.orgId}{me.role === 'admin' ? ', admin' : ''}</span>}
         <Icon name="chevronDown" size={16} />
       </button>
