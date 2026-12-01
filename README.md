@@ -38,8 +38,8 @@ The data is synthetic. This is not a certified medical interpreter and has not b
 
   The number a caller dialed picks the pack, and an outbound job names its own. Each call keeps the
   version it started with. A pack takes calls only once its eval passed on the live models. Two packs
-  ship: the Riverside Clinic and Bayview Demo Insurance (claims). Tools can call webhooks, signed with
-  secrets stored encrypted.
+  are seeded on first start: the Riverside Clinic and Bayview Demo Insurance (claims). Tools can call
+  webhooks, signed with secrets stored encrypted.
 - **Billing per org, in real time.** An org (a customer) owns its packs and its operator accounts.
   Every chargeable fact becomes a usage event with an item code the moment it happens:
   - call seconds with the AI, with an operator, and interpreted;
@@ -91,7 +91,16 @@ flowchart LR
   is two pipelines (caller to operator, operator to caller) without a session. Both report to the API
   over internal routes (`INTERNAL_TOKEN`) and fetch their pack version and any secret a tool needs.
 - **Packs** decide everything domain-specific; the code supplies what is not (see
-  `docs/decisions.md`, 19):
+  `docs/decisions.md`, 14 and 19):
+  - **Where they live: Postgres, not the repo.** Each version is an immutable row in `pack_versions`;
+    `packs` points at the newest (`active_version`) and at the live one new calls get
+    (`enabled_version`, moved only by a passing eval). They are published from the Packs screen or
+    `POST /api/packs/:id`: no build, no deploy. Workers fetch versions from the API, cache each for the
+    life of the process, and hear of a new live version on Redis (`desk:packs`).
+  - **What the repo holds:** the schema and validation (`packages/packs/src`), and the seed files
+    `packages/packs/seed/*.json`. A seed is only version 1 of a pack, written into an empty database,
+    and a worker's fallback if the API has never answered. Editing a seed changes nothing in a running
+    desk: publish instead.
   - **Which pack a call gets:** the API pins each call to one version when the call starts. It is
     chosen by the number dialed (inbound), the job (outbound), or the desk's default (`DESK_PACK`).
   - **The guard:** reading numbers is the language's job (`packages/domain/src/languages.ts`). What
@@ -175,7 +184,7 @@ for a person, with no phone and no models, for trying the screen by hand.
 | `apps/web` | The operator screen: shell and routes, shared components, one folder per area under `src/pages` |
 | `packages/domain` | Call state machine, events, the languages the desk supports, the guard (built from a pack's rules), the dial gate and calling policies |
 | `packages/tools` | The intake's tool registry |
-| `packages/packs` | Pack schema and validation (eval references included), rendering, the worker cache, the built-in clinic and claims packs |
+| `packages/packs` | Pack schema and validation (eval references included), rendering, the worker cache, and the seeds (version 1 of the clinic and claims packs; the packs themselves live in Postgres) |
 | `eval` | Model benchmarks, the interpretation eval, end-to-end simulations, stored results |
 | `infra` | SIP setup and the Grafana dashboard |
 | `patches` | A fix to the Deepgram plugin, applied on install, so diarized words keep their speaker |

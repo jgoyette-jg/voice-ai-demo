@@ -509,6 +509,10 @@ intake's instructions, waiting and bridging lines, the bilingual greeting, the o
 opening and voicemail, the voices, the speech-to-text key terms, and how the translation prompt names
 each side. The agents read `activePack()` (`DESK_PACK`, default `clinic`).
 
+*Superseded by 14:* the pack in the repo was step 1 only. Packs now live in Postgres as versioned data;
+`packages/packs/seed/` keeps version 1 of each, as a seed and an offline fallback, and `activePack()`
+is gone.
+
 No behavior changed, and that is checked rather than assumed: every clinic string was rendered through
 the code before the move and saved (`apps/intake/test/fixtures/clinic-strings.json`); a test renders
 them again through the pack and requires them byte for byte. The intake's real-model tests and the
@@ -786,8 +790,9 @@ Spanish callers, its eval set. The editor opens such a version with those values
 publishing an edit keeps its behavior. The clinic's translation prompt is byte for byte what was
 measured.
 
-**The second pack proves it.** Bayview Demo Insurance (fictional, `packages/packs/seed/claims.json`)
-runs on the same agents with no code of its own:
+**The second pack proves it.** Bayview Demo Insurance (fictional; seeded from
+`packages/packs/seed/claims.json`, then edited as data in Postgres like any pack) runs on the same
+agents with no code of its own:
 - policy terms in the glossary;
 - dollars, percentages and miles as units;
 - claim and policy numbers as identifiers that must come through exactly;

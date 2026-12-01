@@ -57,7 +57,7 @@ two or three.
 
 ## Extending it
 
-Tools are declared in the call's pack (`packages/packs`; decision 14): name, description, JSON Schema
+Tools are declared in the call's pack (versioned data in Postgres, schema in `packages/packs/src/schema.ts`; decision 14): name, description, JSON Schema
 parameters, phases, effect, timeout, enabled, and a handler. Published in the Packs screen, a change
 reaches the next call without a deploy; a call keeps the version it started with. A handler is one of:
 - **Built-in**, by name (`request_person`, `add_details`, `schedule_callback`, `set_language`,
