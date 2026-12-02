@@ -186,7 +186,10 @@ export function useDemoCallRoom(join: CallJoin | null, options: UseCallRoomOptio
             feed(TOPICS.captions, { id, speaker: line.speaker, kind: 'flag', language: to, text: line.flag } satisfies WireCaption);
             feed(TOPICS.guard, { captionId: id, attempt: current(), direction: line.speaker, outcome: 'voiced', kind: s2s ? 's2s' : 'after', reasons: [{ kind: 'numbers', heard: [], translated: ['2'] }] } satisfies WireGuard);
           }
-          if (!s2s) at(1_800, () => feed(TOPICS.playback, { captionId: id, phase: 'played' }));
+          if (!s2s) {
+            at(200, () => feed(TOPICS.playback, { captionId: id, phase: 'playing' }));
+            at(1_800, () => feed(TOPICS.playback, { captionId: id, phase: 'played' }));
+          }
         });
       }
     }

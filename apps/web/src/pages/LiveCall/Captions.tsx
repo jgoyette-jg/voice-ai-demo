@@ -3,7 +3,7 @@
  * the acknowledgement buttons they share with the Attention rail, and the two interim slots.
  * Copy comes from lib/derive.ts.
  */
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Button, Chip, DoseText, Icon, LanguageChip } from '../../components/index.ts';
 import type { Caption, CaptionFlag, InterimLine } from '../../lib/callRoom.ts';
 import { ACK_NOTE, ADVISORY_TITLE, ALREADY_HEARD_TITLE, heldDirectionSentence, NO_TRANSLATION_SENTENCE, type ParsedHeld, reasonWords, SENT_TO_INTERPRETER, speakerLabel } from '../../lib/derive.ts';
@@ -11,6 +11,7 @@ import { timeOfDay } from '../../lib/format.ts';
 import type { GuardReason, Speaker } from '../../lib/types.ts';
 import { usePackInfo } from '../../lib/packInfo.ts';
 import { ackWords, captionDomId } from './model.ts';
+import { turnOf } from './turn.ts';
 
 export type Ack = null | { how: 'read_back' | 'asked_repeat'; at: number };
 export type OnAck = (how: 'read_back' | 'asked_repeat') => void;
@@ -143,6 +144,13 @@ function StatusRow({ c }: { c: Caption }) {
         <span>Translating…</span>
       </p>
     );
+  if (c.outcome === 'playing')
+    return (
+      <p className="lc-status is-playing">
+        <Icon name="live" size={16} />
+        <span>{c.speaker === 'operator' ? 'Playing to the caller now' : 'Playing to you now'}</span>
+      </p>
+    );
   if (c.outcome === 'played')
     return (
       <p className="lc-status">
@@ -229,6 +237,32 @@ export function InterimSlots({ interim, listening }: { interim: Record<Speaker, 
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Re-reads the browser clock while mounted: partial captions go stale without any new message. */
+function useBrowserNow(ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+/**
+ * Whose turn it is (turn.ts): the caller speaking, their translation playing to you, your turn, and the
+ * same for your words going out. A status region, so a screen reader hears "Your turn" too.
+ */
+export function TurnBar({ captions, interim }: { captions: Caption[]; interim: Record<Speaker, InterimLine | null> }) {
+  const now = useBrowserNow(400);
+  const t = turnOf(captions, interim, now);
+  return (
+    <div className={`lc-turn is-${t.next ?? 'none'} kind-${t.kind}`} role="status" aria-live="polite">
+      <span className="lc-turn-dot" aria-hidden="true" />
+      <span className="lc-turn-label">{t.label}</span>
+      <span className="lc-turn-detail muted">{t.detail}</span>
     </div>
   );
 }

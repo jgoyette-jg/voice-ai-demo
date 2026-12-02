@@ -82,6 +82,7 @@ export class CaptionStore {
   private index = new Map<string, number>();
   private guards = new Map<string, WireGuard>();
   private played = new Set<string>();
+  private playing = new Set<string>();
   /** Old numeric ids: the attempt they were first seen under. */
   private numeric = new Map<number, number>();
 
@@ -162,7 +163,7 @@ export class CaptionStore {
       this.state = { ...this.state, interim: { ...this.state.interim, [speaker]: null }, voices: Math.max(this.state.voices, c.voice ?? 1) };
     } else if (c.kind === 'translation') {
       const blocked = base.outcome === 'held' || base.outcome === 'no_translation';
-      next = { ...base, translation: c.text, translationLanguage: c.language ?? null, outcome: blocked ? base.outcome : this.played.has(r.key) ? 'played' : 'sent' };
+      next = { ...base, translation: c.text, translationLanguage: c.language ?? null, outcome: blocked ? base.outcome : this.played.has(r.key) ? 'played' : this.playing.has(r.key) ? 'playing' : 'sent' };
     } else if (c.kind === 'blocked') {
       const held = g && (g.outcome === 'held' || g.outcome === 'empty') ? heldFromGuard(g, c.text) : parseHeld(c.text);
       next = { ...base, blockedText: c.text, held, outcome: held.kind === 'service' ? 'no_translation' : 'held' };
@@ -190,12 +191,19 @@ export class CaptionStore {
   }
 
   private playback(p: WirePlayback): boolean {
-    if (p.phase !== 'played') return false;
+    if (p.phase !== 'played' && p.phase !== 'playing') return false;
     const r = this.resolve(p.captionId);
     if (!r) return false;
-    this.played.add(r.key);
     const c = this.get(r.key);
-    if (c && c.outcome === 'sent') this.put({ ...c, outcome: 'played' });
+    if (p.phase === 'playing') {
+      if (this.played.has(r.key)) return false;
+      this.playing.add(r.key);
+      if (c && c.outcome === 'sent') this.put({ ...c, outcome: 'playing' });
+      return true;
+    }
+    this.playing.delete(r.key);
+    this.played.add(r.key);
+    if (c && (c.outcome === 'sent' || c.outcome === 'playing')) this.put({ ...c, outcome: 'played' });
     return true;
   }
 

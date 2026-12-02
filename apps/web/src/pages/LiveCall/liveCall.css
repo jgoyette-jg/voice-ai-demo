@@ -1127,3 +1127,71 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+/* Whose turn it is (TurnBar, turn.ts): green when it is yours, amber while something is still
+   being said, translated or played, plain while the caller has the floor. */
+.lc-turn {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  transition: background-color var(--motion-attention);
+}
+.lc-turn-dot {
+  flex: none;
+  align-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+}
+.lc-turn-label {
+  font-weight: 600;
+}
+.lc-turn-detail {
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-turn.is-you {
+  background: var(--live-bg);
+}
+.lc-turn.is-you .lc-turn-dot {
+  background: var(--live);
+}
+.lc-turn.is-you .lc-turn-label {
+  color: var(--live);
+}
+.lc-turn.is-wait {
+  background: var(--check-bg);
+}
+.lc-turn.is-wait .lc-turn-dot {
+  background: var(--check);
+}
+.lc-turn.is-wait .lc-turn-label {
+  color: var(--check);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lc-turn.is-wait .lc-turn-dot,
+  .lc-turn.kind-you_speaking .lc-turn-dot {
+    animation: lc-turn-pulse 1.2s ease-in-out infinite;
+  }
+}
+@keyframes lc-turn-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.lc-status.is-playing {
+  color: var(--live);
+}
+.lc-turn.kind-you_speaking {
+  background: var(--operator-line);
+}
+.lc-turn.kind-you_speaking .lc-turn-dot {
+  background: var(--accent);
+}

@@ -8,7 +8,7 @@ import { Icon } from '../../components/index.ts';
 import type { AttentionItem, Caption, InterimLine } from '../../lib/callRoom.ts';
 import { timeOfDay } from '../../lib/format.ts';
 import type { Speaker } from '../../lib/types.ts';
-import { CaptionPair, InterimSlots } from './Captions.tsx';
+import { CaptionPair, InterimSlots, TurnBar } from './Captions.tsx';
 import type { FlagAcks } from './model.ts';
 
 export interface ConversationHandle {
@@ -98,6 +98,7 @@ export const Conversation = forwardRef<ConversationHandle, ConversationProps>(fu
           <p className="lc-empty muted">{p.connected ? (p.listening ? 'Captions appear here as each side speaks.' : 'Captions start once the interpreter joins.') : 'Connecting you to the call…'}</p>
         )}
       </div>
+      {!p.passthrough && p.listening && <TurnBar captions={p.captions} interim={p.interim} />}
       {!p.passthrough && <InterimSlots interim={p.interim} listening={p.listening} />}
       {unseen > 0 && (
         <button type="button" className="lc-jump btn btn-primary" onClick={() => toBottom(true)}>

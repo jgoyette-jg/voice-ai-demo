@@ -5,6 +5,7 @@ import { BUILT_IN, languagesOf, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
 import { type GuardReport, type Playback, captionId, reasonsOf } from './topics.ts';
 import { guardedTranslate, invented, inventedFindings, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
+import { SentenceTimer } from './commit.ts';
 
 export type { Lang } from '@desk/domain';
 import { isLang, type Lang } from '@desk/domain';
@@ -238,9 +239,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     let pendingVoice: number | undefined;
     let pendingEnd = 0;
     let pendingFinalAt = 0;
-    let timer: NodeJS.Timeout | undefined;
+    // A sentence without end punctuation waits for quiet; partials mean the speaker is still going.
+    const quiet = new SentenceTimer(() => commit(), deps.commitAfterMs ?? 700);
     const commit = () => {
-      clearTimeout(timer);
+      quiet.cancel();
       const text = pending.trim();
       act?.set(`${dir.speaker}:heard`, false);
       if (!text) return;
@@ -259,6 +261,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         if (!alt?.text.trim()) continue;
         if (ev.type === sttTypes.SpeechEventType.INTERIM_TRANSCRIPT) {
           act?.touch();
+          quiet.speaking();
           deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: captionId(attempt, 0) });
         } else if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT) {
           if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && isLang(alt.language) && langs.callers.includes(alt.language)) {
@@ -271,10 +274,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
           if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
-          else {
-            clearTimeout(timer);
-            timer = setTimeout(commit, deps.commitAfterMs ?? 700);
-          }
+          else quiet.piece();
         }
       }
     })().catch(() => {});
@@ -456,7 +456,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         }
       }
     } finally {
-      clearTimeout(timer);
+      quiet.cancel();
       await stt.close().catch(() => {});
     }
   };

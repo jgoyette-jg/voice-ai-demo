@@ -31,6 +31,8 @@ export type CaptionOutcome =
   | 'pending'
   /** Translation sent to the interpreter's voice. Say 'Sent to interpreter', never 'Spoken', until playback exists. */
   | 'sent'
+  /** The translated voice is playing now (playback topic 'playing'). */
+  | 'playing'
   /** Phase 2 playback topic: actually played. */
   | 'played'
   /** Not spoken: the guard found a number, dose or medication changed (HeldCard). */
