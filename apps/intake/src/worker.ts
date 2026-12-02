@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
  */
 const SLOTS = Number(process.env.INTAKE_SLOTS ?? 8);
 const load = slotLoad({ slots: SLOTS });
-let announced = false;
+/** The worker id last announced: a new id means it registered again (after a reconnect). */
+let announced = '';
 
 // The job entrypoint is a separate file because each job process imports it.
 // Runs under scripts/supervise.ts, which restarts it when its pre-started job processes have died.
@@ -21,8 +22,8 @@ cli.runApp(
     // Full by CPU or by call slots, whichever comes first: a burst of ringing calls spreads across
     // workers before their CPU rises. Draining stays the SDK's own (stop taking jobs, wait for calls).
     loadFunc: async (worker) => {
-      if (!announced) console.log(`worker ${worker.id}: admission by CPU (${load.cpuShare * 100}% of ${os.cpus().length} cores) and ${SLOTS} call slots`);
-      announced = true;
+      if (announced !== worker.id) console.log(`worker ${worker.id}: admission by CPU (${load.cpuShare * 100}% of ${os.cpus().length} cores) and ${SLOTS} call slots`);
+      announced = worker.id;
       return load.of(worker);
     },
     loadThreshold: 1, // load is normalized: 1.0 is full by CPU or by slots

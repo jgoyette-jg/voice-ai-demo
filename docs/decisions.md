@@ -182,6 +182,11 @@ Reproduced by freezing the worker for 25 s: all 4 exited, and the next call was 
   process changed nothing.
 - **Fix:** workers run under `scripts/supervise.ts`, which restarts a worker when it logs
   `ERR_IPC_CHANNEL_CLOSED` or exits. Same 25 s freeze with the supervisor: answered at 11.7 s, against 39.5 s.
+- **Sooner (2026-12-02):** the supervisor no longer waits for a call to hit a dead process. It restarts
+  the worker the moment a job process logs "job process orphaned", or when its own 1 s tick sees a gap
+  over 15 s (the machine slept). Same 25 s freeze: restarted before any call; the next call was
+  answered 4.5 s after dialing, against 11.7 s. The intake now logs every registration, as the
+  interpreter does, so a reconnect after a sleep shows in the log.
 - **Backstop:** the API also finds call rooms with a caller, no agent and no call record, and sends the
   intake again (`unanswered` in `reconcile.ts`). Measured with the dispatch deliberately skipped:
   offered at 8.3 s.
