@@ -76,7 +76,7 @@ async function run(name: 'near' | 'far') {
 try {
   const near = await run('near');
   const voiceOf = (re: RegExp) => near.find((l) => re.test(l.text))?.voice;
-  check('near: the dose correction is shown as a different voice from the patient', !!voiceOf(/ochocientos cincuenta, no/i) && voiceOf(/ochocientos cincuenta, no/i) !== voiceOf(/tomo metformina/i), `patient ${voiceOf(/tomo metformina/i)}, correction ${voiceOf(/ochocientos cincuenta, no/i)}`);
+  check('near: the dose correction is shown as a different voice from the patient', !!voiceOf(/(ochocientos cincuenta|850),? no/i) && voiceOf(/(ochocientos cincuenta|850),? no/i) !== voiceOf(/tomo metformina/i), `patient ${voiceOf(/tomo metformina/i)}, correction ${voiceOf(/(ochocientos cincuenta|850),? no/i)}`);
   const far = await run('far');
   const farVoices = new Set(far.map((l) => l.voice).filter(Boolean));
   // Separation at a distance is inconsistent (decisions.md, 11): reported, not asserted either way.

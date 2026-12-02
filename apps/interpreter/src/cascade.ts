@@ -64,15 +64,28 @@ export class Activity {
  * Voices on one phone line, numbered by first appearance from the speech-to-text's speaker labels.
  * A hint for the operator, never an identity: voice 1 is whoever spoke first, not "the patient", and
  * the labels merge two people at different distances without saying so (decisions.md, 11).
+ *
+ * A label counts as a voice only once it has carried `minWords` words (3). Streaming diarization is
+ * unstable at the start: on call b1f15f3e one synthetic voice was "Hola." under one label and
+ * everything after under another, which showed "another voice" and changed the caller's role in the
+ * translation prompt. Until a label has said enough, its words go with voice 1.
  */
 export class Voices {
+  private readonly words = new Map<string, number>();
   private readonly ids: string[] = [];
+  // 3: a relabelled greeting ("Hola.") is 1 or 2 words; a family member's correction ("No, son 850.")
+  // is rarely shorter than 3, and attributing that to the patient is the worse mistake.
+  constructor(private readonly minWords = 3) {}
   /** The voice number for a label; undefined when the recognizer gave none. */
-  see(label: string | null | undefined): number | undefined {
+  see(label: string | null | undefined, words = 1): number | undefined {
     if (label === null || label === undefined || label === '') return undefined;
-    if (!this.ids.includes(label)) this.ids.push(label);
-    return this.ids.indexOf(label) + 1;
+    const said = (this.words.get(label) ?? 0) + words;
+    this.words.set(label, said);
+    if (!this.ids.includes(label) && said >= this.minWords) this.ids.push(label);
+    const n = this.ids.indexOf(label);
+    return n >= 0 ? n + 1 : 1;
   }
+  /** Voices that have said enough to be told apart. */
   get count(): number {
     return this.ids.length;
   }
@@ -280,7 +293,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
             deps.onLanguage?.(alt.language as Lang);
           }
           pending = `${pending} ${alt.text.trim()}`;
-          pendingVoice = deps.voices?.see(labelOf(alt)) ?? pendingVoice;
+          pendingVoice = deps.voices?.see(labelOf(alt), alt.words?.length || alt.text.trim().split(/\s+/).length) ?? pendingVoice;
           act?.set(`${dir.speaker}:heard`, true);
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
