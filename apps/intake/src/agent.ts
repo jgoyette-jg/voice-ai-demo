@@ -133,6 +133,24 @@ export default defineAgent({
     ctx.addShutdownCallback(async () => session.close());
     // A model refused for credits or quota: the desk shows calls cannot be handled (observes only).
     session.on(voice.AgentSessionEventTypes.Error, (ev) => void reportRefusal(ev.error));
+    // Keep the conversation with the AI, under the same retention and access log as the interpreted
+    // transcript (API migrations 017, 018). Each finished turn is one line; the job id keeps a replacement
+    // intake's lines apart from the first one's. The language is the one the intake was speaking.
+    let turn = 0;
+    session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
+      const item = ev.item as { role?: string; content?: unknown[] };
+      if (item.role !== 'user' && item.role !== 'assistant') return;
+      const text = (item.content ?? []).filter((c): c is string => typeof c === 'string').join(' ').trim();
+      if (!text) return;
+      turn += 1;
+      void desk.transcript(callId, {
+        captionId: `intake:${ctx.job.id}:${turn}`,
+        speaker: item.role === 'user' ? 'caller' : 'ai',
+        kind: 'source',
+        language: agent.currentLanguage,
+        text: text.slice(0, 4000),
+      });
+    });
     if (process.env.DEBUG_TRANSCRIPTS === '1') {
       session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {
         const item = ev.item as { role?: string; content?: unknown[] };

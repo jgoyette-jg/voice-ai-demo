@@ -33,6 +33,7 @@ import type {
   SecretInfo,
   SecretWriteMode,
   ToolCallRow,
+  TranscriptAccess,
   TranscriptLine,
   WorkerInfo,
 } from './types.ts';
@@ -81,6 +82,16 @@ export const getCallEvents = (id: string, opts: { detail?: boolean } = {}) =>
 export const getCallToolCalls = (id: string) => request<ToolCallRow[]>({ method: 'GET', path: `/api/calls/${enc(id)}/tool-calls` });
 
 export const getCallTranscript = (id: string) => request<TranscriptLine[]>({ method: 'GET', path: `/api/calls/${enc(id)}/transcript` });
+
+/** Admins: delete a call's transcript on request; the deletion is logged. */
+export const deleteCallTranscript = (id: string) => request<{ deleted: number }>({ method: 'DELETE', path: `/api/calls/${enc(id)}/transcript` });
+
+/** Admins: who read, deleted or expired a call's transcript. */
+export const getTranscriptAccess = (id: string) => request<TranscriptAccess[]>({ method: 'GET', path: `/api/calls/${enc(id)}/transcript/access` });
+
+/** How many days the org keeps an ended call's transcript; admins change it. */
+export const getRetention = () => request<{ transcriptDays: number }>({ method: 'GET', path: '/api/retention' });
+export const setRetention = (transcriptDays: number) => request<{ transcriptDays: number }>({ method: 'PUT', path: '/api/retention', body: { transcriptDays } });
 
 export const getCallStages = (id: string) => request<CallStages>({ method: 'GET', path: `/api/calls/${enc(id)}/stages` });
 

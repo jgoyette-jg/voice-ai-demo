@@ -183,9 +183,6 @@ fixed since are under "Closed" at the end.
 
 ### Data and compliance
 
-- **The AI intake's own conversation is not kept**, only the interpreted transcript.
-- **Retention and deletion have no screen yet.** The API has them (Closed, below); the Transcript tab
-  cannot delete, and nobody can see the access log or change the retention days without calling the API.
 - **The SIP trunk is not encrypted.** The outbound trunk signals over TCP (`infra/sip/setup.ts`) with no
   media encryption set. Real patient calls need SIP over TLS and SRTP on both ends.
 - **Provider agreements:** business associate agreements with every model provider before health data.
@@ -255,6 +252,11 @@ fixed since are under "Closed" at the end.
   unexpectedly, and the API sends the next attempt then, instead of after 5 s of missed heartbeats.
 - **Both workers wait to warm up.** The intake now reports itself full for its first 15 s, as the
   interpreter already did, so no call is sent to it before its job processes have loaded.
+- **The AI intake's conversation is kept** (migration 018): each finished turn, the AI's and the caller's,
+  in `transcript_lines` as caption ids `intake:<job>:<n>`, under the same retention and access log. The
+  Transcript tab shows it as "Before the handoff", above the interpreted sentences.
+- **Retention and deletion have a screen.** Admins see "Delete transcript" and "Who read it" on the
+  Transcript tab, and set the days on Settings. Not yet checked in a browser by hand.
 - **Test calls leave evidence.** `pnpm dev` keeps every log line in `logs/` and shows warnings by their
   message; `pnpm dev --record` also records each call as one stereo file (left the caller's side,
   right the operator's), now including the AI intake (its audio lock had kept the recorder out). The OpenTelemetry collector is still started separately.

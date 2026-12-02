@@ -152,7 +152,8 @@ export interface ToolCallRow {
 
 export interface TranscriptLineIn {
   captionId: string;
-  speaker: 'caller' | 'operator';
+  /** 'ai': the AI intake's own turns, before the handoff. */
+  speaker: 'caller' | 'operator' | 'ai';
   kind: 'source' | 'translation' | 'blocked' | 'flag';
   language: string;
   text: string;

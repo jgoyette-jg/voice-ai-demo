@@ -33,7 +33,8 @@ const ToolCallBody = z.object({
 const Stages = z.object({ direction: z.string().max(32) }).catchall(z.number().min(0).max(120_000));
 const TranscriptLine = z.object({
   captionId: z.string().min(1).max(40),
-  speaker: z.enum(['caller', 'operator']),
+  // 'ai': the AI intake's own turns (caption id `intake:<n>`).
+  speaker: z.enum(['caller', 'operator', 'ai']),
   kind: z.enum(['source', 'translation', 'blocked', 'flag']),
   language: z.string().max(16),
   text: z.string().max(4000),

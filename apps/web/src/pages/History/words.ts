@@ -55,8 +55,8 @@ export const refusedWords = (reason: string | null) => (reason ? `Refused: ${rea
 export const REFUSED_LEGEND = 'Refused events are normal. They show what the system declined to do.';
 export const NOT_STORED_TITLE = 'What this record keeps.';
 export const NOT_STORED_BODY =
-  'The interpreted part of the call: each finished line and its translation, on the Transcript tab. The AI intake’s conversation and tool argument values are not kept. The data is synthetic; real calls need a retention rule first.';
-export const NO_TRANSCRIPT = 'No interpreted lines were kept for this call.';
+  'What was said, on the Transcript tab: the conversation with the AI intake, then each interpreted line and its translation. It is deleted when the org’s retention period has passed, and every read is logged. Tool argument values are never kept. The data is synthetic.';
+export const NO_TRANSCRIPT = 'No transcript is kept for this call.';
 export const ARG_VALUES_NOTE = 'Argument values are never stored.';
 export const NO_TOOLS = 'The AI used no tools on this call.';
 export const NO_STAGES = 'No latency data: English passthrough and speech-to-speech calls record none.';

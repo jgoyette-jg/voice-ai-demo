@@ -198,6 +198,17 @@ describe('the call record', () => {
     ]);
     expect((await get('/api/calls/not-a-call/transcript')).statusCode).toBe(404);
   });
+
+  it("keeps the conversation with the AI intake: the AI's turns and the caller's", async () => {
+    const id = await offeredCall();
+    const turn = (n: number, speaker: string, text: string) =>
+      internal(`/internal/calls/${id}/transcript`, { captionId: `intake:AJ_test:${n}`, speaker, kind: 'source', language: 'es', text });
+    expect((await turn(1, 'ai', 'Hola, gracias por llamar.')).statusCode).toBe(200);
+    expect((await turn(2, 'caller', 'Necesito una cita.')).statusCode).toBe(200);
+    expect((await turn(3, 'robot', 'x')).statusCode).toBe(400);
+    const lines = (await get(`/api/calls/${id}/transcript`)).json() as Array<{ speaker: string; text: string }>;
+    expect(lines.map((l) => `${l.speaker}: ${l.text}`)).toEqual(['ai: Hola, gracias por llamar.', 'caller: Necesito una cita.']);
+  });
 });
 
 describe('transcript retention', () => {

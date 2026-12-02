@@ -1,10 +1,13 @@
 /**
  * S18 Settings: per-browser conveniences, stored in localStorage with try/catch (lib/settings.tsx).
+ * One org setting, for admins only: how long an ended call's transcript is kept (PUT /api/retention).
  * Built with the foundation (theme lives there). Device choices apply to the next join; switching
  * devices keeps the interpreter-only lock, which lives in the call room, not here.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, InputLevelMeter, Page, PageHeader, Panel, Segmented, Select, SHORTCUTS, StatusLine, Switch } from '../../components/index.ts';
+import { getRetention, setRetention } from '../../lib/api.ts';
+import { useOperator } from '../../lib/operator.tsx';
+import { Button, InputLevelMeter, Page, PageHeader, Panel, Segmented, Select, SHORTCUTS, StatusLine, Switch, TextField } from '../../components/index.ts';
 import { useCallSession } from '../../lib/callSession.tsx';
 import { type ThemeChoice, useSettings } from '../../lib/settings.tsx';
 
@@ -77,7 +80,53 @@ function MicTest({ deviceId, disabled }: { deviceId: string; disabled: boolean }
   );
 }
 
+/** Admins: the org's transcript retention, in days (1 to 3650). Transcripts hold health details. */
+function Retention() {
+  const [days, setDays] = useState<string>('');
+  const [saved, setSaved] = useState<number | null>(null);
+  const [status, setStatus] = useState<{ tone: 'neutral' | 'check'; text: string } | null>(null);
+  useEffect(() => {
+    void getRetention().then((r) => {
+      if (r.ok) {
+        setSaved(r.data.transcriptDays);
+        setDays(String(r.data.transcriptDays));
+      } else setStatus({ tone: 'check', text: `Could not load the retention period: ${r.error}` });
+    });
+  }, []);
+  const n = Number(days);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 3650;
+  const save = async () => {
+    const r = await setRetention(n);
+    if (r.ok) {
+      setSaved(r.data.transcriptDays);
+      setStatus({ tone: 'neutral', text: `Saved: transcripts are kept ${r.data.transcriptDays} days after a call ends.` });
+    } else setStatus({ tone: 'check', text: `Not saved: ${r.error}` });
+  };
+  return (
+    <Panel title="Transcript retention (your organization)">
+      <p className="muted">
+        What was said on a call is deleted this many days after the call ends. Every read and deletion is logged. Applies to every
+        call of your organization, past and future.
+      </p>
+      <TextField
+        label="Days to keep"
+        type="number"
+        min={1}
+        max={3650}
+        value={days}
+        onChange={(e) => setDays(e.target.value)}
+        {...(days && !valid ? { error: 'A whole number of days, 1 to 3650.' } : {})}
+      />
+      <Button variant="secondary" onClick={() => void save()} disabled={!valid || n === saved}>
+        Save
+      </Button>
+      {status && <StatusLine tone={status.tone}>{status.text}</StatusLine>}
+    </Panel>
+  );
+}
+
 export default function SettingsPage() {
+  const { me } = useOperator();
   const { theme, setTheme, settings, update, canRemember } = useSettings();
   const { isJoined } = useCallSession();
   const { devices } = useDevices();
@@ -89,6 +138,8 @@ export default function SettingsPage() {
     <Page width="narrow">
       <PageHeader title="Settings" subtitle="Kept in this browser only." />
       {!canRemember && <StatusLine tone="check">Preferences will not be remembered: this browser blocks site storage.</StatusLine>}
+
+      {me?.role === 'admin' && <Retention />}
 
       <Panel title="Theme">
         <Segmented<ThemeChoice>

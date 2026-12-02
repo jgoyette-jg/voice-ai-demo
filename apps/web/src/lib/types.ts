@@ -121,14 +121,27 @@ export interface ToolCallRow {
 
 /** One finished caption line, as kept by the API (GET /api/calls/:id/transcript). */
 export interface TranscriptLine {
-  /** `${attempt}:${n}`: a source line and its translation (or blocked/flag note) share it. */
+  /**
+   * `${attempt}:${n}`: a source line and its translation (or blocked/flag note) share it.
+   * `intake:${job}:${n}`: one turn of the conversation with the AI intake, before the handoff.
+   */
   captionId: string;
-  speaker: 'caller' | 'operator';
+  /** 'ai': the AI intake. */
+  speaker: 'caller' | 'operator' | 'ai';
   kind: 'source' | 'translation' | 'blocked' | 'flag';
   language: string;
   text: string;
   voice: number | null;
   recordedAt: string;
+}
+
+/** One read, deletion or expiry of a call's transcript (GET /api/calls/:id/transcript/access). */
+export interface TranscriptAccess {
+  /** The operator account; 'retention' for an expiry. */
+  actor: string;
+  action: 'read' | 'deleted' | 'expired';
+  lines: number;
+  at: string;
 }
 
 export const STAGES = ['stt', 'commit', 'llm', 'tts', 'queue'] as const;

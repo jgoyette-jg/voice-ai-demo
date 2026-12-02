@@ -9,6 +9,7 @@ import { getCall, getCallEvents, getCallStages, getCallToolCalls, getCallTranscr
 import { deriveOutboundStatus, languageLabel, languagePair, OUTBOUND_REASON_WORDS } from '../../lib/derive.ts';
 import { shortId } from '../../lib/format.ts';
 import { useHotkeys } from '../../lib/keyboard.ts';
+import { useOperator } from '../../lib/operator.tsx';
 import { setHashQuery } from '../../lib/router.ts';
 import { HISTORY_TABS, type HistoryTab, href, type MatchedRoute } from '../../lib/routes.ts';
 import { isOlder, useDeskStream } from '../../lib/stream.tsx';
@@ -17,7 +18,7 @@ import type { CallEventRow, CallSummary } from '../../lib/types.ts';
 import { attemptsOf, AttemptsStrip, BriefBlock, DirectionText, durationOf, KeyFacts, Outcome, PackLink, startedText } from './parts.tsx';
 import { LatencyChart, ToolCallTable } from './Stats.tsx';
 import { EventTimeline } from './Timeline.tsx';
-import { TranscriptTable } from './Transcript.tsx';
+import { TranscriptAdmin, TranscriptTable } from './Transcript.tsx';
 import { useApi } from './useApi.ts';
 import { attemptsStrip, callbackFromEvents, CALLBACK_CHECK_NOTE, NOT_STORED_BODY, NOT_STORED_TITLE, refusedWords, ROOM_NOTE } from './words.ts';
 
@@ -224,6 +225,7 @@ export function CallRecord({ route }: { route: MatchedRoute }) {
   const events = useApi(call ? `ev:${id}:${version}` : null, () => getCallEvents(id), { group: `ev:${id}` });
   const tab: HistoryTab = (HISTORY_TABS as readonly string[]).includes(q ?? '') ? (q as HistoryTab) : 'summary';
   const tools = useApi(call && tab === 'tools' ? `tools:${id}:${version}` : null, () => getCallToolCalls(id), { group: `tools:${id}` });
+  const { me } = useOperator();
   const transcript = useApi(call && tab === 'transcript' ? `tx:${id}:${version}` : null, () => getCallTranscript(id), { group: `tx:${id}` });
   const stages = useApi(call && tab === 'latency' ? `stages:${id}:${version}` : null, () => getCallStages(id), { group: `stages:${id}` });
 
@@ -301,6 +303,9 @@ export function CallRecord({ route }: { route: MatchedRoute }) {
       <Tabs<HistoryTab> label="Call record" tabs={tabs} value={shownTab} onChange={setTab}>
         {shownTab === 'summary' && <SummaryTab call={call} events={evRows} eventsLoading={events.loading} />}
         {shownTab === 'transcript' && <TranscriptTable result={transcript.result} loading={transcript.loading} onRetry={transcript.reload} />}
+        {shownTab === 'transcript' && me?.role === 'admin' && (
+          <TranscriptAdmin callId={call.id} hasLines={Boolean(transcript.result?.ok && transcript.result.data.length)} onDeleted={transcript.reload} />
+        )}
         {shownTab === 'timeline' && <EventTimeline callId={call.id} result={events.result} loading={events.loading} onRetry={events.reload} />}
         {shownTab === 'tools' && <ToolCallTable result={tools.result} loading={tools.loading} onRetry={tools.reload} />}
         {shownTab === 'latency' && <LatencyChart result={stages.result} loading={stages.loading} onRetry={stages.reload} callerLanguage={call.brief?.language} />}
