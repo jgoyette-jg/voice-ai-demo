@@ -118,6 +118,7 @@ function start(opts: { drafts?: boolean; translate?: (s: string) => string } = {
   const abort = new AbortController();
   stops.push(() => abort.abort());
   const heard: number[] = []; // when each translated sentence started playing
+  const played = { frames: 0 }; // every frame played, from any sentence
   const run = cascade(
     {
       stt: stt.stt as never,
@@ -138,12 +139,13 @@ function start(opts: { drafts?: boolean; translate?: (s: string) => string } = {
     let id = '';
     for await (const _ of run(silence as never, abort.signal)) {
       const now = performance.now();
+      played.frames++;
       if (stages.length > heard.length) heard.push(now);
       void id;
       id = '';
     }
   })();
-  return { stt, model, voice, captions, stages, conversation, heard };
+  return { stt, model, voice, captions, stages, conversation, heard, played };
 }
 
 it('translates while waiting to commit, and plays the held audio only once the sentence commits', async () => {
@@ -262,4 +264,15 @@ it('L3: KeptVoices gives one voice per language and closes them all', async () =
   expect(closed).toBe(2);
   kept.get('es'); // after the close, a new one (a call that goes on is not left mute)
   expect(made).toBe(3);
+});
+
+it('a guarded attempt that fails the check is never heard; only the retry that passes is', async () => {
+  let n = 0;
+  const c = start({ translate: (s) => (/500/.test(s) ? (n++ === 0 ? 'Tome 50 miligramos.' : 'Tome 500 miligramos.') : `ES(${s})`) });
+  c.stt.final('Take 500 milligrams.');
+  await sleep(400);
+  expect(c.model.asked).toHaveLength(2);
+  expect(c.heard).toHaveLength(1);
+  expect(c.played.frames).toBe(1);
+  expect(c.captions.filter((x) => x.kind === 'translation').map((x) => x.text)).toEqual(['Tome 500 miligramos.']);
 });

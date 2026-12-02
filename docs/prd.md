@@ -164,12 +164,24 @@ about 300 ms (each sentence's final arrives about 0.3 s later); and committing s
     stays on the fallback voice until the SDK's recovery check brings Inworld back. Before, each sentence
     tried Inworld first.
 
-### L4. Synthesize while the guard checks
+### L4. Synthesize while the guard checks (measured 2026-12-02: not worth it, not shipped)
 
 - For a guarded sentence, stream the translation into the voice as it arrives, but hold the audio until
   the comparison passes. On a mismatch, discard the audio and retry as today.
 - **Done when:** guarded sentences lose about 90–180 ms (the voice's first audio); the held-back count in
   `eval:interp` is unchanged.
+- **Result: built, measured, not shipped.**
+  - Built: each guarded attempt streamed into its own voice stream, audio held until the verdict, a
+    failed attempt's stream dropped unheard.
+  - Measured (`eval/interp/guardVoice.ts`, 24 guarded sentences each way, real model and voice): voice
+    stage, verdict to first audio, p50 104 ms before, 77 and 79 ms after. Final transcript to first
+    audio: 634 ms before, 658 and 605 ms after, so the total is inside the noise.
+  - Why so little: the Inworld plugin starts audio at a sentence boundary, and a guarded translation is
+    usually one sentence, so the voice cannot get ahead of the verdict. Only the stream's setup overlaps,
+    and L3 had already made that cheap.
+  - About 25 ms did not justify a new audio-holding path in the code that keeps wrong doses off the line.
+    The bench stays, to re-measure if translations become multi-sentence or the voice starts on partial
+    text.
 
 ### L5. Choose the LLM host for speed
 
