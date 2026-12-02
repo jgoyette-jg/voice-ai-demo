@@ -120,7 +120,7 @@ describe('a piece hanging on a connector waits for the rest (call 5976b53b)', ()
   it('"…setenta y" waits past 700 ms for "ocho.", up to the cap', () => {
     const { t, fired } = timer();
     const start = Date.now();
-    t.piece(true);
+    t.piece('hanging');
     vi.advanceTimersByTime(3000);
     expect(fired).toEqual([]); // "ocho." would arrive here and commit the whole year
     vi.advanceTimersByTime(1000);
@@ -137,4 +137,82 @@ it('knows which endings hang', async () => {
   expect(hangsOn('Tomo 500 miligramos,', 'es')).toBe(false); // a comma: the usual wait
   expect(hangsOn('Tomo 500 miligramos', 'es')).toBe(false);
   expect(hangsOn('setenta y', undefined)).toBe(true); // language not known yet: any language's list
+  // A negation waits for its verb: "Ya no | tomo la warfarina" came out "Not anymore. / I take warfarin."
+  expect(hangsOn('Ya no', 'es')).toBe(true);
+  expect(hangsOn('No, no', 'es')).toBe(true);
+  expect(hangsOn("You don't", 'en')).toBe(true);
+  expect(hangsOn('Never', 'en')).toBe(true);
+  expect(hangsOn('No.', 'es')).toBe(false); // an answer, punctuated
+});
+
+describe('L2: a piece that reads as a finished sentence commits after a shorter pause', () => {
+  const short = () => {
+    const fired: number[] = [];
+    const t = new SentenceTimer(() => fired.push(Date.now()), 700, 4000, () => Date.now(), () => false, 300);
+    return { t, fired };
+  };
+
+  it('commits a complete piece after 300 ms, an open one after 700', () => {
+    const a = short();
+    a.t.piece('complete');
+    vi.advanceTimersByTime(300);
+    expect(a.fired).toHaveLength(1);
+    const b = short();
+    b.t.piece('open');
+    vi.advanceTimersByTime(699);
+    expect(b.fired).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(b.fired).toHaveLength(1);
+  });
+
+  it('a partial after a complete piece puts the full wait back: more words are coming', () => {
+    const { t, fired } = short();
+    t.piece('complete');
+    vi.advanceTimersByTime(200);
+    t.speaking();
+    vi.advanceTimersByTime(600);
+    expect(fired).toEqual([]);
+    vi.advanceTimersByTime(100);
+    expect(fired).toHaveLength(1);
+  });
+
+  it('still waits while the speaker is audibly talking', () => {
+    let busy = true;
+    const fired: number[] = [];
+    const t = new SentenceTimer(() => fired.push(Date.now()), 700, 4000, () => Date.now(), () => busy, 300);
+    t.piece('complete');
+    vi.advanceTimersByTime(600);
+    expect(fired).toEqual([]);
+    busy = false;
+    vi.advanceTimersByTime(100);
+    expect(fired).toHaveLength(1);
+  });
+});
+
+it('knows which pieces read as finished, and holds any with a negation (eval/interp/negationSplit.ts)', async () => {
+  const { readsComplete } = await import('../src/cascade.ts');
+  // Finished, no negation: the short wait.
+  expect(readsComplete('Tomo la pastilla en la mañana', 'es')).toBe(true);
+  expect(readsComplete('The doctor wants to see you next week', 'en')).toBe(true);
+  expect(readsComplete('You can eat normally the night before', 'en')).toBe(true);
+  // A negation or a hold word anywhere: the rest of the sentence may change what it means.
+  expect(readsComplete('Never take it', 'en')).toBe(false);
+  expect(readsComplete('No tengo dolor', 'es')).toBe(false);
+  expect(readsComplete("The nurse can't see you", 'en')).toBe(false);
+  expect(readsComplete('Stop taking it', 'en')).toBe(false);
+  expect(readsComplete('Deje la pastilla hasta el lunes', 'es')).toBe(false);
+  // Open endings: an article, an auxiliary, a connector, a comma, a number still being said.
+  expect(readsComplete('Tomo la pastilla en la', 'es')).toBe(false);
+  expect(readsComplete('I think the results are', 'en')).toBe(false);
+  expect(readsComplete('Tomo metformina de', 'es')).toBe(false);
+  expect(readsComplete('Tomo la pastilla en la mañana,', 'es')).toBe(false);
+  expect(readsComplete('Tomo metformina de quinientos', 'es')).toBe(false);
+  expect(readsComplete('My sugar was 210', 'en')).toBe(false);
+  expect(readsComplete('Tomo metformina 500 miligramos', 'es')).toBe(false); // "| 2 veces al día" may follow
+  expect(readsComplete('Take fifteen milligrams', 'en')).toBe(false);
+  expect(readsComplete('Take 500 milligrams twice a day with food', 'en')).toBe(true);
+  // Too short to stand alone.
+  expect(readsComplete('The nurse', 'en')).toBe(false);
+  // Punctuated: commits at once anyway, not by this rule.
+  expect(readsComplete('Gracias.', 'es')).toBe(false);
 });

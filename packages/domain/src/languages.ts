@@ -23,6 +23,19 @@ export interface LanguageSupport {
    * "doce de" (de marzo). A transcript that ends on one right after a number was cut off mid-number.
    */
   connectors: readonly string[];
+  /**
+   * Words a sentence that reads as finished does not end on: articles, prepositions, auxiliaries,
+   * subject pronouns, conjunctions and negations ("I don't", "Ya no", "the"). A piece of transcript
+   * ending on one waits the full quiet spell before it is committed; one that ends otherwise may be
+   * committed sooner (cascade.ts, endsOpen). Accent-free, lower case.
+   */
+  openEnds: readonly string[];
+  /**
+   * Words whose meaning a later part of the sentence often limits or reverses: "Stop taking it | only
+   * if you get a rash", "Deje la pastilla | hasta el lunes". A piece with one waits the full quiet
+   * spell, as does any piece with a negation (eval/interp/negationSplit.ts).
+   */
+  holdWords: readonly string[];
   /** Multiplier words outside the number table. */
   hundred?: string;
   /**
@@ -75,6 +88,12 @@ export const LANGUAGES = {
     dateOf: 'of',
     and: 'and',
     connectors: ['and', 'or', 'of', 'to', 'point', 'with'],
+    openEnds: `the a an my your his her its our their this that these those some any no not never
+      don't doesn't didn't isn't aren't wasn't weren't can't cannot won't wouldn't shouldn't haven't hasn't
+      without but because if when so than then is are was were be been will would should can could may
+      might must have has had do does did i i'm we they he she in on at for from about into until by
+      as also very more less`.split(/\s+/),
+    holdWords: ['stop', 'stopping', 'quit', 'avoid', 'skip', 'only', 'unless', 'until', 'except'],
     hundred: 'hundred',
     // Not "in", "from" or "until": "in fifteen twenty minutes" is a range, not 1520.
     years: { cues: ['born', 'since', 'year'], oh: 'oh' },
@@ -105,6 +124,11 @@ export const LANGUAGES = {
     dateOf: 'de',
     and: 'y',
     connectors: ['y', 'o', 'de', 'con', 'a', 'coma', 'punto'],
+    openEnds: `el la los las un una unos unas mi mis tu tus su sus nuestro nuestra este esta ese esa
+      no nunca jamas tampoco ni sin pero porque que si cuando como donde aunque pues entonces me te se le
+      les lo nos yo en por para del al sobre hasta desde entre es son era fue estoy esta estan estaba
+      he ha han hemos habia voy va van puedo puede pueden debo debe deben hay tengo tiene muy mas menos`.split(/\s+/),
+    holdWords: ['deje', 'deja', 'dejar', 'suspenda', 'suspende', 'suspender', 'pare', 'evite', 'evitar', 'solo', 'solamente', 'salvo', 'excepto', 'hasta'],
     thousand: 'mil',
     thousandsSeparator: '.',
     clock: { media: 30, cuarto: 15 },

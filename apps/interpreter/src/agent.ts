@@ -245,6 +245,8 @@ export default defineAgent({
         onPlayback: sendPlayback,
         // L1: translate while waiting to commit an unpunctuated sentence (INTERP_DRAFTS=0 turns it off).
         drafts: process.env.INTERP_DRAFTS !== '0',
+        // L2: a piece that reads as finished, without a negation, commits after this much quiet.
+        commitCompleteMs: Number(process.env.INTERP_COMPLETE_MS ?? 300),
         onLanguage: () => sendSession(),
         traceContext: jobTrace,
       };

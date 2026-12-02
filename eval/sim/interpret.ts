@@ -165,7 +165,9 @@ try {
     // ...and then the whole reply: audio after the speaker finished, then a pause.
     await until('the rest of the reply', () => (x.to.lastAudioAt > ended ? true : undefined), 8_000).catch(() => {});
     await x.to.quiet(2500);
-    const text = x.to.heardSince(ended - 300);
+    // Everything heard since the line began: a first piece can be heard before the speaker finishes
+    // ("I take metformin." while "quinientos miligramos" is still being said).
+    const text = x.to.heardSince(Math.max(x.from.startedAt, previousReplyEnded));
     const missing = x.expect.filter((r) => !r.test(text));
     check(`${x.dir}: translated with the details intact`, missing.length === 0, missing.length ? `missing ${missing.join(' ')} in "${text}"` : text);
     const d = firstAudio - ended;
@@ -180,7 +182,9 @@ try {
     const pieces = at < 0 ? [] : sources.slice(at);
     // The wait for quiet never cuts at a comma (commit.ts). A piece ending in the recognizer's own period
     // is committed at once; that split is the endpointing's (docs/prd.md, L2), reported but not failed.
-    check('a sentence is never cut at a comma pause', pieces.length > 0 && pieces.every((p) => !/,\s*$/.test(p)), pieces);
+    // A cut is a piece ending on a comma with more of the sentence after it. The last piece may end on
+    // one: the recognizer now and then closes a line with "día," rather than "día.", and nothing follows.
+    check('a sentence is never cut at a comma pause', pieces.length > 0 && pieces.slice(0, -1).every((p) => !/,\s*$/.test(p)), pieces);
     console.log(`${T()} INFO  that sentence arrived ${pieces.length === 1 ? 'whole' : `in ${pieces.length} pieces, at the recognizer's periods`}`);
   }
   check('the operator received captions for both sides', captions.some((c) => c.speaker === 'caller' && c.kind === 'translation') && captions.some((c) => c.speaker === 'operator' && c.kind === 'source'), captions.length);

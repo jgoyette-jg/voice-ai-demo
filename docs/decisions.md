@@ -294,7 +294,8 @@ What the first run found, and what changed:
   not. **Krisp is now on the caller's leg** (`krisp.voiceIsolationTelephony()` as the `AudioStream` filter).
   Medication names are also prompted to speech-to-text as keyterms.
 - Translating a sentence in two halves (what a shorter commit wait would do) kept details intact 4/4, same as
-  whole. Too few to justify shortening the 700 ms wait; it needs negation-split cases first.
+  whole. Too few to justify shortening the 700 ms wait; it needs negation-split cases first (since done:
+  `eval/interp/negationSplit.ts`, docs/prd.md L2).
 
 **LiveKit Inference limits, found by tripping one.** A parallel prompt experiment exceeded the Build plan's
 **100 LLM requests per minute** (sliding 60 s; also 600k tokens/min). The SDK retries three times, emits an

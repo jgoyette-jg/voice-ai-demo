@@ -4,7 +4,10 @@
  * translation model and the real voice. Speech-to-text is replaced by final transcripts sent at once,
  * so the only difference between the two runs is whether translation starts during the commit wait.
  *
- *   tsx --env-file=.env eval/interp/drafts.ts [rounds=3]
+ *   tsx --env-file=.env eval/interp/drafts.ts [rounds=3] [modes=off,on]
+ *
+ * Modes: `off` (no drafts, 700 ms wait), `on` (drafts, 700 ms), `l2` (drafts, and 300 ms for a sentence
+ * that reads as finished: cascade.ts, readsComplete). `on,l2` measures L2 on top of L1.
  *
  * The simulated call (`pnpm eval:call`) rarely meets this case: the recognizer punctuates clean
  * synthesized speech, so almost every sentence commits at once. Real callers trail off more.
@@ -32,7 +35,11 @@ const SENTENCES: Array<{ from: Lang; to: Lang; text: string }> = [
 ];
 
 /** One sentence, one cascade: final transcript in, time to the first translated audio out. */
-async function once(s: (typeof SENTENCES)[number], drafts: boolean): Promise<{ ms: number; stages: StageTimes }> {
+type Mode = 'off' | 'on' | 'l2';
+const MODES = (process.argv[3] ?? 'off,on').split(',') as Mode[];
+
+async function once(s: (typeof SENTENCES)[number], mode: Mode): Promise<{ ms: number; stages: StageTimes }> {
+  const drafts = mode !== 'off';
   const abort = new AbortController();
   let push: ((e: unknown) => void) | undefined;
   const queued: unknown[] = [];
@@ -52,7 +59,7 @@ async function once(s: (typeof SENTENCES)[number], drafts: boolean): Promise<{ m
   };
   let stages: StageTimes | undefined;
   const run = cascade(
-    { stt: () => stt as never, llm, tts, conversation: new Conversation(s.from === 'es' ? 'es' : 'es'), onCaption: () => {}, onStages: (t) => (stages = t), pack, drafts },
+    { stt: () => stt as never, llm, tts, conversation: new Conversation(s.from === 'es' ? 'es' : 'es'), onCaption: () => {}, onStages: (t) => (stages = t), pack, drafts, ...(mode === 'l2' ? { commitCompleteMs: 300 } : {}) },
     { speaker: s.from === 'en' ? 'operator' : 'caller', from: () => s.from, to: () => s.to },
   );
   const silence = (async function* () {
@@ -65,20 +72,19 @@ async function once(s: (typeof SENTENCES)[number], drafts: boolean): Promise<{ m
   const first = await Promise.race([out.next(), new Promise<null>((r) => setTimeout(() => r(null), 15_000))]);
   const ms = performance.now() - t0;
   abort.abort();
-  if (!first || !stages) throw new Error(`no audio for "${s.text}" (drafts ${drafts ? 'on' : 'off'})`);
+  if (!first || !stages) throw new Error(`no audio for "${s.text}" (${mode})`);
   return { ms, stages };
 }
 
-const results: Record<'on' | 'off', number[]> = { on: [], off: [] };
-let requests = { on: 0, off: 0 };
+const results: Record<string, number[]> = Object.fromEntries(MODES.map((m) => [m, []]));
+const requests: Record<string, number> = Object.fromEntries(MODES.map((m) => [m, 0]));
 for (let r = 0; r < ROUNDS; r++) {
   for (const s of SENTENCES) {
     // Alternate which goes first, so a provider warming up or slowing down hits both alike.
-    for (const drafts of r % 2 ? [true, false] : [false, true]) {
-      const { ms, stages } = await once(s, drafts);
-      const k = drafts ? 'on' : 'off';
-      results[k].push(ms);
-      requests[k] += stages.requests;
+    for (const k of r % 2 ? [...MODES].reverse() : MODES) {
+      const { ms, stages } = await once(s, k);
+      results[k]!.push(ms);
+      requests[k]! += stages.requests;
       console.log(`  ${k.padEnd(3)} ${String(Math.round(ms)).padStart(5)} ms  (commit ${Math.round(stages.commit)}, llm ${Math.round(stages.llm)}, tts ${Math.round(stages.tts)})  ${s.text}`);
     }
   }
@@ -88,7 +94,8 @@ const median = (xs: number[]) => {
   return Math.round(s[Math.floor(s.length / 2)]!);
 };
 const p90 = (xs: number[]) => Math.round([...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.9)]!);
-console.log(`\nfinal transcript to first translated audio, unpunctuated, n=${results.on.length} each (commit wait 700 ms):`);
-console.log(`  drafts off: p50 ${median(results.off)} ms, p90 ${p90(results.off)} ms; ${requests.off} LLM requests`);
-console.log(`  drafts on:  p50 ${median(results.on)} ms, p90 ${p90(results.on)} ms; ${requests.on} LLM requests`);
-console.log(`  saved at the median: ${median(results.off) - median(results.on)} ms`);
+console.log(`\nfinal transcript to first translated audio, unpunctuated, n=${results[MODES[0]!]!.length} each:`);
+for (const m of MODES) console.log(`  ${m.padEnd(3)}: p50 ${median(results[m]!)} ms, p90 ${p90(results[m]!)} ms; ${requests[m]} LLM requests`);
+console.log(`  saved at the median, ${MODES[0]} to ${MODES.at(-1)}: ${median(results[MODES[0]!]!) - median(results[MODES.at(-1)!]!)} ms`);
+// The model and voice clients keep sockets open; the measurement is done.
+process.exit(0);

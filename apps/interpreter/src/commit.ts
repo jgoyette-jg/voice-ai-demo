@@ -23,20 +23,31 @@ export class SentenceTimer {
     private readonly now: () => number = () => performance.now(),
     /** True while the speaker is audibly still talking (VoiceActivity.active). */
     private readonly busy: () => boolean = () => false,
-  ) {}
+    /** L2: the shorter spell for a piece that reads as a finished sentence (cascade.ts, readsComplete). */
+    private readonly completeMs = quietMs,
+  ) {
+    this.spell = quietMs;
+  }
+
+  /** The quiet spell the current piece waits for: quietMs, or completeMs for a finished-looking one. */
+  private spell: number;
 
   /**
    * A finished piece without end punctuation: wait for quiet. `hanging`: it ends on a connector
-   * ("setenta y", "two point"), so the rest is surely coming: wait for it, up to the cap.
+   * ("setenta y", "two point"), so the rest is surely coming: wait for it, up to the cap. `complete`:
+   * it reads as a finished sentence, so a shorter quiet spell is enough.
    */
-  piece(hanging = false): void {
+  piece(kind: 'hanging' | 'open' | 'complete' = 'open'): void {
     if (!this.timer) this.since = this.now();
-    this.arm(hanging);
+    this.spell = kind === 'complete' ? Math.min(this.completeMs, this.quietMs) : this.quietMs;
+    this.arm(kind === 'hanging');
   }
 
-  /** A partial transcript: the speaker is still talking, so the quiet spell starts again. */
+  /** A partial transcript: the speaker is still talking, so the quiet spell starts again, at full length. */
   speaking(): void {
-    if (this.timer) this.arm();
+    if (!this.timer) return;
+    this.spell = this.quietMs;
+    this.arm();
   }
 
   /** The sentence was committed (by punctuation, or by this timer): stop waiting. */
@@ -52,7 +63,7 @@ export class SentenceTimer {
   private arm(hanging = false): void {
     clearTimeout(this.timer);
     const left = this.since + this.maxHoldMs - this.now();
-    const wait = Math.max(0, hanging ? left : Math.min(this.quietMs, left));
+    const wait = Math.max(0, hanging ? left : Math.min(this.spell, left));
     this.timer = setTimeout(() => {
       this.timer = undefined;
       // Still talking, and under the cap: look again shortly instead of cutting the sentence.

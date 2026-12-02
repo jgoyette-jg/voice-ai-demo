@@ -105,6 +105,42 @@ about 300 ms (each sentence's final arrives about 0.3 s later); and committing s
   apart from its verb.
 - **Done when:** unpunctuated sentences approach the punctuated 394–441 ms, and the negation cases pass.
 
+**Done 2026-12-02 (the shorter wait), and a safety fix it found.**
+- **The negation eval** (`eval/interp/negationSplit.ts`): 25 sentences whose meaning rests on a negation,
+  each also without its commas (recognizers drop them), cut at every word boundary. Both pieces go through
+  the real translator in order, as the cascade does, and a judge on another provider reads the two lines
+  heard in a row. Cuts are labelled by what the commit rule does there.
+- **What it found first, on the existing path:** with 700 ms, a pause that cuts a sentence already flips
+  negations. The model translated the rest as a sentence of its own. "No, no tengo | alergia a la
+  penicilina" became "No, I don't have any. / I have a penicillin allergy." "Ya no | tomo la warfarina"
+  became "Not anymore. / I take warfarin." 37 of 289 such cuts failed.
+- **Fixes:**
+  - A piece that ends on a negation ("Ya no", "You don't") now waits for its verb, like "setenta y" (`hangsOn`, up to the 4 s cap).
+  - A piece that follows one committed without end punctuation, within 5 s, is translated as the rest of that
+    sentence. The translator is told the earlier words and that a negation at its start is not a reply
+    (`TranslationRequest.continues`).
+  - After both fixes, cuts the rule allows: 46/46 kept the negation (early), 220/233 (full wait). Cuts right
+    after a bare negation still fail 21 of 56; those pieces now wait for the rest, so such a cut needs a 4 s
+    pause.
+- **The shorter wait** (`readsComplete`, `INTERP_COMPLETE_MS`, default 300; 700 turns it off):
+  - Only a piece that reads as finished commits after 300 ms of quiet: at least three words, not ending on an
+    article, auxiliary, preposition, pronoun or comma, and no number in its last two words ("500 miligramos |
+    dos veces al día" was split once in `eval:call` before that rule).
+  - No negation or limiting word anywhere ("stop", "only", "hasta"): "Never take it | on an empty stomach"
+    and "Stop taking it | only if you get a rash" were the dangerous early cuts.
+  - The voice-activity hold still applies.
+- **Result, honestly small.**
+  - Bench (`eval/interp/drafts.ts 3 on,l2`, final transcript to first audio, n=3 each): a finished-looking
+    sentence without a guard went from about 700 ms (L1) to 560–830 ms, saving about 100 ms.
+  - A guarded one gains nothing: its check takes longer than 300 ms.
+  - With L1's drafts hiding the wait, the floor is now the model and voice, not the commit. The punctuated
+    394–441 ms is not reached.
+  - `pnpm eval:call`: 6 of 6 pass after the changes. Two eval fixes: the details check now counts a first
+    piece heard before the speaker finishes, and a line's last piece may end on the recognizer's comma.
+  - No extra LLM requests.
+  - `pnpm eval:interp` (`interp-2026-12-02-22-00`): clean audio 24/24 voiced intact, 0 critical errors, as
+    before. Noisy without Krisp: the same one background-voice error as every run.
+
 ### L3. Reuse one voice per language
 
 - `apps/interpreter/src/agent.ts:50` creates a TTS object for every sentence, and `cascade.ts` closes it

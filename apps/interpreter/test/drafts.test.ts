@@ -14,11 +14,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The model: answers each request with `translate(source)` after `delayMs`, and counts what it was asked and closed. */
 function fakeLLM(translate: (source: string) => string, delayMs = 40) {
   const asked: string[] = [];
+  const told: string[] = []; // each request's system lines, joined
   let closed = 0;
   const llm = {
     chat({ chatCtx }: { chatCtx: { items: Array<{ role?: string; content?: unknown[] }> } }) {
       const source = String(chatCtx.items.filter((i) => i.role === 'user').at(-1)?.content?.[0] ?? '');
       asked.push(source);
+      told.push(chatCtx.items.filter((i) => i.role === 'system').map((i) => String(i.content?.[0] ?? '')).join(' / '));
       let stop = false;
       return {
         close() {
@@ -33,7 +35,7 @@ function fakeLLM(translate: (source: string) => string, delayMs = 40) {
       };
     },
   };
-  return { llm, asked, get closed() { return closed; } };
+  return { llm, asked, told, get closed() { return closed; } };
 }
 
 /** The voice: one short frame per sentence, `delayMs` after its text ends. Counts streams closed early. */
@@ -195,4 +197,24 @@ it('with drafts off, nothing starts before the commit', async () => {
   await sleep(250);
   expect(c.heard).toHaveLength(1);
   expect(c.stages[0]).toMatchObject({ drafted: 0, requests: 1 });
+});
+
+it('the rest of a sentence a pause cut in two is translated as its continuation (eval/interp/negationSplit.ts)', async () => {
+  const c = start();
+  c.stt.final('I take the pill in the morning');
+  await sleep(250); // committed on its own after the quiet spell
+  c.stt.final('not at night');
+  await sleep(300);
+  expect(c.model.asked).toEqual(['I take the pill in the morning', 'not at night']);
+  expect(c.model.told[0]).not.toMatch(/paused in the middle/);
+  expect(c.model.told[1]).toMatch(/paused in the middle of a sentence[^]*"I take the pill in the morning"/);
+});
+
+it('a sentence that ended with punctuation is not continued', async () => {
+  const c = start();
+  c.stt.final('I take the pill in the morning.');
+  await sleep(100);
+  c.stt.final('Not at night');
+  await sleep(300);
+  expect(c.model.told[1]).not.toMatch(/paused in the middle/);
 });

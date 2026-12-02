@@ -15,6 +15,13 @@ export interface TranslationRequest {
   recent?: string;
   /** Set on a retry: what the previous translation got wrong. */
   correction?: string;
+  /**
+   * The speaker's previous words, when the text is the rest of the same sentence: a pause committed
+   * the first part on its own (eval/interp/negationSplit.ts). Without this the model translated the
+   * rest as a sentence of its own: "No, no tengo | alergia a la penicilina" became "No, I don't have
+   * any. / I have a penicillin allergy."
+   */
+  continues?: string;
   /** The call's pack: the setting and the glossary. The built-in clinic when not given (evals). */
   pack?: PackBody;
 }
@@ -37,6 +44,12 @@ Say every number in ${to} words. Never leave a number, unit or time in ${from}.
 If the text is already in ${to}, repeat it unchanged.`,
   });
   if (r.recent) ctx.addMessage({ role: 'system', content: `Recent conversation, for context only:\n${r.recent}` });
+  if (r.continues) {
+    ctx.addMessage({
+      role: 'system',
+      content: `The ${r.speaker} paused in the middle of a sentence. The text is the rest of it: their words just before were "${r.continues}", already interpreted (the recent conversation has it). Translate the text as the rest of that sentence, so that heard right after the earlier part it means what the whole sentence means. A word of the earlier part that belongs with the text's verb, a negation above all, is said again here with that verb, as ${to} would say it: after "No" or "never", the rest is said negated, never as a plain statement. A negation at the start of the text belongs to the words after it ("not the left one"); it is not a reply "no".`,
+    });
+  }
   if (r.correction) ctx.addMessage({ role: 'system', content: r.correction });
   ctx.addMessage({ role: 'user', content: r.text });
   return ctx;

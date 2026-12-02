@@ -159,6 +159,12 @@ export interface CascadeDeps {
   /** How long to wait after a final transcript without end punctuation before treating it as a sentence. */
   commitAfterMs?: number;
   /**
+   * L2: the shorter wait for a piece that reads as a finished sentence, with no negation or hold word
+   * in it (readsComplete). Defaults to commitAfterMs, which turns it off; the worker sets it
+   * (INTERP_COMPLETE_MS).
+   */
+  commitCompleteMs?: number;
+  /**
    * Translate and voice a sentence without end punctuation while waiting to commit it, holding the
    * audio until it commits unchanged (docs/prd.md, L1). Default on; INTERP_DRAFTS=0 turns it off.
    */
@@ -214,6 +220,8 @@ interface Draft {
   effects: Effects;
   abort: AbortController;
   requests: { n: number };
+  /** The unfinished sentence it continues, as passed to the translator: adopted only if still the same. */
+  continues: string | undefined;
 }
 
 let nextId = 1;
@@ -257,13 +265,57 @@ function channel<T>(): Channel<T> {
  * committed from final transcripts, translated with the recent conversation as context, and spoken in
  * order. A sentence that arrives while another is playing waits; nothing is dropped.
  */
-/** The text ends on a word nothing finished ends on ("setenta y", "two point", "doce de"). */
+/**
+ * The text ends on a word nothing finished ends on ("setenta y", "two point", "doce de"), or on a
+ * negation ("Ya no", "You don't"): the rest is surely coming, and a negation translated apart from its
+ * verb came out flipped ("Ya no | tomo la warfarina" as "Not anymore. / I take warfarin.").
+ */
 export function hangsOn(text: string, lang: Lang | undefined): boolean {
   const last = fold(text.trim()).match(/[\p{L}']+$/u)?.[0];
   if (!last || /[.,;:?!]$/.test(text.trim())) return false;
-  const words = lang ? LANGUAGES[lang].connectors : LANGS.flatMap((l) => LANGUAGES[l].connectors);
-  return (words as readonly string[]).includes(last);
+  return (lang ? [lang] : LANGS).some((l) => (LANGUAGES[l].connectors as readonly string[]).includes(last) || LANGUAGES[l].negation.test(last));
 }
+
+/**
+ * L2: the text does not read as a finished sentence, so it waits the full quiet spell. It ends on a
+ * connector, a word a finished sentence does not end on (an article, an auxiliary, a negation: "I
+ * don't", "Ya no"), or a number that may still be going on ("quinientos", "500"). Anything else may be
+ * committed after a shorter pause.
+ */
+export function endsOpen(text: string, lang: Lang | undefined): boolean {
+  const t = text.trim();
+  if (/[.?!]["')\]]?$/.test(t)) return false;
+  if (hangsOn(t, lang) || /[,;:]$/.test(t)) return true;
+  const words = fold(t).match(/[\p{L}']+|\d+(?:[.,]\d+)*/gu) ?? [];
+  const last = words.at(-1);
+  if (!last) return true;
+  return (lang ? [lang] : LANGS).some((l) => {
+    const L = LANGUAGES[l];
+    const isNumber = (w: string | undefined) => !!w && (/^\d/.test(w) || L.numbers.has(w));
+    // A number in the last two words: a dose often goes on with how often ("500 miligramos | dos
+    // veces al día", eval:call when the recognizer left the comma out).
+    return (L.openEnds as readonly string[]).includes(last) || isNumber(last) || isNumber(words.at(-2));
+  });
+}
+
+/**
+ * L2: a piece without end punctuation that may be committed after the short pause. It reads as
+ * finished (not endsOpen), has at least three words, and carries no negation or hold word: a negated
+ * or limiting clause is the one whose meaning the rest of the sentence most often changes ("Never take
+ * it | on an empty stomach", "No tengo dolor | en el pecho, solo en la espalda").
+ */
+export function readsComplete(text: string, lang: Lang | undefined): boolean {
+  if (endsOpen(text, lang)) return false;
+  const words = fold(text).match(/[\p{L}']+|\d+/gu) ?? [];
+  if (words.length < MIN_EARLY_WORDS) return false;
+  return !(lang ? [lang] : LANGS).some((l) => {
+    const L = LANGUAGES[l];
+    return L.negation.test(words.join(' ')) || words.some((w) => (L.holdWords as readonly string[]).includes(w));
+  });
+}
+const MIN_EARLY_WORDS = 3;
+/** How long after a sentence committed without end punctuation the next piece still continues it. */
+const CONTINUE_MS = 5000;
 
 export function cascade(deps: CascadeDeps, dir: Direction) {
   const pack = deps.pack ?? BUILT_IN.clinic!;
@@ -310,9 +362,14 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     let pendingEnd = 0;
     let pendingFinalAt = 0;
     // A sentence without end punctuation waits for quiet; partials mean the speaker is still going.
-    const quiet = new SentenceTimer(() => commit(), deps.commitAfterMs ?? 700, 4000, undefined, () => voice.active());
+    const quietMs = deps.commitAfterMs ?? 700;
+    const quiet = new SentenceTimer(() => commit(), quietMs, 4000, undefined, () => voice.active(), deps.commitCompleteMs ?? quietMs);
     // L1: the translation of the words heard so far, started while waiting to commit them.
     let draft: Draft | undefined;
+    // The last sentence committed without end punctuation, while its rest may still come: the next
+    // piece is translated as its continuation.
+    let unfinished: { text: string; at: number } | undefined;
+    const continuing = () => (unfinished && performance.now() - unfinished.at < CONTINUE_MS ? unfinished.text : undefined);
     // LLM requests of drafts cancelled since the last commit: the next sentence's cost.
     let wasted = 0;
     const cancelDraft = () => {
@@ -327,8 +384,9 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       const to = dir.to() ?? langs.staff;
       const id = captionId(attempt, nextId++);
       const stamps: Job['stamps'] = { speechEnd: pendingEnd, final: pendingFinalAt, commit: Number.NaN };
-      const d: Draft = { text, from, to, id, stamps, effects: new Effects(true), abort: new AbortController(), requests: { n: 0 }, audio: undefined as never };
-      d.audio = translate(text, id, stamps, { from, to, effects: d.effects, signal: d.abort.signal, requests: d.requests });
+      const continues = continuing();
+      const d: Draft = { text, from, to, id, stamps, effects: new Effects(true), abort: new AbortController(), requests: { n: 0 }, audio: undefined as never, continues };
+      d.audio = translate(text, id, stamps, { from, to, effects: d.effects, signal: d.abort.signal, requests: d.requests, continues });
       draft = d;
     };
     const commit = () => {
@@ -341,14 +399,16 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       pendingVoice = undefined;
       const now = performance.now();
       // The draft is used only if it translated exactly these words, between the same languages.
-      const d = draft && draft.text === text && draft.from === (dir.from() ?? langs.staff) && draft.to === (dir.to() ?? langs.staff) ? draft : undefined;
+      const continues = continuing();
+      const d = draft && draft.text === text && draft.continues === continues && draft.from === (dir.from() ?? langs.staff) && draft.to === (dir.to() ?? langs.staff) ? draft : undefined;
       if (d) draft = undefined;
       else cancelDraft();
       const id = d?.id ?? captionId(attempt, nextId++);
       const stamps: Job['stamps'] = d ? Object.assign(d.stamps, { speechEnd: pendingEnd, final: pendingFinalAt, commit: now }) : { speechEnd: pendingEnd, final: pendingFinalAt, commit: now };
       deps.onCaption({ speaker: dir.speaker, kind: 'source', language: dir.from() ?? 'und', text, id, ...(voice ? { voice } : {}) });
       const requests = d?.requests ?? { n: 0 };
-      const audio = d ? d.audio : translate(text, id, stamps, { requests });
+      const audio = d ? d.audio : translate(text, id, stamps, { requests, ...(continues ? { continues } : {}) });
+      unfinished = /[.?!]["')\]]?$/.test(text) ? undefined : { text: continues ? `${continues} ${text}` : text, at: now };
       d?.effects.release(); // its captions and guard report now, after the source line
       const before = wasted;
       wasted = 0;
@@ -376,7 +436,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
           else {
             const hangs = hangsOn(pending, dir.from());
-            quiet.piece(hangs);
+            quiet.piece(hangs ? 'hanging' : readsComplete(pending, dir.from()) ? 'complete' : 'open');
             // A sentence left on "setenta y" will almost surely go on: no draft for it.
             if (deps.drafts !== false && !hangs) startDraft(pending.trim());
             else cancelDraft();
@@ -402,7 +462,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       text: string,
       id: string,
       stamps: Job['stamps'],
-      o: { from?: Lang; to?: Lang; effects?: Effects; signal?: AbortSignal; requests: { n: number } },
+      o: { from?: Lang; to?: Lang; effects?: Effects; signal?: AbortSignal; requests: { n: number }; continues?: string | undefined },
     ): AsyncIterable<AudioFrame> {
       const ch = channel<AudioFrame>();
       void produce(text, id, stamps, ch, o).catch(() => {}).finally(() => ch.close());
@@ -414,7 +474,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       id: string,
       stamps: Job['stamps'],
       ch: Channel<AudioFrame>,
-      o: { from?: Lang; to?: Lang; effects?: Effects; signal?: AbortSignal; requests: { n: number } },
+      o: { from?: Lang; to?: Lang; effects?: Effects; signal?: AbortSignal; requests: { n: number }; continues?: string | undefined },
     ): Promise<void> {
       const from = o.from ?? dir.from() ?? langs.staff;
       const to = o.to ?? dir.to() ?? langs.staff;
@@ -452,6 +512,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         speaker: dir.speaker === 'caller' ? ((deps.voices?.count ?? 0) > 1 ? roles.callerUnsure : roles.caller) : roles.staff,
         pack,
         recent: deps.conversation.recent(),
+        ...(o.continues ? { continues: o.continues } : {}),
       };
       fx(() => deps.conversation.add(dir.speaker, text));
       const parent = deps.traceContext ?? otelContext.active();
