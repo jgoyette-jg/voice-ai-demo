@@ -171,12 +171,84 @@ heard before the intake asks anything.
 
 ## Other known gaps
 
-- **Transcripts have no retention rule.** Since 2026-12-01 every finished caption line of an interpreted
-  call (source, translation, held-back and flagged notes) is kept in `transcript_lines` and shown on the
-  call record's Transcript tab. The data is synthetic; real calls need a retention period, deletion, and
-  access logging first. The AI intake's own conversation is still not kept.
+Collected 2026-12-02 from `docs/decisions.md`, `docs/scaling.md`,
+`docs/tools.md` and the first outbound call to a real phone. Each item says where it was found. Items
+fixed since are under "Closed" at the end.
+
+### Data and compliance
+
+- **The AI intake's own conversation is not kept**, only the interpreted transcript.
+- **Retention and deletion have no screen yet.** The API has them (Closed, below); the Transcript tab
+  cannot delete, and nobody can see the access log or change the retention days without calling the API.
 - **The SIP trunk is not encrypted.** The outbound trunk signals over TCP (`infra/sip/setup.ts`) with no
   media encryption set. Real patient calls need SIP over TLS and SRTP on both ends.
-- **A replacement intake always resumes as "still finding someone"**, even when the first intake died
-  before asking for a person. It should start in that phase only when the call was `offered`.
 - **Provider agreements:** business associate agreements with every model provider before health data.
+
+### Who can speak in the room
+
+- **Whisper and barge are not built.** Listener tokens get no publish right; nothing grants it yet [1].
+- **One private API.** Track permissions go through `rtc-node`'s native client (`audience.ts`), so
+  `rtc-node` stays pinned at 1.2.3 and `pnpm spike:one-room` must pass before any upgrade [1].
+
+### Recovery
+
+- **The faster replacement after a full reconnect is not measured live** (Closed, below): unit-tested only.
+- **The warm-up is a fixed 15 s**, not a ready signal: the SDK offers none. A slower machine may need longer
+  (`INTAKE_WARMUP_MS`, `INTERPRETER_WARMUP_MS`) [10].
+- **One crash recovery in four took 15.5 s** instead of about 8 s: LiveKit took 7 s to assign the job.
+  Cause not found [10].
+- **Eviction of a stale interpreter is unit-tested only.** In live runs the old one always left by
+  itself [10].
+- **Unexplained:** one 0.2 s gap and one 0.1 s dip in the interpreter's audio with no forced event near
+  them (`docs/decisions.md`, What a caller actually receives).
+
+### Latency
+
+- **The operator's first short phrase sometimes gets its final transcript about 1.55 s late**
+  (1552 and 1560 ms, reproduced twice). Cause not found [7, 8].
+
+### Capacity
+
+- **The intake's 8 call slots per worker are an estimate** (about half an interpreted call's work); the
+  interpreter's 4 come from a measured CPU cost (`docs/scaling.md`).
+- **The ceiling with providers called directly is not load-tested:** CPU or a provider's rate limit,
+  whichever comes first. Only Google's Gemma limit has been hit, in tests (`docs/scaling.md`).
+- **On LiveKit Cloud agent hosting the custom admission is ignored**: only CPU and the plan's session
+  limit apply. The slot-based admission works only when self-hosted (`docs/scaling.md`).
+
+### Agent design
+
+- **Each phase offers four tools; the aim is two or three** (`docs/tools.md`). Both packs: `intake` has
+  `set_language`, `request_person`, `schedule_callback`, `end_call`; `waiting` has `set_language`,
+  `add_details`, `schedule_callback`, `end_call`. Dropping one changes behaviour, so it needs
+  `pnpm eval:pack` and `pnpm eval:agent` before and after.
+
+### Testing on real phones
+
+- **Answering-machine timing is measured on simulated calls** [17]. The first call to a real phone
+  (2026-12-02, call `97cf4678`) took 6.9 s of speech before it decided "human", against about 1 s for a
+  plain "¿Bueno?". One call; not explained.
+- **`room_io` logged an error when the caller hung up** on that call, and the intake logged two warnings
+  during it; their text was cut off. A simulated call since, with the full messages, logged
+  "function output missing the corresponding function call, ignoring" three times and "rotateSegment
+  called while previous segment is still being rotated" once (both from the SDK). Whether these are the
+  same warnings is not known.
+
+### Closed (2026-12-02)
+
+- **Transcript retention, deletion and access log** (`migrations/017_transcript_retention.sql`). Each org
+  keeps an ended call's transcript `transcript_retention_days` (30 by default) after the call ends; the API
+  deletes older ones about hourly. An org admin deletes one on request (`DELETE /api/calls/:id/transcript`),
+  reads who read it (`GET .../transcript/access`) and sets the days (`PUT /api/retention`). Every read,
+  deletion and expiry is logged with who and how many lines, never the text.
+- **A replacement intake resumes in the right phase.** The API sends the call's state; the intake waits
+  for a person only if the call was `offered`, otherwise picks the conversation back up.
+- **Unexpected publishers are removed.** Anyone publishing in a call room who is not the phone leg, one of
+  our agents or the operator is removed on the next reconcile pass [1].
+- **A full reconnect is replaced at once.** The interpreter's job reports itself `bridge_lost` when it ends
+  unexpectedly, and the API sends the next attempt then, instead of after 5 s of missed heartbeats.
+- **Both workers wait to warm up.** The intake now reports itself full for its first 15 s, as the
+  interpreter already did, so no call is sent to it before its job processes have loaded.
+- **Test calls leave evidence.** `pnpm dev` keeps every log line in `logs/` and shows warnings by their
+  message; `pnpm dev --record` also records each call, one WAV per track, now including the AI intake
+  (its audio lock had kept the recorder out). The OpenTelemetry collector is still started separately.

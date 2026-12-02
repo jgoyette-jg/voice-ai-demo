@@ -174,6 +174,22 @@ describe('the API, per org', () => {
     expect((await app.inject({ method: 'POST', url: '/api/packs/clinic', headers: as('bayview-admin'), payload: { body } })).statusCode).toBe(422);
   });
 
+  it('transcripts: a read is logged with who read it; only an admin deletes one, sees the log or sets retention', async () => {
+    await store.recordTranscriptLine(clinicCall, { captionId: '1:1', speaker: 'caller', kind: 'source', language: 'es', text: 'Hola.' });
+    expect((await app.inject({ url: `/api/calls/${clinicCall}/transcript`, headers: as('ana') })).json()).toHaveLength(1);
+    expect((await app.inject({ url: `/api/calls/${claimsCall}/transcript`, headers: as('ana') })).statusCode).toBe(404); // another org's
+    expect((await app.inject({ method: 'DELETE', url: `/api/calls/${clinicCall}/transcript`, headers: as('ana') })).statusCode).toBe(403);
+    expect((await app.inject({ url: `/api/calls/${clinicCall}/transcript/access`, headers: as('ana') })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: '/api/retention', headers: as('ana'), payload: { transcriptDays: 7 } })).statusCode).toBe(403);
+    const log = (await app.inject({ url: `/api/calls/${clinicCall}/transcript/access`, headers: as('riverside-admin') })).json() as Array<{ actor: string; action: string }>;
+    expect(log.map((a) => `${a.actor} ${a.action}`)).toEqual(['ana read']);
+    expect((await app.inject({ method: 'PUT', url: '/api/retention', headers: as('riverside-admin'), payload: { transcriptDays: 0 } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/api/retention', headers: as('riverside-admin'), payload: { transcriptDays: 14 } })).json()).toEqual({ transcriptDays: 14 });
+    expect((await app.inject({ url: '/api/retention', headers: as('ana') })).json()).toEqual({ transcriptDays: 14 });
+    expect((await app.inject({ url: '/api/retention', headers: as('bayview-ops') })).json()).toEqual({ transcriptDays: 30 }); // per org
+    expect((await app.inject({ method: 'DELETE', url: `/api/calls/${clinicCall}/transcript`, headers: as('riverside-admin') })).json()).toEqual({ deleted: 1 });
+  });
+
   it('a new pack belongs to the org that published it', async () => {
     const body = BUILT_IN.claims!;
     expect((await app.inject({ method: 'POST', url: '/api/packs/claims-west', headers: as('bayview-admin'), payload: { body } })).statusCode).toBe(200);

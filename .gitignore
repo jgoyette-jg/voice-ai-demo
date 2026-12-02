@@ -11,3 +11,4 @@ eval/audio/
 
 # Python environment for eval/metrics (learned metrics)
 .venv-metrics/
+logs/

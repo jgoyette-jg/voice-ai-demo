@@ -28,7 +28,7 @@ const fakeLiveKit: LiveKit = {
   deleteRoom: async (room) => void deleted.push(room),
   removeParticipant: async (room, identity) => void evicted.push({ room, identity }),
   callRooms: async () => callRooms,
-  dispatchIntake: async (room, meta) => void intakeSent.push(meta ? `${room}#${meta.callId}` : room),
+  dispatchIntake: async (room, meta) => void intakeSent.push(meta ? `${room}#${meta.callId}${meta.state ? `@${meta.state}` : ''}` : room),
 };
 
 beforeAll(async () => ({ store, drop } = await testStore()));
@@ -185,9 +185,19 @@ it('a call returned to the queue after the intake left gets an intake that resum
   await desk.reconcile();
   // Other tests leave calls in the queue too; only this one matters here.
   const mine = () => intakeSent.filter((s) => s.startsWith(room));
-  expect(mine()).toEqual([`${room}#${id}`]);
+  expect(mine()).toEqual([`${room}#${id}@offered`]); // the replacement waits for a person with the caller
   await desk.reconcile(); // asked recently: not again
   expect(mine()).toHaveLength(1);
+});
+
+it('a replacement for an intake that died before anyone was asked for resumes the conversation', async () => {
+  const room = `call-test-${Math.random().toString(36).slice(2)}`;
+  const { id } = (await internal('/internal/calls', { room })).json();
+  await internal(`/internal/calls/${id}/events`, { eventId: 'ai-joined', type: 'ai_joined' });
+  await desk.reconcile(); // starts watching
+  clock += LIMITS.beatMs + 1;
+  await desk.reconcile();
+  expect(intakeSent.filter((s) => s.startsWith(room))).toEqual([`${room}#${id}@ai_active`]);
 });
 
 it('the intake learns the call state and language from its heartbeat; tool calls are audited', async () => {
@@ -329,4 +339,23 @@ it('a fresh drain waits before handing over, so the worker can first tell LiveKi
   clock += DRAIN_SETTLE_MS;
   await beat();
   expect((await store.get(id)).pendingAttempt).toBe(2);
+});
+
+it('an interpreter that reports itself lost is replaced at once, and the reconciler does not double it', async () => {
+  const id = await offeredCall();
+  await claim(id, 'ana');
+  await internal(`/internal/calls/${id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+  expect((await store.get(id)).state).toBe('live');
+  const mine = () => dispatched.filter((d) => d.callId === id);
+  const before = mine().length;
+  // Its job ended unexpectedly (a full reconnect of its own connection): it says so on the way out.
+  const r = await internal(`/internal/calls/${id}/events`, { eventId: 'bridge-lost-1', type: 'bridge_lost', attempt: 1 });
+  expect(r.json()).toMatchObject({ status: 'applied' });
+  expect(mine().slice(before)).toMatchObject([{ callId: id, attempt: 2 }]); // no wait for missed heartbeats
+  expect((await store.get(id))).toMatchObject({ state: 'degraded', bridgeAttempt: 2 });
+  await desk.reconcile();
+  expect(mine().slice(before)).toHaveLength(1); // asked for already: not again
+  // A late duplicate (the reconciler's own, same event id) changes nothing.
+  expect((await internal(`/internal/calls/${id}/events`, { eventId: 'bridge-lost-1', type: 'bridge_lost', attempt: 1 })).json().status).not.toBe('applied');
+  expect(mine().slice(before)).toHaveLength(1);
 });

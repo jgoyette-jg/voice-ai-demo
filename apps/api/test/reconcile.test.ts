@@ -134,3 +134,24 @@ describe('an outbound call being dialed', () => {
     expect(types(plan(ringing(LIMITS.dialAnsweredMs + 1), { roomExists: true, callerPresent: true }, T))).toEqual(['hangup']);
   });
 });
+
+describe('who may publish in a call room', () => {
+  const beating = { ...alive, interpreterBeatAt: T - 1000 };
+  it('the phone leg, our agents and the operator are left alone', () => {
+    const publishers = [
+      { identity: 'sip_+1555', kind: 'sip' as const },
+      { identity: 'agent-AJ_1', kind: 'agent' as const },
+      { identity: 'operator', kind: 'other' as const },
+    ];
+    expect(plan(call(), { ...beating, publishers }, T)).toEqual([]);
+  });
+  it('anyone else publishing is removed, in any state, alongside the call\'s own actions', () => {
+    const publishers = [{ identity: 'intruder', kind: 'other' as const }];
+    expect(plan(call(), { ...beating, publishers }, T)).toEqual([{ kind: 'remove_publisher', identity: 'intruder' }]);
+    expect(types(plan(call(), { ...alive, interpreterBeatAt: T - LIMITS.beatMs - 1, publishers }, T))).toEqual(['remove_publisher', 'bridge_lost']);
+    expect(types(plan(call({ state: 'ai_active', operatorId: null }), { ...alive, intakeBeatAt: T - 500, publishers }, T))).toEqual(['remove_publisher']);
+  });
+  it('a failed observation removes nobody', () => {
+    expect(plan(call(), { publishers: [{ identity: 'intruder', kind: 'other' }] }, T)).toEqual([]);
+  });
+});

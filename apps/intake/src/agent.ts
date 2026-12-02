@@ -43,8 +43,11 @@ export default defineAgent({
   },
   entry: async (ctx: JobContext) => {
     const room = ctx.room;
-    const meta: { callId?: string; outbound?: boolean; pack?: { id: string; version: number } } = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : {};
-    const resume = meta.callId && !meta.outbound ? { callId: meta.callId } : undefined;
+    const meta: { callId?: string; outbound?: boolean; pack?: { id: string; version: number }; state?: string } = ctx.job.metadata ? JSON.parse(ctx.job.metadata) : {};
+    // A replacement for an intake that died. It waits for a person only if the caller had asked for one
+    // ('offered'); otherwise ('ai_active') it picks the conversation back up. No state given (an older
+    // API): waiting, as before.
+    const resume = meta.callId && !meta.outbound ? { callId: meta.callId, waiting: meta.state !== 'ai_active' } : undefined;
     const desk = deskClient();
     if (!desk) throw new Error('API_URL and INTERNAL_TOKEN must be set');
     await ctx.connect();
@@ -85,8 +88,9 @@ export default defineAgent({
         ctx.shutdown('customer hung up');
       });
     if (!target) watchHangup();
-    // Only the caller hears the intake; the interpreter and operator never do.
-    audience.allow([callerIdentity]);
+    // Only the caller hears the intake; the interpreter and operator never do. Local testing only
+    // (CALL_RECORDER=1): the hidden recorder hears it too (eval/sim/recorder.ts).
+    audience.allow([callerIdentity, ...(process.env.CALL_RECORDER === '1' ? ['recorder'] : [])]);
 
     // The session's turns, LLM, voice and tool spans go to the collector, with conversation text stripped.
     const otel = startTelemetry('desk-intake', { 'call.id': callId, 'room.name': room.name ?? '', 'call.direction': target ? 'outbound' : 'inbound' });
@@ -112,7 +116,7 @@ export default defineAgent({
       pack: pack.body,
       callId,
       desk,
-      phase: resume ? 'waiting' : 'intake',
+      phase: resume?.waiting ? 'waiting' : 'intake',
       ...(target ? { language: target.language, preamble: renderPreamble(pack.body, target), outbound: true } : {}),
       language: target?.language ?? first,
       onLanguage: (l) => setVoice(l, voiceOf(l)),
@@ -226,7 +230,13 @@ export default defineAgent({
 
     if (resume) {
       await Promise.race([firstBeat, new Promise((r) => setTimeout(r, 2000))]);
-      await session.generateReply({ instructions: 'Apologize for the wait and say you are still finding someone. Ask whether they want to keep holding or prefer a callback.' }).waitForPlayout();
+      await session
+        .generateReply({
+          instructions: resume.waiting
+            ? 'Apologize for the wait and say you are still finding someone. Ask whether they want to keep holding or prefer a callback.'
+            : 'Apologize: the line dropped for a moment. Ask the caller to say again what they need; you did not hear all of it.',
+        })
+        .waitForPlayout();
     } else if (target) {
       // Speak first, then record it: the person has just said "¿Bueno?" and is waiting.
       session.say(opening!.text, { audio: await opening!.audio() });

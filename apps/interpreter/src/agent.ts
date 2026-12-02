@@ -95,6 +95,16 @@ export default defineAgent({
     let activate!: () => void;
     const ready = new Promise<void>((r) => (activate = r));
     let active = !standby;
+    /**
+     * Set when this job ends on purpose (handed over, replaced, hung up). Any other end (a full reconnect
+     * of its own connection ends the job about 35 ms in, docs/decisions.md) is reported at once as
+     * bridge_lost, so a replacement is sent now instead of after the API misses 5 s of heartbeats.
+     */
+    let leavingOnPurpose = false;
+    const leave = (why: string) => {
+      leavingOnPurpose = true;
+      ctx.shutdown(why);
+    };
     if (active) activate();
     /** A standby made active by a completed handover joins a call that is already live: nothing to report. */
     let joinedLive = false;
@@ -111,7 +121,7 @@ export default defineAgent({
         if (conversation) await desk.stashContext(callId, conversation.snapshot());
         const done = await desk.event(callId, `handover-completed-${next}`, { type: 'handover_completed', attempt: next });
         console.log(`interpreter ${attempt}: handed over to ${next} (${done?.status ?? 'API unreachable'}) after ${waited} ms waiting for a pause`);
-        ctx.shutdown('handed over');
+        leave('handed over');
       };
       // Leave as soon as the API says this interpreter has been replaced, so two never talk at once.
       const stop = desk.heartbeat(
@@ -120,7 +130,7 @@ export default defineAgent({
         attempt,
         () => {
           console.log(`interpreter ${attempt} replaced; leaving`);
-          ctx.shutdown('replaced');
+          leave('replaced');
         },
         standby ? 250 : 1000, // a standby checks often: the gap at handover is about one of its beats
         (reply) => {
@@ -140,16 +150,23 @@ export default defineAgent({
         },
         ctx.workerId,
       );
-      ctx.addShutdownCallback(async () => stop());
+      ctx.addShutdownCallback(async () => {
+        stop();
+        if (active && !leavingOnPurpose) {
+          // Same event id as the API's own: whichever comes first counts, the other is a duplicate.
+          const r = await desk.event(callId, `bridge-lost-${attempt}`, { type: 'bridge_lost', attempt }).catch(() => undefined);
+          console.warn(`interpreter ${attempt}: ended unexpectedly; reported lost (${r?.status ?? 'API unreachable'})`);
+        }
+      });
     }
 
     const caller = await phoneLeg(room);
-    if (!caller) return ctx.shutdown('no caller');
+    if (!caller) return leave('no caller');
     // This job never deletes the room: after a handoff that would hang up on the customer.
     onHangup(room, caller.identity, () => {
       console.log('customer hung up');
       if (callId) void desk?.event(callId, 'hangup', { type: 'hangup', reason: 'caller' });
-      ctx.shutdown('customer hung up');
+      leave('customer hung up');
     });
 
     const testing = process.env.INTERPRETER_TEST?.startsWith('tone') ?? false;

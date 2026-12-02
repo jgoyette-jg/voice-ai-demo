@@ -343,6 +343,68 @@ export class Store {
     return rows as TranscriptLineRow[];
   }
 
+  /** Records who read, deleted or expired a call's transcript, and how many lines. Never the text. */
+  async logTranscriptAccess(callId: string, actor: string, action: 'read' | 'deleted' | 'expired', lines: number): Promise<void> {
+    await this.pool.query('INSERT INTO transcript_access (call_id, actor, action, lines) VALUES ($1, $2, $3, $4)', [callId, actor, action, lines]);
+  }
+
+  /** The call's transcript access log, oldest first. */
+  async transcriptAccess(callId: string): Promise<Array<{ actor: string; action: string; lines: number; at: Date }>> {
+    const { rows } = await this.pool.query('SELECT actor, action, lines, at FROM transcript_access WHERE call_id = $1 ORDER BY id', [callId]);
+    return rows as Array<{ actor: string; action: string; lines: number; at: Date }>;
+  }
+
+  /** Deletes a call's transcript; the number of lines deleted. */
+  async deleteTranscript(callId: string): Promise<number> {
+    const r = await this.pool.query('DELETE FROM transcript_lines WHERE call_id = $1', [callId]);
+    return r.rowCount ?? 0;
+  }
+
+  /**
+   * Deletes the transcripts of calls that ended longer ago than their org keeps them (30 days for a
+   * call with no org), and logs each as expired. Returns lines deleted per call.
+   */
+  async expireTranscripts(now: Date): Promise<Map<string, number>> {
+    const c = await this.pool.connect();
+    try {
+      await c.query('BEGIN');
+      const { rows } = await c.query<{ call_id: string; n: string }>(
+        `WITH gone AS (
+           DELETE FROM transcript_lines t
+            USING calls k LEFT JOIN orgs o ON o.id = k.org_id
+            WHERE t.call_id = k.id AND k.state = 'ended'
+              AND k.updated_at < $1::timestamptz - make_interval(days => COALESCE(o.transcript_retention_days, 30))
+           RETURNING t.call_id)
+         SELECT call_id, count(*) AS n FROM gone GROUP BY call_id`,
+        [now],
+      );
+      if (rows.length) {
+        await c.query(
+          `INSERT INTO transcript_access (call_id, actor, action, lines, at)
+           SELECT g.call_id, 'retention', 'expired', g.n, $3 FROM unnest($1::uuid[], $2::int[]) AS g(call_id, n)`,
+          [rows.map((r) => r.call_id), rows.map((r) => Number(r.n)), now],
+        );
+      }
+      await c.query('COMMIT');
+      return new Map(rows.map((r) => [r.call_id, Number(r.n)]));
+    } catch (err) {
+      await c.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      c.release();
+    }
+  }
+
+  async transcriptRetentionDays(orgId: string): Promise<number | undefined> {
+    const { rows } = await this.pool.query<{ d: number }>('SELECT transcript_retention_days AS d FROM orgs WHERE id = $1', [orgId]);
+    return rows[0]?.d;
+  }
+
+  async setTranscriptRetentionDays(orgId: string, days: number): Promise<boolean> {
+    const r = await this.pool.query('UPDATE orgs SET transcript_retention_days = $2 WHERE id = $1', [orgId, days]);
+    return (r.rowCount ?? 0) > 0;
+  }
+
   /** Which of these rooms already have a call, open or not. */
   async knownRooms(rooms: string[]): Promise<Set<string>> {
     const { rows } = await this.pool.query<{ room: string }>('SELECT room FROM calls WHERE room = ANY($1)', [rooms]);

@@ -21,3 +21,20 @@ describe('admission', () => {
     expect(await c.load(worker(4))).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('slotLoad (both worker types)', () => {
+  it('is full while warming up, then by slots', async () => {
+    const { slotLoad } = await import('../src/load.ts');
+    let t = 0;
+    const l = slotLoad({ slots: 8, warmupMs: 15_000, now: () => t, cpu: () => 0 });
+    expect(l.of(worker(0))).toBe(1);
+    t = 14_999;
+    expect(l.of(worker(0))).toBe(1);
+    t = 15_000;
+    expect(l.of(worker(2))).toBe(0.25);
+  });
+  it('takes jobs at once with no warm-up', async () => {
+    const { slotLoad } = await import('../src/load.ts');
+    expect(slotLoad({ slots: 8, warmupMs: 0, cpu: () => 0 }).of(worker(0))).toBe(0);
+  });
+});

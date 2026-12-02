@@ -1,8 +1,25 @@
-import { JobRestartPolicy, ParticipantInfo_Kind } from '@livekit/protocol';
+import { JobRestartPolicy, type ParticipantInfo, ParticipantInfo_Kind } from '@livekit/protocol';
 import { AccessToken, AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
-import type { RoomSeen } from './reconcile.ts';
+import { OPERATOR_IDENTITY, type RoomSeen } from './reconcile.ts';
 
-export const OPERATOR = 'operator';
+export const OPERATOR = OPERATOR_IDENTITY;
+
+/** A participant publishing in a call room, by what LiveKit says it is (reconcile.ts, strangers). */
+export interface PublisherSeen {
+  identity: string;
+  kind: 'sip' | 'agent' | 'other';
+}
+
+/**
+ * SIM_DIAL=1 (development only): the harness that "answers" a simulated outbound call joins as
+ * 'callee' with an ordinary token, standing in for the phone leg.
+ */
+function kindOf(p: ParticipantInfo): PublisherSeen['kind'] {
+  if (p.kind === ParticipantInfo_Kind.SIP) return 'sip';
+  if (p.kind === ParticipantInfo_Kind.AGENT) return 'agent';
+  if (process.env.SIM_DIAL === '1' && p.identity === 'callee') return 'sip';
+  return 'other';
+}
 export const INTERPRETER = 'interpreter';
 
 /** Everything the API asks of LiveKit. A fake stands in for it in tests. */
@@ -18,14 +35,20 @@ export interface LiveKit {
   dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string; standby?: boolean; pack?: { id: string; version: number } }): Promise<void>;
   operatorToken(room: string, operatorId: string): Promise<string>;
   /** `undefined` when LiveKit could not be asked. */
-  observe(room: string): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean; interpreters: InterpreterSeen[] } | undefined>;
+  observe(
+    room: string,
+  ): Promise<{ exists: boolean; callerPresent: boolean; operatorPresent: boolean; interpreters: InterpreterSeen[]; publishers?: PublisherSeen[] } | undefined>;
   /** Removes a participant server side: works on a hung process that no longer reads replies. */
   removeParticipant(room: string, identity: string): Promise<void>;
   deleteRoom(room: string): Promise<void>;
   /** Call rooms that exist now; `undefined` when LiveKit could not be asked. */
   callRooms(): Promise<RoomSeen[] | undefined>;
   /** With a call id, the intake resumes that call instead of registering a new one. */
-  dispatchIntake(room: string, meta?: { callId: string; outbound?: boolean; language?: string; pack?: { id: string; version: number } }): Promise<void>;
+  dispatchIntake(
+    room: string,
+    /** `state`: a replacement's call state, so it resumes in the right phase ('offered': waiting for a person). */
+    meta?: { callId: string; outbound?: boolean; language?: string; pack?: { id: string; version: number }; state?: string },
+  ): Promise<void>;
 }
 
 export function liveKit(url: string, key: string, secret: string): LiveKit {
@@ -58,6 +81,7 @@ export function liveKit(url: string, key: string, secret: string): LiveKit {
           interpreters: people
             .filter((p) => p.attributes?.role === 'interpreter')
             .map((p) => ({ identity: p.identity, attempt: Number(p.attributes.attempt ?? 0) })),
+          publishers: people.filter((p) => p.tracks.length > 0).map((p) => ({ identity: p.identity, kind: kindOf(p) })),
         };
       } catch {
         return undefined;

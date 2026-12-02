@@ -200,6 +200,51 @@ describe('the call record', () => {
   });
 });
 
+describe('transcript retention', () => {
+  const DAY = 86_400_000;
+  async function endedCallWithLines(n: number): Promise<string> {
+    const id = await offeredCall();
+    for (let i = 1; i <= n; i++) await internal(`/internal/calls/${id}/transcript`, { captionId: `1:${i}`, speaker: 'caller', kind: 'source', language: 'es', text: `Línea ${i}.` });
+    await event(id, 'hangup', { type: 'hangup', reason: 'caller' });
+    return id;
+  }
+  const lines = async (id: string) => (await get(`/api/calls/${id}/transcript`)).json().length;
+  const access = async (id: string) => (await get(`/api/calls/${id}/transcript/access`)).json().map((a: { actor: string; action: string; lines: number }) => `${a.actor} ${a.action} ${a.lines}`);
+
+  it('keeps an ended call\'s transcript 30 days by default, then deletes it and logs the expiry', async () => {
+    const id = await endedCallWithLines(2);
+    clock = OPEN + 30 * DAY - 1000;
+    await desk.expireTranscripts();
+    expect(await lines(id)).toBe(2);
+    clock = OPEN + 30 * DAY + 1000;
+    await desk.expireTranscripts();
+    expect(await lines(id)).toBe(0);
+    // Two reads by the tests (no identity here: 'internal'), and the expiry. Never the text.
+    expect(await access(id)).toEqual(['internal read 2', 'retention expired 2', 'internal read 0']);
+  });
+
+  it('follows the org\'s own retention, and never touches a call still open', async () => {
+    await store.pool.query("INSERT INTO orgs (id, name) VALUES ('retention-test', 'Retention test') ON CONFLICT DO NOTHING");
+    await store.pool.query("UPDATE orgs SET transcript_retention_days = 7 WHERE id = 'retention-test'");
+    const ended = await endedCallWithLines(1);
+    const open = await offeredCall();
+    await internal(`/internal/calls/${open}/transcript`, { captionId: '1:1', speaker: 'caller', kind: 'source', language: 'es', text: 'Hola.' });
+    await store.pool.query("UPDATE calls SET org_id = 'retention-test' WHERE id = ANY($1)", [[ended, open]]);
+    clock = OPEN + 8 * DAY;
+    await desk.expireTranscripts();
+    expect(await lines(ended)).toBe(0);
+    expect(await lines(open)).toBe(1);
+  });
+
+  it('an admin deletes a transcript on request; the deletion is logged', async () => {
+    const id = await endedCallWithLines(3);
+    const r = await app.inject({ method: 'DELETE', url: `/api/calls/${id}/transcript` });
+    expect(r.json()).toEqual({ deleted: 3 });
+    expect(await lines(id)).toBe(0);
+    expect(await access(id)).toEqual(['internal deleted 3', 'internal read 0']);
+  });
+});
+
 describe('callbacks', () => {
   it('lists requests with the last four digits only, and staff mark them done and open again', async () => {
     const id = await offeredCall();

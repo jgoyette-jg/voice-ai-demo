@@ -73,13 +73,20 @@ const seatsEachMinute = async () => {
   lastSeatCheck = Date.now();
   await billing.provisionSeats(new Date());
 };
+// Transcripts past their org's retention are deleted about hourly (migrations/017).
+let lastExpiry = 0;
+const expireHourly = async () => {
+  if (Date.now() - lastExpiry < 3_600_000) return;
+  lastExpiry = Date.now();
+  await desk.expireTranscripts();
+};
 let running = false;
 const reconciler = setInterval(() => {
   if (running) return; // a slow pass is never overlapped by the next
   running = true;
   lease
     .hold()
-    .then((leader) => (leader ? Promise.all([desk.reconcile(), desk.dialDue(), seatsEachMinute()]) : undefined))
+    .then((leader) => (leader ? Promise.all([desk.reconcile(), desk.dialDue(), seatsEachMinute(), expireHourly()]) : undefined))
     .catch((err: unknown) => console.error('reconcile failed', err))
     .finally(() => (running = false));
 }, RECONCILE_MS);

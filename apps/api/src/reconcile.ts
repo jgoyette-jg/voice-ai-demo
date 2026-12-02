@@ -32,6 +32,8 @@ export interface Observed {
   standbyBeatAt?: number;
   /** Interpreters in the room, by the attempt each says it is. */
   interpreters?: Array<{ identity: string; attempt: number }>;
+  /** Everyone in the room publishing at least one track, by what LiveKit says they are. */
+  publishers?: Array<{ identity: string; kind: 'sip' | 'agent' | 'other' }>;
 }
 
 export type Action =
@@ -40,7 +42,9 @@ export type Action =
   /** The caller is with nobody: send the intake to keep them company and resume. */
   | { kind: 'dispatch_intake' }
   /** Fencing by eviction: an interpreter that is neither active nor pending, removed by the server. */
-  | { kind: 'evict'; identity: string; attempt: number };
+  | { kind: 'evict'; identity: string; attempt: number }
+  /** Someone publishing who may not: removed by the server, so nobody hears them. */
+  | { kind: 'remove_publisher'; identity: string };
 
 export const LIMITS = {
   /** A room that never appears is a call that never connected. */
@@ -76,9 +80,24 @@ export function evictions(call: CallView, seen: Observed, now: number, graceMs =
     .map((i) => ({ kind: 'evict' as const, identity: i.identity, attempt: i.attempt }));
 }
 
+/** The operator's identity in a call room: the only token the API mints with a publish right. */
+export const OPERATOR_IDENTITY = 'operator';
+
+/**
+ * One room per call means publishing is allowed by default, and each publisher locks its own tracks to
+ * an audience (docs/decisions.md, 1). Only the phone leg, our agents (intake, interpreter, standby) and
+ * the operator may publish; anyone else publishing (a token minted elsewhere, a client that skipped
+ * its lock) is removed. Removing again is harmless, so each pass asks until they are gone.
+ */
+export function strangers(seen: Observed): Action[] {
+  return (seen.publishers ?? [])
+    .filter((p) => p.kind === 'other' && p.identity !== OPERATOR_IDENTITY)
+    .map((p) => ({ kind: 'remove_publisher' as const, identity: p.identity }));
+}
+
 export function plan(call: CallView, seen: Observed, now: number, limits = LIMITS): Action[] {
   if (seen.roomExists === undefined) return [];
-  return [...evictions(call, seen, now), ...planState(call, seen, now, limits)];
+  return [...evictions(call, seen, now), ...strangers(seen), ...planState(call, seen, now, limits)];
 }
 
 function planState(call: CallView, seen: Observed, now: number, limits = LIMITS): Action[] {

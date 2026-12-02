@@ -109,6 +109,7 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     }
     if (err instanceof CallNotFound) return reply.code(404).send({ error: 'no such call' });
     if (err instanceof BadCursor) return reply.code(400).send({ error: 'invalid cursor' });
+    if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
     console.error(err);
     return reply.code(500).send({ error: 'internal error' });
   });
@@ -220,7 +221,26 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   });
   app.get('/api/calls/:id/tool-calls', async (req) => desk.toolCalls(ReadId.parse(req.params), scopeOf(req)));
   app.get('/api/calls/:id/stages', async (req) => desk.stages(ReadId.parse(req.params), scopeOf(req)));
-  app.get('/api/calls/:id/transcript', async (req) => desk.transcript(ReadId.parse(req.params), scopeOf(req)));
+  // Transcripts hold health details: every read is logged with who asked; only an admin deletes one or
+  // reads the log (migrations/017_transcript_retention.sql).
+  const actorOf = (req: object) => principalOf(req)?.operatorId ?? 'internal';
+  app.get('/api/calls/:id/transcript', async (req) => desk.transcript(ReadId.parse(req.params), scopeOf(req), actorOf(req)));
+  app.delete('/api/calls/:id/transcript', async (req) => (adminOnly(req), desk.deleteTranscript(ReadId.parse(req.params), scopeOf(req), actorOf(req))));
+  app.get('/api/calls/:id/transcript/access', async (req) => (adminOnly(req), desk.transcriptAccess(ReadId.parse(req.params), scopeOf(req))));
+  // How long the org keeps an ended call's transcript.
+  app.get('/api/retention', async (req, reply) => {
+    const org = principalOf(req)?.orgId;
+    if (!org) return reply.code(400).send({ error: 'retention is per org: sign in to one' });
+    return { transcriptDays: await desk.retentionDays(org) };
+  });
+  app.put('/api/retention', async (req, reply) => {
+    adminOnly(req);
+    const org = principalOf(req)?.orgId;
+    if (!org) return reply.code(400).send({ error: 'retention is per org: sign in to one' });
+    const { transcriptDays } = z.object({ transcriptDays: z.number().int().min(1).max(3650) }).parse(req.body);
+    await desk.setRetentionDays(org, transcriptDays);
+    return { transcriptDays };
+  });
 
   // Callback requests for staff: the phone's last four digits only, never the number.
   app.get('/api/callbacks', async (req) => {

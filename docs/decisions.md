@@ -24,7 +24,9 @@ is allow, and each publisher must deny before it publishes. Guards:
 - `Audience.lock` denies everyone before anything is published, and grants by track *name*, re-sent on
   publish, republish and reconnect, so a stale track id fails closed (silence), never open.
 - Listener tokens get no publish right; the API grants it only for whisper or barge (not built yet).
-- A reconciler removes unexpected publishers (not built yet).
+- The reconciler removes unexpected publishers (built 2026-12-02, `strangers` in `apps/api/src/reconcile.ts`):
+  anyone publishing who is not the phone leg, one of our agents or `operator` is removed by the server
+  on the next pass, about 1 s.
 - `rtc-node` 1.2.3 has no public method for this request. `audience.ts` sends it through the
   native client, the project's only private API. `rtc-node` is pinned, and `pnpm spike:one-room` must
   pass before upgrading it.
@@ -68,8 +70,10 @@ Found by rehearsing the real worker, not by the bare-room spike:
 - A forced **full** reconnect of the job's own connection ends the job: the parent worker
   receives a shutdown request about 35 ms in. Most likely LiveKit terminates a job when its agent
   participant leaves; the sender was not traced. A **resume** recovers, with the gaps measured below.
-- **Open:** after a full reconnect of the interpreter's own connection, both directions go silent until
-  a new interpreter is dispatched. The reconciler must do that. Not built yet.
+- After a full reconnect of the interpreter's own connection, both directions go silent until a new
+  interpreter joins. The reconciler already replaced it after 5 s without heartbeats, as for a crash.
+  Since 2026-12-02 the ending job reports itself `bridge_lost` on the way out, and the API sends the next
+  attempt at once (same event id as the reconciler's, so never twice). Not yet measured live.
 - **Lost subscription** (found after moving to one room, but it happens with or without permissions):
   when the interpreter resumes 1 to 3 s after the operator republished its mic, the interpreter's
   subscription is dropped and never restored, though the publication stays listed, and

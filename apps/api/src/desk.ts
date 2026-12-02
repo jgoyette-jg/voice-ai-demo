@@ -297,6 +297,13 @@ export class Desk {
     if (result.status === 'applied') {
       await this.bus.publish(summarize(result.call));
       if (result.usage?.length) await this.billing?.published(result.usage).catch((err: unknown) => console.error('billing: could not announce usage', err));
+      // An interpreter that reports itself lost (its job ended unexpectedly) is replaced now, not when the
+      // reconciler next sees 5 s without its heartbeat. Unless a standby was promoted in its place.
+      const c = result.call;
+      if (body.type === 'bridge_lost' && c.state === 'degraded' && c.bridgeAttempt === body.attempt && c.lastAttempt < LIMITS.maxAttempts) {
+        console.warn(`call ${c.id}: interpreter ${body.attempt} lost; sending the next`);
+        await this.requestInterpreter(c);
+      }
       if (result.call.state === 'ended') {
         await this.forget(result.call);
         // An outbound attempt that ended without the intake reporting how (it crashed, the reconciler
@@ -594,10 +601,43 @@ export class Desk {
     return this.store.recordTranscriptLine(id, line);
   }
 
-  /** What was said on the call: source lines and their translations, as captioned. */
-  async transcript(id: string, scope: OrgScope = 'all') {
+  /** What was said on the call: source lines and their translations, as captioned. Every read is logged. */
+  async transcript(id: string, scope: OrgScope = 'all', actor = 'internal') {
     await this.store.getIn(id, scope);
-    return (await this.store.transcript(id)).map((l) => ({ ...l, recordedAt: l.recordedAt.toISOString() }));
+    const lines = await this.store.transcript(id);
+    await this.store.logTranscriptAccess(id, actor, 'read', lines.length);
+    return lines.map((l) => ({ ...l, recordedAt: l.recordedAt.toISOString() }));
+  }
+
+  /** Deletes a call's transcript on request (an org admin). The deletion itself is logged. */
+  async deleteTranscript(id: string, scope: OrgScope = 'all', actor = 'internal'): Promise<{ deleted: number }> {
+    await this.store.getIn(id, scope);
+    const deleted = await this.store.deleteTranscript(id);
+    await this.store.logTranscriptAccess(id, actor, 'deleted', deleted);
+    return { deleted };
+  }
+
+  /** Who read, deleted or expired the call's transcript. */
+  async transcriptAccess(id: string, scope: OrgScope = 'all') {
+    await this.store.getIn(id, scope);
+    return (await this.store.transcriptAccess(id)).map((a) => ({ ...a, at: a.at.toISOString() }));
+  }
+
+  /** How many days the org keeps an ended call's transcript. */
+  retentionDays(orgId: string): Promise<number | undefined> {
+    return this.store.transcriptRetentionDays(orgId);
+  }
+
+  async setRetentionDays(orgId: string, days: number): Promise<void> {
+    await this.store.setTranscriptRetentionDays(orgId, days);
+  }
+
+  /** Deletes transcripts past their org's retention; run by the leader about hourly. */
+  async expireTranscripts(): Promise<number> {
+    const gone = await this.store.expireTranscripts(new Date(this.now()));
+    const lines = [...gone.values()].reduce((a, b) => a + b, 0);
+    if (gone.size) console.log(`retention: deleted ${lines} transcript lines from ${gone.size} ended calls`);
+    return lines;
   }
 
   recordStages(id: string, direction: string, stages: Record<string, number>): Promise<void> {
@@ -645,6 +685,7 @@ export class Desk {
           watchingSince: this.watching.get(record.id),
           standbyBeatAt: standby && standby.attempt === record.pendingAttempt ? standby.at : undefined,
           ...(seen ? { interpreters: seen.interpreters } : {}),
+          ...(seen?.publishers ? { publishers: seen.publishers } : {}),
         },
         now,
       );
@@ -677,10 +718,13 @@ export class Desk {
       } else if (action.kind === 'evict') {
         console.warn(`call ${call.id.slice(0, 8)}: evicting stale interpreter (attempt ${action.attempt}; active ${call.bridgeAttempt}, pending ${call.pendingAttempt ?? '-'})`);
         await this.lk.removeParticipant(call.room, action.identity).catch((err: unknown) => console.error('eviction failed', err));
+      } else if (action.kind === 'remove_publisher') {
+        console.warn(`call ${call.id.slice(0, 8)}: removing ${action.identity}, who is publishing and may not`);
+        await this.lk.removeParticipant(call.room, action.identity).catch((err: unknown) => console.error('removal failed', err));
       } else if (action.kind === 'dispatch_intake') {
         this.intakeSent.set(call.id, this.now());
         console.warn(`call ${call.id}: ${call.state} with no intake; sending one`);
-        await this.lk.dispatchIntake(call.room, { callId: call.id, ...(call.pack ? { pack: call.pack } : {}) }).catch((err: unknown) => console.error('intake dispatch failed', err));
+        await this.lk.dispatchIntake(call.room, { callId: call.id, state: call.state, ...(call.pack ? { pack: call.pack } : {}) }).catch((err: unknown) => console.error('intake dispatch failed', err));
       } else {
         await this.dispatch(call, action.attempt);
       }

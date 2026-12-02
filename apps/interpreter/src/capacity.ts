@@ -24,18 +24,12 @@ export function capacity({
 }: {
   slots: number;
   cpuShare?: number;
-  /**
-   * Full until its pre-started job processes have loaded. The SDK gives each one at most 10 s
-   * (initializeProcessTimeout) and offers no public "ready" signal; a job sent to a worker 8 s old was
-   * seen to arrive after the 20 s join limit.
-   */
+  /** Full until its pre-started job processes have loaded (load.ts). */
   warmupMs?: number;
   now?: () => number;
   /** Busy share of the machine, 0 to 1. Measured from os.cpus() unless given (tests). */
   cpu?: () => number;
 }) {
-  const started = now();
-  let warmedUp = warmupMs <= 0;
   const desk = deskClient();
   let me: string | undefined;
   let server: AgentServer | undefined;
@@ -51,7 +45,7 @@ export function capacity({
     void server?.drain().catch(() => {});
   };
 
-  const measure = slotLoad({ slots, cpuShare, ...(cpu ? { cpu } : {}) });
+  const measure = slotLoad({ slots, cpuShare, warmupMs, now, ...(cpu ? { cpu } : {}) });
 
   // The drain flag lives in the API, so an orchestrator, an operator or our own SIGTERM can set it.
   const poll = setInterval(() => {
@@ -76,11 +70,6 @@ export function capacity({
       me = worker.id;
       server = worker;
       if (draining) return 1;
-      if (!warmedUp) {
-        if (now() - started < warmupMs) return 1;
-        warmedUp = true;
-        console.log(`worker ${worker.id}: warmed up; taking jobs`);
-      }
       lastLoad = measure.of(worker);
       return lastLoad;
     },

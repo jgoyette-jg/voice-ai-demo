@@ -138,7 +138,12 @@ pnpm install
 pnpm db:up && pnpm otel:up    # Postgres, Redis, and Grafana with an OpenTelemetry collector
 pnpm sip:setup                # trunks and dispatch rule; safe to re-run
 pnpm dev                      # API, intake worker, interpreter worker and operator screen together
+pnpm dev --record             # the same, and records every call locally: recordings/<room>/, one WAV per track
 ```
+
+- `pnpm dev` writes every log line, debug included, to `logs/dev-<start time>.log`; the console shows
+  warnings and errors by their message. For a call to a real phone, use `--record` and have
+  `pnpm otel:up` running, so the call can be investigated afterwards.
 
 - Operator screen: http://127.0.0.1:5173 (http://127.0.0.1:5173/?demo for synthetic data). Call the
   number in `.env`, or `pnpm demo:call` for a simulated Spanish caller waiting in the queue.
