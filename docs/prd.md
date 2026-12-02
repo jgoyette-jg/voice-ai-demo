@@ -137,6 +137,38 @@ about 300 ms (each sentence's final arrives about 0.3 s later); and committing s
   critical errors with no way to hold them back [12].
 - **Shorter translations** asked of the LLM: trades fidelity for time.
 
+## Next: call recordings (planned)
+
+**Today:** no audio is kept from any participant. The intake's LiveKit session recording is off
+(`record: false`), the interpreter runs no session, and nothing starts an Egress. What is kept is text:
+the interpreted transcript (`transcript_lines`), stage timings, events, the brief and tool names.
+
+**Goal:** when a translation is questioned, hear what was said and what each side actually heard.
+
+- **Four tracks per interpreted call, recorded separately** with LiveKit Track Egress (not one mixed
+  file): the caller's phone line, the operator's mic, the interpreter's Spanish output to the caller
+  (`to-customer`), and its English output to the operator (`to-operator`). Each carries the call id
+  and the interpreter attempt, so a replacement interpreter's tracks line up with the first one's.
+- **Started by the API** when the interpreter reports `bridge_ready`, stopped on hangup; never by a
+  worker, so a crashed interpreter cannot leave a recording running or stop one early.
+- **Lined up with the transcript:** each transcript line and stage timing gets an offset into the
+  recordings, so the Transcript tab can play the sentence heard and the sentence spoken.
+- **Opt-in per org**, off by default, as session recording is today.
+
+**Before real calls:**
+- **Consent.** Some US states require every party's consent to record. The greeting says the call may
+  be recorded, in the caller's language, and the operator is told on screen; a caller who objects can
+  be served unrecorded.
+- **Storage.** Encrypted object storage in the same region as the workers, a retention period per
+  org, deletion on request, and an access log of who played what. The same rules then cover
+  `transcript_lines`, which has no retention rule yet.
+- **Cost.** Egress is billed per track per minute: four tracks for each interpreted minute. Recorded
+  minutes go on the usage ledger as their own item code, so they are visible on the billing page.
+
+**Done when:** a test call through `pnpm sim:caller` produces four playable files; the Transcript tab
+plays any sentence from both sides; a call with recording off produces none; and the consent line is
+heard before the intake asks anything.
+
 ## Other known gaps
 
 - **Transcripts have no retention rule.** Since 2026-12-01 every finished caption line of an interpreted
