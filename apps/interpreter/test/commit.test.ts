@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SentenceTimer } from '../src/commit.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SentenceTimer, VoiceActivity } from '../src/commit.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -64,4 +64,54 @@ it('a second piece keeps the first piece as the start of the cap', () => {
     t.speaking();
   }
   expect(fired).toEqual([start + 4000]);
+});
+
+describe('the sound itself: still talking although no partial has come yet (call bcaa7004)', () => {
+  const tone = (amplitude: number, n = 480) => Int16Array.from({ length: n }, (_, i) => Math.round(amplitude * Math.sin(i / 3)));
+
+  it('holds the sentence while the speaker is audibly mid-phrase, and commits once they stop', () => {
+    const voice = new VoiceActivity(330, 250, () => Date.now());
+    const fired: number[] = [];
+    const t = new SentenceTimer(() => fired.push(Date.now()), 700, 4000, () => Date.now(), () => voice.active());
+    const start = Date.now();
+    t.piece(); // "500 miligramos,"
+    // "dos veces al día" is spoken from 400 ms to 1400 ms; its final has not arrived.
+    for (let ms = 0; ms < 1400; ms += 20) {
+      if (ms >= 400) voice.hear(tone(3000));
+      vi.advanceTimersByTime(20);
+    }
+    expect(fired).toEqual([]);
+    // Silence after it: committed shortly after the sound stops (within 250 ms + one recheck).
+    vi.advanceTimersByTime(400);
+    expect(fired).toHaveLength(1);
+    expect(fired[0]! - start).toBeLessThan(1400 + 250 + 150);
+  });
+
+  it('line noise is not talking: the 700 ms wait is unchanged', () => {
+    const voice = new VoiceActivity(330, 250, () => Date.now());
+    const fired: number[] = [];
+    const t = new SentenceTimer(() => fired.push(Date.now()), 700, 4000, () => Date.now(), () => voice.active());
+    const start = Date.now();
+    t.piece();
+    for (let ms = 0; ms < 1000; ms += 20) {
+      voice.hear(tone(40)); // about -60 dBFS, like the phone line between words
+      vi.advanceTimersByTime(20);
+    }
+    expect(fired).toEqual([start + 700]);
+  });
+
+  it('a voice that never stops is still committed at the 4 s cap', () => {
+    const voice = new VoiceActivity(330, 250, () => Date.now());
+    const fired: number[] = [];
+    const t = new SentenceTimer(() => fired.push(Date.now()), 700, 4000, () => Date.now(), () => voice.active());
+    const start = Date.now();
+    t.piece();
+    for (let ms = 0; ms < 6000; ms += 20) {
+      voice.hear(tone(3000));
+      vi.advanceTimersByTime(20);
+    }
+    expect(fired).toHaveLength(1);
+    expect(fired[0]! - start).toBeGreaterThanOrEqual(4000);
+    expect(fired[0]! - start).toBeLessThanOrEqual(4100);
+  });
 });

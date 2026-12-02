@@ -79,10 +79,13 @@ checked. Each item is proven by `eval/sim/interpret.ts` before and after (stage 
 
 ### L2. A smarter end of sentence
 
-**Done 2026-12-02 (part):** a partial transcript now restarts the 700 ms wait, so a pause at a comma
-no longer splits a sentence (`apps/interpreter/src/commit.ts`, capped at 4 s). Still open: the
-recognizer sometimes ends a piece with its own period at a pause ("Tomo metformina."), which commits
-at once; and committing sooner than 700 ms, below.
+**Done 2026-12-02 (part):** the wait for quiet now holds while the speaker is audibly still talking
+(the audio level of the incoming frames, with no transcription delay) or a partial transcript arrives,
+capped at 4 s (`apps/interpreter/src/commit.ts`). Partials alone came too late. `pnpm eval:call` checks
+that "Tomo metformina, quinientos miligramos, dos veces al día." is never cut at a comma pause.
+Still open: Deepgram's endpointing is 25 ms (the plugin default), so it often ends a piece with its
+own period at a short pause ("Tomo metformina."), which commits at once. Next: measure endpointing at
+about 300 ms (each sentence's final arrives about 0.3 s later); and committing sooner than 700 ms, below.
 
 - Commit sooner (about 300 ms) when the pending text reads as complete. Keep 700 ms when it ends on a
   connective (`y`, `pero`, `que`, `and`, `but`, `because`) or a number still being spoken.

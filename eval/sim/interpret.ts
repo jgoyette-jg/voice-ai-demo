@@ -147,6 +147,8 @@ try {
     { from: caller, to: operator, dir: 'caller->operator', line: 'Tomo metformina de quinientos miligramos dos veces al día y me siento mareada.', expect: [/metformin/i, /500|five hundred/i, /twice|two times/i, /dizz/i] },
     { from: operator, to: caller, dir: 'operator->caller', line: 'Please take one tablet of five hundred milligrams with food, and call us if the dizziness continues.', expect: [/quinientos|500/i, /tableta|pastilla|comprimido/i, /comida|alimento/i] },
     { from: caller, to: operator, dir: 'caller->operator', line: 'Gracias. ¿Puedo tomarla con jugo de naranja?', expect: [/orange juice/i] },
+    // Pauses at commas (call bcaa7004 split this in three): the dose must travel with its medication.
+    { from: caller, to: operator, dir: 'caller->operator', line: 'Tomo metformina, quinientos miligramos, dos veces al día.', expect: [/metformin/i, /500|five hundred/i, /twice|two times/i] },
   ];
   for (const x of exchanges) {
     const previousReplyEnded = x.to.lastAudioAt;
@@ -170,6 +172,16 @@ try {
     check(`${x.dir}: end of speech to first translated audio`, d < 3000, d < 0 ? `started ${-d} ms before the speaker finished` : `${d} ms`);
     // Never the speaker's own voice back at them.
     await sleep(500);
+  }
+  if (process.env.SIM_ENGINE !== 's2s') {
+    // The last caller line, with its comma pauses: kept whole, or at most split at the speech-to-text's own period.
+    const sources = captions.filter((c) => c.speaker === 'caller' && c.kind === 'source').map((c) => c.text);
+    const at = sources.findLastIndex((t) => /metformina/i.test(t));
+    const pieces = at < 0 ? [] : sources.slice(at);
+    // The wait for quiet never cuts at a comma (commit.ts). A piece ending in the recognizer's own period
+    // is committed at once; that split is the endpointing's (docs/prd.md, L2), reported but not failed.
+    check('a sentence is never cut at a comma pause', pieces.length > 0 && pieces.every((p) => !/,\s*$/.test(p)), pieces);
+    console.log(`${T()} INFO  that sentence arrived ${pieces.length === 1 ? 'whole' : `in ${pieces.length} pieces, at the recognizer's periods`}`);
   }
   check('the operator received captions for both sides', captions.some((c) => c.speaker === 'caller' && c.kind === 'translation') && captions.some((c) => c.speaker === 'operator' && c.kind === 'source'), captions.length);
   if (process.env.SIM_ENGINE !== 's2s') {

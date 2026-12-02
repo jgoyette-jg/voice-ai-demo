@@ -5,7 +5,7 @@ import { BUILT_IN, languagesOf, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
 import { type GuardReport, type Playback, captionId, reasonsOf } from './topics.ts';
 import { guardedTranslate, invented, inventedFindings, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
-import { SentenceTimer } from './commit.ts';
+import { SentenceTimer, VoiceActivity } from './commit.ts';
 
 export type { Lang } from '@desk/domain';
 import { isLang, type Lang } from '@desk/domain';
@@ -209,11 +209,14 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     const clock: Array<{ endSec: number; wall: number }> = [];
     let pushedSec = 0;
     const wallAt = (sec: number) => clock.find((c) => c.endSec >= sec)?.wall ?? performance.now();
+    // The sound itself: whether the speaker is still talking, known before any transcript is.
+    const voice = new VoiceActivity();
 
     void (async () => {
       for await (const f of frames) {
         if (signal.aborted) break;
         stream.pushFrame(f);
+        voice.hear(f.data);
         pushedSec += f.samplesPerChannel / f.sampleRate;
         clock.push({ endSec: pushedSec, wall: performance.now() });
         if (clock.length > 3000) clock.splice(0, 1000);
@@ -240,7 +243,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     let pendingEnd = 0;
     let pendingFinalAt = 0;
     // A sentence without end punctuation waits for quiet; partials mean the speaker is still going.
-    const quiet = new SentenceTimer(() => commit(), deps.commitAfterMs ?? 700);
+    const quiet = new SentenceTimer(() => commit(), deps.commitAfterMs ?? 700, 4000, undefined, () => voice.active());
     const commit = () => {
       quiet.cancel();
       const text = pending.trim();
