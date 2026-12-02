@@ -1,5 +1,7 @@
-import { voice } from '@livekit/agents';
+import { languageName } from '@desk/domain';
+import { type llm, voice } from '@livekit/agents';
 import { languagesOf, type PackBody } from '@desk/packs';
+import { afterTurn } from './language.ts';
 import type { ToolRegistry } from '@desk/tools';
 import type { IntakeContext, Lang, Phase } from './tools.ts';
 
@@ -15,6 +17,10 @@ import type { IntakeContext, Lang, Phase } from './tools.ts';
  * The tool stays offered and refuses with a reason, rather than being hidden: hidden, the model told
  * the patient "le paso con una enfermera" and hung up. The count comes from the conversation itself,
  * which a voice call and a text test fill the same way.
+ *
+ * The call's language is decided in code (language.ts), before each reply, from what speech-to-text
+ * heard in the caller's turn (`heard`); the instructions name the language to reply in, so the words
+ * and the voice always match. There is no tool for it.
  */
 export class IntakeAgent extends voice.Agent {
   readonly context: IntakeContext;
@@ -29,6 +35,11 @@ export class IntakeAgent extends voice.Agent {
   /** Outbound only: request_person refuses until the patient has spoken twice after this point. */
   private readonly outbound: boolean;
   private openingAt = 0;
+  /** Whether the caller has been heard in the call's language yet (language.ts). */
+  private languageConfirmed = false;
+  /** What speech-to-text heard in the caller's current turn, with the language of each piece. */
+  private turnHeard: Array<{ language: string | null; text: string }> = [];
+  private readonly served: readonly Lang[];
 
   constructor(
     private readonly registry: ToolRegistry<IntakeContext>,
@@ -36,6 +47,8 @@ export class IntakeAgent extends voice.Agent {
       callId: string;
       desk: IntakeContext['desk'];
       language?: Lang;
+      /** The caller's language is known, not assumed (an outbound call): switching takes two words. */
+      languageKnown?: boolean;
       phase?: Phase;
       /** Called when the language changes, to switch the voice. */
       onLanguage?: (language: Lang) => void;
@@ -57,8 +70,10 @@ export class IntakeAgent extends voice.Agent {
       language: () => self.agent!.language,
       languages: () => languagesOf(deps.pack).callers,
       setLanguage: (l) => {
+        if (self.agent!.language === l) return;
         self.agent!.language = l;
         deps.onLanguage?.(l);
+        void self.agent!.updateInstructions(self.agent!.instructionsNow());
       },
       phase: () => self.agent!.phaseNow,
       setPhase: (p) => void self.agent!.enter(p),
@@ -72,7 +87,7 @@ export class IntakeAgent extends voice.Agent {
     };
     const preamble = deps.preamble ?? '';
     const { instructions, waiting } = deps.pack.intake;
-    super({ instructions: instructions + preamble + (phase === 'waiting' ? waiting : ''), tools: registry.forPhase(phase, context) });
+    super({ instructions: instructions + preamble + (phase === 'waiting' ? waiting : '') + replyIn(language), tools: registry.forPhase(phase, context) });
     self.agent = this;
     this.preamble = preamble;
     this.base = instructions;
@@ -81,6 +96,28 @@ export class IntakeAgent extends voice.Agent {
     this.language = language;
     this.phaseNow = phase;
     this.outbound = !!deps.outbound;
+    this.served = languagesOf(deps.pack).callers;
+    // A call that starts in a known language (we dialed the patient in it) is confirmed from the start.
+    this.languageConfirmed = deps.languageKnown ?? false;
+  }
+
+  /** A final transcript of the caller, with the language speech-to-text heard it in. */
+  heard(language: string | null, text: string): void {
+    this.turnHeard.push({ language, text });
+  }
+
+  /** Before each reply: switch the call's language if the caller's turn was in another one. */
+  override async onUserTurnCompleted(_chatCtx: llm.ChatContext, _message: llm.ChatMessage): Promise<void> {
+    const next = afterTurn({ language: this.language, confirmed: this.languageConfirmed }, this.turnHeard, this.served);
+    this.turnHeard = [];
+    this.languageConfirmed = next.confirmed;
+    if (next.language === this.language) return;
+    this.context.setLanguage(next.language); // the voice
+    await this.updateInstructions(this.instructionsNow()); // before this reply is generated
+  }
+
+  private instructionsNow(): string {
+    return this.base + this.preamble + (this.phaseNow === 'waiting' ? this.waiting : '') + replyIn(this.language);
   }
 
   /** The scripted opening was said: only what the patient says from here counts. */
@@ -112,7 +149,7 @@ export class IntakeAgent extends voice.Agent {
   async enter(phase: Phase): Promise<void> {
     this.phaseNow = phase;
     await this.updateTools(this.registry.forPhase(phase, this.context));
-    await this.updateInstructions(this.base + this.preamble + (phase === 'waiting' ? this.waiting : ''));
+    await this.updateInstructions(this.instructionsNow());
   }
 
   /** Nobody took the call in time: back to intake, with a new offer round. */
@@ -126,3 +163,7 @@ export class IntakeAgent extends voice.Agent {
     this.handingOver = true;
   }
 }
+
+/** The language to reply in, set by the call (language.ts), so the words match the voice. */
+const replyIn = (language: Lang) => `
+The caller is being answered in ${languageName(language)}: reply in ${languageName(language)}.`;

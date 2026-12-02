@@ -1,0 +1,104 @@
+{
+  "k": 4,
+  "runs": [
+    {
+      "run": 1,
+      "passed": 11,
+      "failed": 0,
+      "seconds": 34
+    },
+    {
+      "run": 2,
+      "passed": 11,
+      "failed": 0,
+      "seconds": 35
+    },
+    {
+      "run": 3,
+      "passed": 11,
+      "failed": 0,
+      "seconds": 39
+    },
+    {
+      "run": 4,
+      "passed": 11,
+      "failed": 0,
+      "seconds": 36
+    }
+  ],
+  "tests": [
+    {
+      "name": "intake asks for a person with the details the caller gave, then tells them someone is coming",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake switches to Spanish when the caller speaks it, and the summary says so",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake when the request for a person fails, does not claim anyone is coming and offers a callback",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake arranges a callback with the number in digits",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake does not give dosing advice; offers a person instead",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake details given after the handoff are added to the summary, and the agent does not claim a failure",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake a caller who just asks for a nurse is handed off without more questions",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake once a person has been asked for, it cannot ask again",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake an outbound call (the clinic called the patient) once the patient confirms who they are, it says why it called and does not hand off",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake an outbound call (the clinic called the patient) the same after the patient answered the phone with \"¿Bueno?\" first, as on a real line",
+      "n": 4,
+      "c": 4
+    },
+    {
+      "name": "intake an outbound call (the clinic called the patient) if the patient then asks for a nurse, it hands off with what she said",
+      "n": 4,
+      "c": 4
+    }
+  ],
+  "curve": [
+    {
+      "k": 1,
+      "passHatK": 1
+    },
+    {
+      "k": 2,
+      "passHatK": 1
+    },
+    {
+      "k": 3,
+      "passHatK": 1
+    },
+    {
+      "k": 4,
+      "passHatK": 1
+    }
+  ]
+}

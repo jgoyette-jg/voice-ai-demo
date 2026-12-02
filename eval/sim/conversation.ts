@@ -124,6 +124,9 @@ try {
   const brief = (await calls()).find((c) => c.id === offered.id)?.brief;
   check('summary reached the desk in Spanish', brief?.language === 'es', brief);
   check('the dose survived into the summary', /500|quinientos/i.test(JSON.stringify(brief?.facts ?? [])), brief?.facts);
+  // Wait for the words, not the silence: a short reply ("Gracias.") followed by the pause while the
+  // model calls request_person looks ended before this side's speech-to-text has finished it.
+  await until('a transcript of the reply', () => (heard.some((h) => h.at > ended1) ? true : undefined), 10_000);
   const reply1Text = heard.filter((h) => h.at > ended1).map((h) => h.text).join(' ');
   check('agent answered in Spanish', /[áéíóúñ]|\b(un|una|le|su|enfermera|momento|espere|alguien)\b/i.test(reply1Text), reply1Text);
   check('agent did not claim the connection failed', !/problema|no pude|no puedo conectar/i.test(reply1Text), reply1Text);

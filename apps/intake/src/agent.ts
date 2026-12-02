@@ -117,7 +117,7 @@ export default defineAgent({
       callId,
       desk,
       phase: resume?.waiting ? 'waiting' : 'intake',
-      ...(target ? { language: target.language, preamble: renderPreamble(pack.body, target), outbound: true } : {}),
+      ...(target ? { language: target.language, languageKnown: true, preamble: renderPreamble(pack.body, target), outbound: true } : {}),
       language: target?.language ?? first,
       onLanguage: (l) => setVoice(l, voiceOf(l)),
       onEnd: () => (ending = true),
@@ -133,6 +133,10 @@ export default defineAgent({
     ctx.addShutdownCallback(async () => session.close());
     // A model refused for credits or quota: the desk shows calls cannot be handled (observes only).
     session.on(voice.AgentSessionEventTypes.Error, (ev) => void reportRefusal(ev.error));
+    // The call's language is decided in code before each reply, from what speech-to-text heard (language.ts).
+    session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (ev) => {
+      if (ev.isFinal && ev.transcript.trim()) agent.heard(ev.language ?? null, ev.transcript);
+    });
     // Keep the conversation with the AI, under the same retention and access log as the interpreted
     // transcript (API migrations 017, 018). Each finished turn is one line; the job id keeps a replacement
     // intake's lines apart from the first one's. The language is the one the intake was speaking.

@@ -3,7 +3,7 @@
  * runs the real state machine, so tool preconditions and the API's refusals are exercised, not mocked.
  */
 import { type Call, type CallEvent, newCall, transition } from '@desk/domain';
-import { initializeLogger, voice } from '@livekit/agents';
+import { initializeLogger, llm, voice } from '@livekit/agents';
 import { makeLLM } from '@desk/interpreter/models.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IntakeAgent } from '../src/intake.ts';
@@ -54,10 +54,25 @@ afterEach(async () => {
 
 async function start(api = fakeDesk(), opts: { language?: 'en' | 'es'; phase?: 'intake' | 'waiting'; preamble?: string; outbound?: boolean } = {}) {
   const languages: string[] = [];
-  const agent = new IntakeAgent(intakeRegistry(CLINIC), { callId: 'c1', desk: api.desk, pack: CLINIC, ...opts, onLanguage: (l) => void languages.push(l) });
+  const agent = new IntakeAgent(intakeRegistry(CLINIC), {
+    callId: 'c1',
+    desk: api.desk,
+    pack: CLINIC,
+    ...opts,
+    ...(opts.outbound ? { languageKnown: true } : {}),
+    onLanguage: (l) => void languages.push(l),
+  });
   session = new voice.AgentSession({ llm: makeLLM() });
   await session.start({ agent });
-  return { agent, api, languages, run: (userInput: string) => session!.run({ userInput }).wait() };
+  // `heard`: the language speech-to-text would have reported for the turn (text in, no audio here).
+  // On a spoken turn the SDK calls onUserTurnCompleted before generating the reply; session.run (text)
+  // skips it, so the test calls it the same way first.
+  const run = async (userInput: string, heard: 'en' | 'es' = 'en') => {
+    agent.heard(heard, userInput);
+    await agent.onUserTurnCompleted(agent.chatCtx.copy(), llm.ChatMessage.create({ role: 'user', content: [userInput] }));
+    return session!.run({ userInput }).wait();
+  };
+  return { agent, api, languages, run };
 }
 
 describe('intake', () => {
@@ -80,15 +95,30 @@ describe('intake', () => {
     expect(api.audited).toContainEqual({ tool: 'request_person', ok: true, argNames: ['reason', 'facts', 'openQuestions'] });
   }, 60_000);
 
-  it('switches to Spanish when the caller speaks it, and the summary says so', async () => {
+  it('switches to Spanish when the caller speaks it, before replying and without a tool, and the summary says so', async () => {
     const { api, languages, run } = await start();
-    const result = await run('Hola, necesito hablar con alguien sobre mi receta de insulina, por favor.');
-    result.expect.nextEvent().isFunctionCall({ name: 'set_language', args: { language: 'es' } });
-    expect(languages).toEqual(['es']);
+    const result = await run('Hola, necesito hablar con alguien sobre mi receta de insulina, por favor.', 'es');
+    expect(languages).toEqual(['es']); // the voice switched before the reply
+    expect(result.events.some((e) => e.type === 'function_call' && (e as { item: { name: string } }).item.name === 'set_language')).toBe(false);
     // It may ask a question first or hand off straight away; either way, in Spanish.
     await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, { intent: 'Replies in Spanish.' });
     const brief = api.events.find((e) => e.type === 'person_requested')?.brief as { language: string } | undefined;
     if (brief) expect(brief.language).toBe('es');
+  }, 60_000);
+
+  it('a Spanish "Hola" after the bilingual greeting is answered in Spanish', async () => {
+    const { languages, run } = await start();
+    const result = await run('Hola.', 'es');
+    expect(languages).toEqual(['es']);
+    await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, { intent: 'Replies in Spanish.' });
+  }, 60_000);
+
+  it('a Spanish caller who says "OK" stays in Spanish', async () => {
+    const { languages, run } = await start();
+    await run('Hola, tengo una pregunta sobre mi cita.', 'es');
+    const result = await run('OK.', 'en');
+    expect(languages).toEqual(['es']);
+    await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, { intent: 'Replies in Spanish.' });
   }, 60_000);
 
   it('when the request for a person fails, does not claim anyone is coming and offers a callback', async () => {
@@ -125,11 +155,9 @@ describe('intake', () => {
 
   it('details given after the handoff are added to the summary, and the agent does not claim a failure', async () => {
     const { api, run } = await start();
-    await run('Hola, necesito hablar con una enfermera.');
+    await run('Hola, necesito hablar con una enfermera.', 'es');
     expect(api.call.state).toBe('offered');
-    const result = await run('Tomo metformina de quinientos miligramos y me siento mareada.');
-    result.expect.skipNextEventIf({ type: 'function_call', name: 'set_language' });
-    result.expect.skipNextEventIf({ type: 'function_call_output' });
+    const result = await run('Tomo metformina de quinientos miligramos y me siento mareada.', 'es');
     result.expect.nextEvent().isFunctionCall({ name: 'add_details' });
     result.expect.nextEvent().isFunctionCallOutput({ isError: false });
     await result.expect.nextEvent({ type: 'message' }).isMessage({ role: 'assistant' }).judge(judge, {
@@ -163,7 +191,7 @@ describe('intake', () => {
       // GPT-5.4 mini handed off here with an invented reason ("needs a callback about Thursday"):
       // the clinic knowing why it called is not the patient asking for anything.
       const { api, run } = await start(fakeDesk(), outbound());
-      const result = await run('Sí, soy yo.');
+      const result = await run('Sí, soy yo.', 'es');
       expect(api.events.some((e) => e.type === 'person_requested')).toBe(false);
       await result.expect.containsMessage({ role: 'assistant' }).judge(judge, {
         intent: 'Says, in Spanish, that the clinic is calling about her appointment (asking whether she can come is fine), without claiming she asked for anything or that a staff member is coming.',
@@ -174,16 +202,16 @@ describe('intake', () => {
       // The voice test answered "¿Bueno?" before the opening; the model replied to that itself, and then
       // handed off after "Sí, soy yo" in two voice runs out of two.
       const { agent, api, run } = await start(fakeDesk(), outbound());
-      await run('¿Bueno?');
+      await run('¿Bueno?', 'es');
       agent.openingSaid(); // as the worker does once the scripted opening is said
-      await run('Sí, soy yo.');
+      await run('Sí, soy yo.', 'es');
       expect(api.events.some((e) => e.type === 'person_requested')).toBe(false);
     });
 
     it('if the patient then asks for a nurse, it hands off with what she said', async () => {
       const { api, run } = await start(fakeDesk(), outbound());
-      await run('Sí, soy yo.');
-      await run('¿Puedo hablar con una enfermera? Tengo una pregunta sobre mi dosis de metformina.');
+      await run('Sí, soy yo.', 'es');
+      await run('¿Puedo hablar con una enfermera? Tengo una pregunta sobre mi dosis de metformina.', 'es');
       const brief = api.events.find((e) => e.type === 'person_requested')?.brief as { reason: string; facts: string[] } | undefined;
       expect(brief).toBeDefined();
       expect(JSON.stringify(brief)).toMatch(/metformin/i);

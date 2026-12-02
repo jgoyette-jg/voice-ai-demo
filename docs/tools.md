@@ -52,16 +52,19 @@ effect never runs. Two refusals that a prompt alone did not hold (decision 16):
 
 Each agent phase (greeting, intake, waiting for a person, callback) gets only the tools it can use,
 through `updateTools()`. Fewer tools means a shorter prompt, faster first tokens, and fewer wrong picks.
-The model benchmark (`eval/models/tools.ts`) runs five tools at once; production phases should offer
-two or three.
+The model benchmark (`eval/models/tools.ts`) runs five tools at once; production phases offer three:
+`intake` request_person, schedule_callback, end_call; `waiting` add_details, schedule_callback,
+end_call. What code can decide is not a tool: the call's language is settled in code before each
+reply from what speech-to-text heard (`apps/intake/src/language.ts`), where a `set_language` tool
+cost every phase a slot and a Spanish caller's first reply a wait for the model to call it.
 
 ## Extending it
 
 Tools are declared in the call's pack (versioned data in Postgres, schema in `packages/packs/src/schema.ts`; decision 14): name, description, JSON Schema
 parameters, phases, effect, timeout, enabled, and a handler. Published in the Packs screen, a change
 reaches the next call without a deploy; a call keeps the version it started with. A handler is one of:
-- **Built-in**, by name (`request_person`, `add_details`, `schedule_callback`, `set_language`,
-  `end_call`): its behavior is code (`apps/intake/src/tools.ts`), its wording and schema are the pack's,
+- **Built-in**, by name (`request_person`, `add_details`, `schedule_callback`, `end_call`, and
+  `set_language` for pack versions from before 2026-12-02): its behavior is code (`apps/intake/src/tools.ts`), its wording and schema are the pack's,
   and the pack is checked against each built-in's contract when published.
 - **Webhook**: a POST to an allowlisted host (`WEBHOOK_ALLOWED_HOSTS`, checked at publish and again by
   the worker), signed with HMAC (`sha256=` over `<timestamp>.<body>`) or a bearer token, using a secret
@@ -85,6 +88,7 @@ A pack may name brief fields (`brief.fields`: key, label, description, required)
 `request_person`'s arguments as an optional `details` object, each described in the pack's words, so
 the claims pack's intake is asked for a policy number and the clinic's is not. The handler keeps only
 the fields the pack named, labels them as the pack did at that moment, and turns a required field the
-caller never gave into an open question: a missing detail never blocks the handoff. A `set_language`
-call for a language the pack does not serve fails with a reason the model can say (decision 19).
+caller never gave into an open question: a missing detail never blocks the handoff. On an older pack
+version that still has `set_language`, a call for a language the pack does not serve fails with a reason
+the model can say (decision 19).
 

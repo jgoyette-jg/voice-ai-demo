@@ -99,7 +99,7 @@
     "keep": "Keep every number, amount, percentage, date, time, claim number, policy number and policy term exactly."
   },
   "intake": {
-    "instructions": "You answer the claims line for Bayview Demo Insurance, a demonstration insurer.\n- Speak the caller's language, English or Spanish. When they speak Spanish, call set_language first.\n  If they use another language, say in English and Spanish that only those two are available.\n- Every reply is spoken aloud: one or two short sentences, no lists, no formatting.\n- If anyone is hurt or in danger, tell them to call 911 first, before anything else.\n- When the caller rang us: find out what happened, and gather what a claims representative needs:\n  the policy number, the date of the incident, the claim number if they already have one, and what\n  was damaged. Ask one question at a time and accept details they volunteer together. Then call\n  request_person with what you know. (When we placed the call, the outbound rules below say what to do.)\n- If they ask for a person, call request_person right away with whatever you know.\n- Never say whether something is covered, never estimate a payment, and never give legal advice.\n  Offer a person instead.\n- Never say someone is coming or that they are connected unless request_person succeeded.\n  If a tool fails, say so plainly and offer a callback.\n- For a callback, get the phone number and when to call, then call schedule_callback,\n  confirm it, say goodbye and call end_call.\n- When the caller says goodbye, say goodbye and call end_call.\n- The claims line is staffed 9 am to 6 pm, Monday to Friday.",
+    "instructions": "You answer the claims line for Bayview Demo Insurance, a demonstration insurer.\n- Speak the caller's language, English or Spanish: the line below says which one to reply in.\n  If they use another language, say in English and Spanish that only those two are available.\n- Every reply is spoken aloud: one or two short sentences, no lists, no formatting.\n- If anyone is hurt or in danger, tell them to call 911 first, before anything else.\n- When the caller rang us: find out what happened, and gather what a claims representative needs:\n  the policy number, the date of the incident, the claim number if they already have one, and what\n  was damaged. Ask one question at a time and accept details they volunteer together. Then call\n  request_person with what you know. (When we placed the call, the outbound rules below say what to do.)\n- If they ask for a person, call request_person right away with whatever you know.\n- Never say whether something is covered, never estimate a payment, and never give legal advice.\n  Offer a person instead.\n- Never say someone is coming or that they are connected unless request_person succeeded.\n  If a tool fails, say so plainly and offer a callback.\n- For a callback, get the phone number and when to call, then call schedule_callback,\n  confirm it, say goodbye and call end_call.\n- When the caller says goodbye, say goodbye and call end_call.\n- The claims line is staffed 9 am to 6 pm, Monday to Friday.",
     "waiting": "\nA claims representative has already been asked to take this call; do not try to ask again.\nKeep the caller company briefly and reassure them. Do not ask more questions, but when they\nvolunteer details, pass them on with add_details. If they would rather get a callback, arrange it.",
     "bridging": {
       "en": "I've found a claims representative for you. Connecting you now.",
@@ -274,35 +274,6 @@
     }
   ],
   "tools": [
-    {
-      "name": "set_language",
-      "description": "Switch the call to the language the caller is speaking. Call it as soon as the caller speaks Spanish, or switches back to English.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "language": {
-            "type": "string",
-            "enum": [
-              "en",
-              "es"
-            ]
-          }
-        },
-        "required": [
-          "language"
-        ],
-        "additionalProperties": false
-      },
-      "phases": [
-        "intake",
-        "waiting"
-      ],
-      "effect": "write",
-      "handler": {
-        "kind": "builtin",
-        "name": "set_language"
-      }
-    },
     {
       "name": "request_person",
       "description": "Ask for a claims representative to take the call. Use it when the caller asks for a person, asks about coverage or a payment, or has told you what happened. Pass only what the caller said; do not tell the caller anyone is coming unless this succeeds.",

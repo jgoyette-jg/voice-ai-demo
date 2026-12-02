@@ -200,8 +200,9 @@ Reproduced by freezing the worker for 25 s: all 4 exited, and the next call was 
 Built on `packages/tools` (design in `docs/tools.md`). Models per `docs/models.md`, each with a fallback;
 turn detection by LiveKit's audio turn detector; session recording off.
 
-- **Phases:** `intake` offers set_language, request_person, schedule_callback, end_call. Once a person is
-  asked for, `waiting` drops request_person and adds add_details.
+- **Phases:** `intake` offers request_person, schedule_callback, end_call. Once a person is asked for,
+  `waiting` drops request_person and adds add_details. (Until 2026-12-02 both also had set_language; the
+  language is now decided in code before each reply, `apps/intake/src/language.ts`.)
 - **Code owns the facts the model only proposes:** the brief's language is the one code settled on;
   every event goes through the API's state machine; a refusal or an outage is a tool failure the model
   is told about. The test that matters most: when the request fails, the agent does not say anyone is

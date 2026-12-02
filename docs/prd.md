@@ -219,13 +219,6 @@ fixed since are under "Closed" at the end.
 - **On LiveKit Cloud agent hosting the custom admission is ignored**: only CPU and the plan's session
   limit apply. The slot-based admission works only when self-hosted (`docs/scaling.md`).
 
-### Agent design
-
-- **Each phase offers four tools; the aim is two or three** (`docs/tools.md`). Both packs: `intake` has
-  `set_language`, `request_person`, `schedule_callback`, `end_call`; `waiting` has `set_language`,
-  `add_details`, `schedule_callback`, `end_call`. Dropping one changes behaviour, so it needs
-  `pnpm eval:pack` and `pnpm eval:agent` before and after.
-
 ### Testing on real phones
 
 - **Answering-machine timing is measured on simulated calls** [17]. The first call to a real phone
@@ -238,6 +231,16 @@ fixed since are under "Closed" at the end.
   same warnings is not known.
 
 ### Closed (2026-12-02)
+
+- **Three tools per phase, not four: the language is decided in code** (`apps/intake/src/language.ts`).
+  `set_language` is gone from both packs (clinic 10, claims 3, both passed `pnpm eval:pack` and are
+  live). Before each reply the intake reads the language speech-to-text heard most of the caller's turn
+  in, and switches the voice and names the reply language in its instructions. Until the caller is
+  heard in the call's language one word switches it ("Hola" after the greeting); after that it takes
+  two, so an "OK" does not flip a Spanish call. Agent eval before: 11/11 tests right on 4 of 4 tries;
+  after: 13/13 (two new language tests). A Spanish caller's first reply no longer waits for the model
+  to switch first: 2.1–2.4 s to the first reply before, 1.5–1.6 s after, median of 10, text in
+  (`eval/agent/firstTurn.ts`). Older pack versions keep their `set_language`; its handler stays.
 
 - **Transcript retention, deletion and access log** (`migrations/017_transcript_retention.sql`). Each org
   keeps an ended call's transcript `transcript_retention_days` (30 by default) after the call ends; the API

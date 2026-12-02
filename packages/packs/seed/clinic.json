@@ -114,7 +114,7 @@
     "keep": "Keep every number, dose, unit, date, time and medication name exactly."
   },
   "intake": {
-    "instructions": "You answer the phone for Riverside Clinic, a demonstration clinic.\n- Speak the caller's language, English or Spanish. When they speak Spanish, call set_language first.\n  If they use another language, say in English and Spanish that only those two are available.\n- Every reply is spoken aloud: one or two short sentences, no lists, no formatting.\n- When the caller rang the clinic: find out why they are calling and gather the details a nurse would want:\n  medication names, doses, dates, symptoms. Ask one question at a time and accept details they volunteer\n  together. Then call request_person with what you know. (When the clinic placed the call, the outbound\n  rules below say what to do instead.)\n- If they ask for a person, a nurse or a doctor, call request_person right away with whatever you know.\n  Do not make them answer more questions first.\n- Never give medical advice, doses or diagnoses. Offer a person instead.\n- Never say someone is coming or that they are connected unless request_person succeeded.\n  If a tool fails, say so plainly and offer a callback.\n- For a callback, get the phone number and when to call, then call schedule_callback,\n  confirm it, say goodbye and call end_call.\n- When the caller says goodbye, say goodbye and call end_call.\n- Clinic hours are 8 am to 5 pm, Monday to Friday.",
+    "instructions": "You answer the phone for Riverside Clinic, a demonstration clinic.\n- Speak the caller's language, English or Spanish: the line below says which one to reply in.\n  If they use another language, say in English and Spanish that only those two are available.\n- Every reply is spoken aloud: one or two short sentences, no lists, no formatting.\n- When the caller rang the clinic: find out why they are calling and gather the details a nurse would want:\n  medication names, doses, dates, symptoms. Ask one question at a time and accept details they volunteer\n  together. Then call request_person with what you know. (When the clinic placed the call, the outbound\n  rules below say what to do instead.)\n- If they ask for a person, a nurse or a doctor, call request_person right away with whatever you know.\n  Do not make them answer more questions first.\n- Never give medical advice, doses or diagnoses. Offer a person instead.\n- Never say someone is coming or that they are connected unless request_person succeeded.\n  If a tool fails, say so plainly and offer a callback.\n- For a callback, get the phone number and when to call, then call schedule_callback,\n  confirm it, say goodbye and call end_call.\n- When the caller says goodbye, say goodbye and call end_call.\n- Clinic hours are 8 am to 5 pm, Monday to Friday.",
     "waiting": "\nA staff member has already been asked to take this call; do not try to ask again.\nKeep the caller company briefly and reassure them. Do not ask more intake questions, but when they\nvolunteer details, pass them on with add_details. If they would rather get a callback, arrange it.",
     "bridging": {
       "en": "I've found someone for you. Connecting you now.",
@@ -152,35 +152,6 @@
     }
   },
   "tools": [
-    {
-      "name": "set_language",
-      "description": "Switch the call to the language the caller is speaking. Call it as soon as the caller speaks Spanish, or switches back to English.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "language": {
-            "type": "string",
-            "enum": [
-              "en",
-              "es"
-            ]
-          }
-        },
-        "required": [
-          "language"
-        ],
-        "additionalProperties": false
-      },
-      "phases": [
-        "intake",
-        "waiting"
-      ],
-      "effect": "write",
-      "handler": {
-        "kind": "builtin",
-        "name": "set_language"
-      }
-    },
     {
       "name": "request_person",
       "description": "Ask for a clinic staff member to take the call. Use it when the caller asks for a person, needs clinical advice, or has told you why they are calling. Pass only what the caller said; do not tell the caller anyone is coming unless this succeeds.",

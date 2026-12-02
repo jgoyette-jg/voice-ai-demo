@@ -3,6 +3,19 @@ import { BUILT_IN, inLang, languagesOf, type PackBody, renderOpening, validatePa
 
 const clinic = BUILT_IN.clinic!;
 const hosts = new Set<string>();
+/**
+ * The set_language tool as pack versions before 2026-12-02 had it (the intake now decides the language
+ * in code). Those versions stay valid, so its check stays.
+ */
+const setLanguageTool = (langs: string[]): PackBody['tools'][number] => ({
+  name: 'set_language',
+  description: 'Switch the call to the language the caller is speaking.',
+  parameters: { type: 'object', properties: { language: { type: 'string', enum: langs } }, required: ['language'], additionalProperties: false },
+  phases: ['intake', 'waiting'],
+  effect: 'write',
+  enabled: true,
+  handler: { kind: 'builtin', name: 'set_language' },
+});
 
 describe("a pack's languages", () => {
   it('the clinic: English staff, English and Spanish callers', () => {
@@ -24,8 +37,8 @@ describe("a pack's languages", () => {
     b.intake.greeting = b.intake.greeting.filter((g) => g.language === 'es');
     delete b.evals; // one language: nothing is translated, so nothing to evaluate
     for (const e of Object.values(b.glossary)) if (!Array.isArray(e)) delete e.en;
-    const setLang = b.tools.find((t) => t.name === 'set_language')!;
-    (setLang.parameters.properties as { language: { enum: string[] } }).language.enum = ['es'];
+    expect(validatePack(b, hosts)).toEqual([]);
+    b.tools.push(setLanguageTool(['es'])); // an older version's tool, offering only Spanish
     expect(validatePack(b, hosts)).toEqual([]);
     expect(renderOpening(b, 'en', 'Ana')).toBe(renderOpening(b, 'es', 'Ana')); // nothing in English: the staff's line
   });
@@ -39,6 +52,7 @@ describe("a pack's languages", () => {
   it('a greeting or a set_language choice in a language the pack does not serve is refused', () => {
     const b = structuredClone(clinic);
     b.languages = { staff: 'en', callers: ['en'] };
+    b.tools.push(setLanguageTool(['en', 'es']));
     const issues = validatePack(b, hosts).join('\n');
     expect(issues).toMatch(/intake.greeting.1: es is not one of the pack's languages/);
     expect(issues).toMatch(/set_language\)\.parameters: offers es, which the pack does not work in/);
