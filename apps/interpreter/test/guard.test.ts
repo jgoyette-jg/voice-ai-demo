@@ -93,3 +93,14 @@ describe('sentences without critical details', () => {
     expect(invented('Gracias por esperar.', 'es', 'Thank you for waiting.', 'en')).toEqual([]);
   });
 });
+
+describe('a transcript cut off mid-number is held without translating it (call 5976b53b)', () => {
+  it('"Nací el 12 de marzo de 1970 y": not spoken, no model call, the operator told why', async () => {
+    const t = scripted('I was born on March twelfth, nineteen seventy and');
+    const v = await guardedTranslate(t.translate, es('Nací el 12 de marzo de 1970 y'));
+    expect(v.voice).toBe(false);
+    expect(t.asked).toHaveLength(0);
+    expect(v).toMatchObject({ empty: false, found: [{ kind: 'incomplete number', heard: ['12', '1970'], translated: [], blocking: true }] });
+    if (!v.voice) expect(v.reasons[0]).toMatch(/^incomplete number: heard \[12, 1970\]/);
+  });
+});

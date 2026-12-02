@@ -8,7 +8,7 @@ import { guardedTranslate, invented, inventedFindings, needsGuard, translateOnce
 import { SentenceTimer, VoiceActivity } from './commit.ts';
 
 export type { Lang } from '@desk/domain';
-import { isLang, type Lang } from '@desk/domain';
+import { fold, isLang, type Lang, LANGS, LANGUAGES } from '@desk/domain';
 
 /** Who said what, recently, in both directions. Gives the translator the conversation's context. */
 export class Conversation {
@@ -198,6 +198,14 @@ function channel<T>(): Channel<T> {
  * committed from final transcripts, translated with the recent conversation as context, and spoken in
  * order. A sentence that arrives while another is playing waits; nothing is dropped.
  */
+/** The text ends on a word nothing finished ends on ("setenta y", "two point", "doce de"). */
+export function hangsOn(text: string, lang: Lang | undefined): boolean {
+  const last = fold(text.trim()).match(/[\p{L}']+$/u)?.[0];
+  if (!last || /[.,;:?!]$/.test(text.trim())) return false;
+  const words = lang ? LANGUAGES[lang].connectors : LANGS.flatMap((l) => LANGUAGES[l].connectors);
+  return (words as readonly string[]).includes(last);
+}
+
 export function cascade(deps: CascadeDeps, dir: Direction) {
   const pack = deps.pack ?? BUILT_IN.clinic!;
   const roles = pack.interpretation;
@@ -277,7 +285,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
           if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
-          else quiet.piece();
+          else quiet.piece(hangsOn(pending, dir.from()));
         }
       }
     })().catch(() => {});

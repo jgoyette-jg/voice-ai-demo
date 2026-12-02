@@ -18,6 +18,11 @@ export interface LanguageSupport {
   dateOf: string;
   /** The word inside a number: "one hundred and twenty", "treinta y cinco". */
   and: string;
+  /**
+   * Words a finished number is never left hanging on: "1970 y" (setenta y ocho), "two point" (2.5),
+   * "doce de" (de marzo). A transcript that ends on one right after a number was cut off mid-number.
+   */
+  connectors: readonly string[];
   /** Multiplier words outside the number table. */
   hundred?: string;
   /**
@@ -69,6 +74,7 @@ export const LANGUAGES = {
     months: ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'],
     dateOf: 'of',
     and: 'and',
+    connectors: ['and', 'or', 'of', 'to', 'point', 'with'],
     hundred: 'hundred',
     // Not "in", "from" or "until": "in fifteen twenty minutes" is a range, not 1520.
     years: { cues: ['born', 'since', 'year'], oh: 'oh' },
@@ -98,6 +104,7 @@ export const LANGUAGES = {
     months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'setiembre', 'octubre', 'noviembre', 'diciembre'],
     dateOf: 'de',
     and: 'y',
+    connectors: ['y', 'o', 'de', 'con', 'a', 'coma', 'punto'],
     thousand: 'mil',
     thousandsSeparator: '.',
     clock: { media: 30, cuarto: 15 },

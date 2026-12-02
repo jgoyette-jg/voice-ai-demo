@@ -336,6 +336,8 @@ const KNOWN_REASONS: Record<string, string> = {
   numbers: 'Numbers differ',
   units: 'Units differ',
   negation: 'Negation may differ',
+  // The transcript stopped mid-number ("1970 y"): heard and translated agree, and both may be wrong.
+  'incomplete number': 'Number may be cut off',
   service: 'No translation',
   other: 'Check',
 };

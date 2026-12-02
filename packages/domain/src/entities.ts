@@ -52,6 +52,8 @@ export interface Entities {
   /** Pattern name -> the identifiers found, normalized and sorted. */
   ids: Record<string, string[]>;
   negated: boolean;
+  /** The text ends on a connector right after a number ("1970 y"): the number may have been cut off. */
+  incomplete: boolean;
 }
 
 /** Each finding: what kind, what was heard, what was translated, and whether it blocks. */
@@ -138,6 +140,8 @@ export class Guard {
     const numbers: string[] = [];
     const units: string[] = [];
     const terms = new Set<string>();
+    /** The token index just past the last number read, to see whether the text ends hanging on it. */
+    let afterNumber = -1;
 
     for (let i = 0; i < toks.length; ) {
       const tok = toks[i]!;
@@ -157,11 +161,13 @@ export class Guard {
       } else if (/^\d/.test(tok)) {
         numbers.push(written(tok, L));
         i++;
+        afterNumber = i;
       } else if (L.numbers.has(tok)) {
         const { value, next } = this.spokenYear(toks, i, L) ?? readSpoken(toks, i, L);
         const bareArticle = L.ambiguous.includes(tok) && next === i + 1 && !this.unitAt(toks, next);
         if (!bareArticle) numbers.push(canonical(value));
         i = next;
+        if (!bareArticle) afterNumber = i;
         const clock = toks[i] === L.and ? L.clock[toks[i + 1] ?? ''] : undefined;
         if (clock !== undefined && !this.unitAt(toks, i + 2)) {
           numbers.push(canonical(clock));
@@ -182,7 +188,10 @@ export class Guard {
       if (found.length) ids[p.name] = found.sort();
     }
 
-    return { numbers: numbers.sort(), units: units.sort(), terms: [...terms].sort(), ids, negated: L.negation.test(folded) };
+    // Only when nothing ends the number first: "not fifty. With" is a finished fifty and a stray word.
+    const lastTwo = folded.trim().match(/(\S+)\s+(\S+)$/u);
+    const incomplete = afterNumber === toks.length - 1 && L.connectors.includes(toks[afterNumber]!) && !!lastTwo && !/[.,;:?!)]$/.test(lastTwo[1]!);
+    return { numbers: numbers.sort(), units: units.sort(), terms: [...terms].sort(), ids, negated: L.negation.test(folded), incomplete };
   }
 
   compare(source: Entities, target: Entities): Comparison {
@@ -194,6 +203,8 @@ export class Guard {
     };
 
     if (differs(source.numbers, target.numbers)) add('numbers', source.numbers, target.numbers, true);
+    // The transcript itself stops mid-number: the translation can agree with it and still be wrong.
+    if (source.incomplete) add('incomplete number', source.numbers, target.numbers, true);
     if (differs(source.terms, target.terms)) add(this.rules.termLabel, source.terms, target.terms, true);
     if (differs(source.units, target.units)) add('units', source.units, target.units, source.numbers.length > 0);
     for (const p of this.patterns) {

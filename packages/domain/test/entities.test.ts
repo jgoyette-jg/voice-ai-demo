@@ -94,6 +94,35 @@ describe('unsafe differences block', () => {
   ])('%s', (_name, en, es) => expect(check(en, es).blocking.length).toBeGreaterThan(0));
 });
 
+describe('a number cut off by the speech-to-text is not spoken', () => {
+  // Call 5976b53b (2026-12-02): "mil novecientos setenta y ocho" reached the interpreter as "1970 y", the
+  // rest never came, and "nineteen seventy and" was spoken. Transcript and translation agreed on 1970.
+  it.each([
+    ['Nací el 12 de marzo de 1970 y', 'I was born on March twelfth, nineteen seventy and', 'es'],
+    ['Nací el doce de marzo de mil novecientos setenta y', 'I was born on March twelfth, nineteen seventy and', 'es'],
+    ['Tome dos coma', 'Take two point', 'es'],
+    ['Take two point', 'Tome dos coma', 'en'],
+    ['Take 500 and', 'Tome 500 y', 'en'],
+    ['Su cita es el doce de', 'Your appointment is on the twelfth of', 'es'],
+  ] as const)('%s', (source, target, from) => {
+    const to = from === 'es' ? 'en' : 'es';
+    const r = guard.compare(guard.extract(source, from), guard.extract(target, to));
+    expect(r.found.filter((f) => f.blocking).map((f) => f.kind)).toContain('incomplete number');
+  });
+
+  it.each([
+    ['Tomo dos tabletas y media.', 'es'], // a half tablet: finished
+    ['Take 2 tablets and water.', 'en'], // the connector is followed by more words
+    ['Tome 5 mg y llame.', 'es'],
+    ['Venga a las tres y cuarto.', 'es'],
+    ['I have two kids and', 'en'], // ends on a connector, but after a word, not a number
+    ['Take fifteen milligrams, not fifty. With', 'en'], // eval en11 (noisy): a stray word after a full stop
+    ['Tome 500, y', 'es'],
+  ] as const)('not when the number is finished: %s', (text, from) => {
+    expect(guard.extract(text, from).incomplete).toBe(false);
+  });
+});
+
 it('flags lost negation without blocking', () => {
   expect(check('Do not drive.', 'Conduzca.')).toEqual({ blocking: [], advisory: ['negation may differ'], found: [{ kind: 'negation', heard: [], translated: [], blocking: false }] });
 });

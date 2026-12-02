@@ -25,10 +25,13 @@ export class SentenceTimer {
     private readonly busy: () => boolean = () => false,
   ) {}
 
-  /** A finished piece without end punctuation: wait for quiet. */
-  piece(): void {
+  /**
+   * A finished piece without end punctuation: wait for quiet. `hanging`: it ends on a connector
+   * ("setenta y", "two point"), so the rest is surely coming: wait for it, up to the cap.
+   */
+  piece(hanging = false): void {
     if (!this.timer) this.since = this.now();
-    this.arm();
+    this.arm(hanging);
   }
 
   /** A partial transcript: the speaker is still talking, so the quiet spell starts again. */
@@ -46,10 +49,10 @@ export class SentenceTimer {
     return this.timer !== undefined;
   }
 
-  private arm(): void {
+  private arm(hanging = false): void {
     clearTimeout(this.timer);
     const left = this.since + this.maxHoldMs - this.now();
-    const wait = Math.max(0, Math.min(this.quietMs, left));
+    const wait = Math.max(0, hanging ? left : Math.min(this.quietMs, left));
     this.timer = setTimeout(() => {
       this.timer = undefined;
       // Still talking, and under the cap: look again shortly instead of cutting the sentence.

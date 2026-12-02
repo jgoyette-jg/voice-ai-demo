@@ -115,3 +115,26 @@ describe('the sound itself: still talking although no partial has come yet (call
     expect(fired[0]! - start).toBeLessThanOrEqual(4100);
   });
 });
+
+describe('a piece hanging on a connector waits for the rest (call 5976b53b)', () => {
+  it('"…setenta y" waits past 700 ms for "ocho.", up to the cap', () => {
+    const { t, fired } = timer();
+    const start = Date.now();
+    t.piece(true);
+    vi.advanceTimersByTime(3000);
+    expect(fired).toEqual([]); // "ocho." would arrive here and commit the whole year
+    vi.advanceTimersByTime(1000);
+    expect(fired).toEqual([start + 4000]); // never came: committed at the cap, and the guard holds "1970 y"
+  });
+});
+
+it('knows which endings hang', async () => {
+  const { hangsOn } = await import('../src/cascade.ts');
+  expect(hangsOn('Nací el 12 de marzo de 1970 y', 'es')).toBe(true);
+  expect(hangsOn('Tome dos coma', 'es')).toBe(true);
+  expect(hangsOn('Take two point', 'en')).toBe(true);
+  expect(hangsOn('Su cita es el doce de', 'es')).toBe(true);
+  expect(hangsOn('Tomo 500 miligramos,', 'es')).toBe(false); // a comma: the usual wait
+  expect(hangsOn('Tomo 500 miligramos', 'es')).toBe(false);
+  expect(hangsOn('setenta y', undefined)).toBe(true); // language not known yet: any language's list
+});

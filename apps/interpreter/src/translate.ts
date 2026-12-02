@@ -73,6 +73,11 @@ export async function guardedTranslate(
 ): Promise<Verdict> {
   const g = guardFor(r.pack ?? clinic());
   const source = g.extract(r.text, r.from);
+  // The transcript stops mid-number ("1970 y"): no translation can be right, so none is asked for.
+  if (source.incomplete) {
+    const found = [{ kind: 'incomplete number', heard: source.numbers, translated: [], blocking: true }];
+    return { voice: false, reasons: [`incomplete number: heard [${source.numbers.join(', ')}], translated []`], attempts: [], found, empty: false };
+  }
   const attempts: string[] = [];
   let correction: string | undefined;
   for (let i = 0; i < 2; i++) {
