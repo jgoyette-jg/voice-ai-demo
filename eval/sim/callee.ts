@@ -23,10 +23,26 @@ function lineNoise(n: number): Int16Array {
 }
 
 const cache = new Map<string, Awaited<ReturnType<typeof synth>>>();
+/** Once Inworld has failed, every later line uses OpenAI: one voice for the whole call. */
+let fallback = false;
+/** The fallback's caller voice: not 'coral', the interpreter's own fallback voice. */
+const FALLBACK_VOICE = 'ash';
+export const usingFallbackVoice = () => fallback;
 /** A Spanish line in the caller's voice, synthesized once per text. */
 export async function line(text: string, voice = 'Diego', language = 'es') {
-  const key = `${voice}|${language}|${text}`;
-  if (!cache.has(key)) cache.set(key, await synth('inworld/inworld-tts-2', voice, language, text));
+  const key = `${fallback ? 'openai' : voice}|${language}|${text}`;
+  if (!cache.has(key)) {
+    if (!fallback) {
+      try {
+        cache.set(key, await synth('inworld/inworld-tts-2', voice, language, text));
+        return cache.get(key)!;
+      } catch (err) {
+        fallback = true;
+        console.error(`Inworld voice failed (${err instanceof Error ? err.message : err}); the caller uses OpenAI's ${FALLBACK_VOICE} voice instead`);
+      }
+    }
+    cache.set(key, await synth('openai/gpt-4o-mini-tts', FALLBACK_VOICE, language, text));
+  }
   return cache.get(key)!;
 }
 

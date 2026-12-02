@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { initializeLogger } from '@livekit/agents';
 import { ParticipantKind, RoomEvent } from '@livekit/rtc-node';
 import { AgentDispatchClient, RoomServiceClient } from 'livekit-server-sdk';
-import { Callee, line as voiceLine } from './callee.ts';
+import { Callee, line as voiceLine, usingFallbackVoice } from './callee.ts';
 
 interface Script {
   intake: string[];
@@ -95,8 +95,13 @@ try {
   // Every line is voiced before dialing: the caller then answers without a pause to synthesize.
   log(`preparing ${script.intake.length + script.receptionist.length} lines`);
   // One at a time: the voice account allows 5 concurrent syntheses, shared with the running agents.
-  const voiced = [];
+  let voiced: Array<Awaited<ReturnType<typeof voiceLine>>> = [];
   for (const t of [...script.intake, ...script.receptionist]) voiced.push(await voiceLine(t));
+  // Inworld failed part-way: voice every line again with the fallback, so the call has one voice.
+  if (usingFallbackVoice() && voiced.some((v) => v.rate !== voiced.at(-1)!.rate)) {
+    voiced = [];
+    for (const t of [...script.intake, ...script.receptionist]) voiced.push(await voiceLine(t));
+  }
   // Answered as a real inbound SIP leg is: joined, active, microphone open.
   await caller.join(roomName, voiced[0]!.rate);
   await caller.answer();

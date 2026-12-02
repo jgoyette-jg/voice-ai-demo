@@ -1,5 +1,5 @@
 import { inference, type tts as ttsTypes } from '@livekit/agents';
-import { inworldVoice, modelSource } from '../../apps/interpreter/src/models.ts';
+import { inworldVoice, modelSource, openaiVoice } from '../../apps/interpreter/src/models.ts';
 
 /**
  * A voice by its LiveKit Inference id ('inworld/inworld-tts-2'). With MODELS=direct, Inworld voices
@@ -10,17 +10,22 @@ function voiceFor(model: string, voice: string, language: string): ttsTypes.TTS 
   if (modelSource() === 'inference') return new inference.TTS({ model: model as never, ...(voice ? { voice } : {}), language: language as never });
   const [provider, name] = model.split('/');
   if (provider === 'inworld' && name) return inworldVoice(name, voice, language);
+  // The agents' own fallback voice, for when Inworld is unavailable (out of credits, down).
+  if (provider === 'openai' && name) return openaiVoice(name, voice);
   throw new Error(`${model} is only available through LiveKit Inference: run with MODELS=inference, or use an inworld/ voice`);
 }
 
 /** Synthesizes once; returns timing and the audio. */
 export async function synth(model: string, voice: string, language: string, text: string) {
   const tts = voiceFor(model, voice, language);
-  const stream = tts.stream();
   const t0 = performance.now();
-  stream.pushText(text);
-  stream.flush();
-  stream.endInput();
+  // Some voices (OpenAI's) only synthesize a whole text at once; both yield audio frames.
+  const stream = tts.capabilities.streaming ? tts.stream() : tts.synthesize(text);
+  if ('pushText' in stream) {
+    stream.pushText(text);
+    stream.flush();
+    stream.endInput();
+  }
   let first: number | undefined;
   const chunks: Int16Array[] = [];
   let rate = 0;

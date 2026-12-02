@@ -111,6 +111,12 @@ export interface Voice {
 /** OpenAI voices speak any language; one that reads well in English and Spanish. */
 const OPENAI_FALLBACK_VOICE = 'coral';
 
+/** One OpenAI voice, direct (the agents' fallback provider), for evals and the scripted caller. */
+export function openaiVoice(model: string, voice: string, env: NodeJS.ProcessEnv = process.env): tts.TTS {
+  if (!has(env, 'OPENAI_API_KEY')) throw new ModelsUnavailable('an OpenAI voice needs OPENAI_API_KEY');
+  return new openai.TTS({ apiKey: env.OPENAI_API_KEY, model, voice: voice as never });
+}
+
 export function makeTTS(o: { language: string; voice: string }, env: NodeJS.ProcessEnv = process.env): Voice {
   if (modelSource(env) === 'inference') {
     const t = watchModel(new inference.TTS({ model: 'inworld/inworld-tts-2-flash', voice: o.voice, language: o.language as never, fallback: 'assemblyai/assemblyai-tts-1' }));
