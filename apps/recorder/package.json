@@ -1,0 +1,1 @@
+{"name":"@desk/recorder","private":true,"type":"module","dependencies":{"@livekit/rtc-node":"1.2.3","livekit-server-sdk":"2.20.1"}}

@@ -265,7 +265,7 @@ export default defineAgent({
     audience.allow([
       { identity: caller.identity, tracks: ['to-customer'] },
       { identity: OPERATOR, tracks: ['to-operator'] },
-      // Local testing only (CALL_RECORDER=1): the hidden recorder hears both outputs (eval/sim/recorder.ts).
+      // Local testing only (CALL_RECORDER=1): the hidden recorder hears both outputs (apps/recorder/src/recorder.ts).
       ...(process.env.CALL_RECORDER === '1' ? [{ identity: 'recorder', tracks: ['to-customer', 'to-operator'] }] : []),
     ]);
     // Who and what is interpreting, for the operator's screen: now, when this standby becomes active, and

@@ -169,6 +169,15 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
 
+  apps/recorder:
+    dependencies:
+      '@livekit/rtc-node':
+        specifier: 1.2.3
+        version: 1.2.3
+      livekit-server-sdk:
+        specifier: 2.20.1
+        version: 2.20.1
+
   apps/web:
     dependencies:
       '@descope/react-sdk':

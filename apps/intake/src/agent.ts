@@ -89,7 +89,7 @@ export default defineAgent({
       });
     if (!target) watchHangup();
     // Only the caller hears the intake; the interpreter and operator never do. Local testing only
-    // (CALL_RECORDER=1): the hidden recorder hears it too (eval/sim/recorder.ts).
+    // (CALL_RECORDER=1): the hidden recorder hears it too (apps/recorder/src/recorder.ts).
     audience.allow([callerIdentity, ...(process.env.CALL_RECORDER === '1' ? ['recorder'] : [])]);
 
     // The session's turns, LLM, voice and tool spans go to the collector, with conversation text stripped.

@@ -25,7 +25,7 @@
     "eval:interp:prompts": "tsx --env-file=.env eval/interp/prompts.ts",
     "eval:call": "tsx --env-file=.env eval/sim/interpret.ts",
     "sim:caller": "tsx --env-file=.env eval/sim/scriptedCaller.ts",
-    "record:calls": "tsx --env-file=.env eval/sim/recorder.ts",
+    "record:calls": "tsx --env-file=.env apps/recorder/src/recorder.ts",
     "eval:outbound": "tsx --env-file=.env eval/sim/outbound.ts",
     "eval:amd": "tsx --env-file=.env eval/sim/amd.ts",
     "eval:handover": "tsx --env-file=.env eval/sim/handover.ts",

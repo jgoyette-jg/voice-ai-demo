@@ -2,7 +2,7 @@
  * Runs the whole desk: API, intake and interpreter workers (supervised), and the operator screen.
  * One command, so no piece is left running old code after a change. Ctrl+C stops everything.
  *   pnpm dev
- *   pnpm dev --record     also records every call locally, one WAV per track (eval/sim/recorder.ts);
+ *   pnpm dev --record     also records every call locally, one stereo WAV per call (apps/recorder);
  *                         use it for every call to a real phone, so there is audio to check afterwards
  *
  * The console shows warnings, errors and plain lines (scripts/logLine.ts). Every line, debug included,
@@ -29,9 +29,9 @@ const SERVICES: Array<{ name: string; args: string[]; cwd?: string }> = [
   { name: 'intake', args: [...tsx, 'scripts/supervise.ts', 'apps/intake/src/worker.ts'] },
   { name: 'interpreter', args: [...tsx, 'scripts/supervise.ts', 'apps/interpreter/src/worker.ts'] },
   { name: 'web', args: ['../../node_modules/vite/bin/vite.js'], cwd: 'apps/web' },
-  ...(record ? [{ name: 'recorder', args: [...tsx, 'eval/sim/recorder.ts'] }] : []),
+  ...(record ? [{ name: 'recorder', args: [...tsx, 'apps/recorder/src/recorder.ts'] }] : []),
 ];
-if (record) console.log('recording every call to recordings/<room>/ (local testing only)');
+if (record) console.log('recording every call to recordings/<room>.wav (local testing only)');
 const width = Math.max(...SERVICES.map((s) => s.name.length));
 const children: ChildProcess[] = [];
 let stopping = false;

@@ -138,7 +138,7 @@ pnpm install
 pnpm db:up && pnpm otel:up    # Postgres, Redis, and Grafana with an OpenTelemetry collector
 pnpm sip:setup                # trunks and dispatch rule; safe to re-run
 pnpm dev                      # API, intake worker, interpreter worker and operator screen together
-pnpm dev --record             # the same, and records every call locally: recordings/<room>/, one WAV per track
+pnpm dev --record             # the same, and records every call locally: recordings/<room>.wav, one stereo file per call
 ```
 
 - `pnpm dev` writes every log line, debug included, to `logs/dev-<start time>.log`; the console shows

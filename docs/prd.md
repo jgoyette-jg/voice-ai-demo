@@ -139,16 +139,21 @@ about 300 ms (each sentence's final arrives about 0.3 s later); and committing s
 
 ## Next: call recordings (planned)
 
-**Today:** no audio is kept from any participant. The intake's LiveKit session recording is off
+**Today:** in production no audio is kept. The intake's LiveKit session recording is off
 (`record: false`), the interpreter runs no session, and nothing starts an Egress. What is kept is text:
-the interpreted transcript (`transcript_lines`), stage timings, events, the brief and tool names.
+the interpreted transcript (`transcript_lines`), stage timings, events, the brief and tool names. For
+testing, `pnpm dev --record` runs the local recorder service (`apps/recorder`), which saves each call as
+one stereo file, `recordings/<room>.wav` (decided 2026-12-02: one file per call, not one per track).
 
 **Goal:** when a translation is questioned, hear what was said and what each side actually heard.
 
-- **Four tracks per interpreted call, recorded separately** with LiveKit Track Egress (not one mixed
-  file): the caller's phone line, the operator's mic, the interpreter's Spanish output to the caller
-  (`to-customer`), and its English output to the operator (`to-operator`). Each carries the call id
-  and the interpreter attempt, so a replacement interpreter's tracks line up with the first one's.
+- **One file per call, two channels.** Left is the caller's side: their phone line and everything they
+  heard (the AI intake, and the interpreter's Spanish output, `to-customer`). Right is the operator's
+  side: their mic and the interpreter's English output (`to-operator`). One mono mix would put the
+  original speech and both translations on top of each other. The local recorder already does this:
+  each track is a temporary part on the call's clock, mixed into the one file when the call ends and
+  then deleted, so a replacement interpreter's audio lands in the same file. In production the same
+  mix would come from Egress (the tracks, mixed by us after the call), stored as below.
 - **Started by the API** when the interpreter reports `bridge_ready`, stopped on hangup; never by a
   worker, so a crashed interpreter cannot leave a recording running or stop one early.
 - **Lined up with the transcript:** each transcript line and stage timing gets an offset into the
@@ -162,10 +167,11 @@ the interpreted transcript (`transcript_lines`), stage timings, events, the brie
 - **Storage.** Encrypted object storage in the same region as the workers, a retention period per
   org, deletion on request, and an access log of who played what. The same rules then cover
   `transcript_lines`, which has no retention rule yet.
-- **Cost.** Egress is billed per track per minute: four tracks for each interpreted minute. Recorded
+- **Cost.** Egress is billed per track per minute: four tracks for each interpreted minute, mixed into
+  one file afterwards. Recorded
   minutes go on the usage ledger as their own item code, so they are visible on the billing page.
 
-**Done when:** a test call through `pnpm sim:caller` produces four playable files; the Transcript tab
+**Done when:** a test call through `pnpm sim:caller` produces one playable stereo file with both sides; the Transcript tab
 plays any sentence from both sides; a call with recording off produces none; and the consent line is
 heard before the intake asks anything.
 
@@ -250,5 +256,5 @@ fixed since are under "Closed" at the end.
 - **Both workers wait to warm up.** The intake now reports itself full for its first 15 s, as the
   interpreter already did, so no call is sent to it before its job processes have loaded.
 - **Test calls leave evidence.** `pnpm dev` keeps every log line in `logs/` and shows warnings by their
-  message; `pnpm dev --record` also records each call, one WAV per track, now including the AI intake
-  (its audio lock had kept the recorder out). The OpenTelemetry collector is still started separately.
+  message; `pnpm dev --record` also records each call as one stereo file (left the caller's side,
+  right the operator's), now including the AI intake (its audio lock had kept the recorder out). The OpenTelemetry collector is still started separately.
