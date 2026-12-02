@@ -229,6 +229,16 @@ fixed since are under "Closed" at the end.
   "function output missing the corresponding function call, ignoring" three times and "rotateSegment
   called while previous segment is still being rotated" once (both from the SDK). Whether these are the
   same warnings is not known.
+- **The second call decided "human" in 2.7 s** (call `1f303e62`, 284 ms of speech): two real calls,
+  6.9 s and 2.7 s. Still too few to say what is typical.
+- **Test with the phone's own call translation off.** Both real calls to the test phone looped: the
+  agent repeated its question until it gave up. The transcript of `1f303e62` shows why: Google's live
+  call translation was on. It announced itself in Spanish ("Llamada traducida en vivo por la IA de
+  Google…"), then played the agent's own lines back, translated and in a cloned voice ("I can only
+  answer in Spanish or English", "Are you Paciente Dupreba?"). The agent took them as the caller's answers,
+  and the code's language switch rightly followed the four English words. Not our bug, so no fix
+  planned; a patient with it on would get the same loop. The language switch has not yet been heard on
+  a real phone with it off.
 
 ### Closed (2026-12-02)
 
