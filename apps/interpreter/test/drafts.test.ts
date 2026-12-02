@@ -41,8 +41,11 @@ function fakeLLM(translate: (source: string) => string, delayMs = 40) {
 /** The voice: one short frame per sentence, `delayMs` after its text ends. Counts streams closed early. */
 function fakeTTS(delayMs = 30) {
   let closed = 0;
+  let voicesClosed = 0;
   const tts = () => ({
-    async close() {},
+    async close() {
+      voicesClosed++;
+    },
     stream() {
       let ended = false;
       let stop = false;
@@ -69,7 +72,7 @@ function fakeTTS(delayMs = 30) {
       };
     },
   });
-  return { tts, get closed() { return closed; } };
+  return { tts, get closed() { return closed; }, get voicesClosed() { return voicesClosed; } };
 }
 
 /** Speech-to-text whose final transcripts the test sends. */
@@ -237,3 +240,26 @@ it('a negation waits for its verb, and a bare "no" is still voiced after about 1
   expect(d.heard).toHaveLength(1);
   expect(d.heard[0]! - at).toBeLessThan(1800); // not the 4 s cap
 }, 10_000);
+
+it('L3: the cascade never closes the voice it was given; the call keeps it and closes it at the end', async () => {
+  const c = start();
+  c.stt.final('I will be there tomorrow.');
+  c.stt.final('Thank you.');
+  await sleep(300);
+  expect(c.heard).toHaveLength(2);
+  expect(c.voice.voicesClosed).toBe(0);
+});
+
+it('L3: KeptVoices gives one voice per language and closes them all', async () => {
+  const { KeptVoices } = await import('../src/cascade.ts');
+  let made = 0;
+  let closed = 0;
+  const kept = new KeptVoices(() => (made++, { close: async () => void closed++ }) as never);
+  expect(kept.get('es')).toBe(kept.get('es'));
+  expect(kept.get('en')).not.toBe(kept.get('es'));
+  expect(made).toBe(2);
+  await kept.close();
+  expect(closed).toBe(2);
+  kept.get('es'); // after the close, a new one (a call that goes on is not left mute)
+  expect(made).toBe(3);
+});

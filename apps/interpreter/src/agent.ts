@@ -5,7 +5,7 @@ import * as krisp from '@livekit/agents-plugin-krisp';
 import { type JobContext, defineAgent } from '@livekit/agents';
 import { context as otelContext } from '@opentelemetry/api';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { Activity, type Caption, cascade, Conversation, type Lang, Voices } from './cascade.ts';
+import { Activity, type Caption, cascade, Conversation, KeptVoices, type Lang, Voices } from './cascade.ts';
 import { initTelemetry, startTelemetry } from './otel.ts';
 import { s2s } from './s2s.ts';
 import { type AudioFrame, RoomEvent } from '@livekit/rtc-node';
@@ -250,12 +250,15 @@ export default defineAgent({
         onLanguage: () => sendSession(),
         traceContext: jobTrace,
       };
-      toOperator = cascade({ ...deps, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
+      // L3: each lane keeps one voice per language for the call, closed when the call ends.
+      const kept = [new KeptVoices(m.tts), new KeptVoices(m.tts)] as const;
+      ctx.addShutdownCallback(async () => void (await Promise.all(kept.map((k) => k.close()))));
+      toOperator = cascade({ ...deps, tts: kept[0].get, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
         speaker: 'caller',
         from: () => talk.callerLanguage,
         to: () => staff,
       });
-      toCustomer = cascade({ ...deps, stt: () => m.stt(staff) }, { speaker: 'operator', from: () => staff, to: () => talk.callerLanguage });
+      toCustomer = cascade({ ...deps, tts: kept[1].get, stt: () => m.stt(staff) }, { speaker: 'operator', from: () => staff, to: () => talk.callerLanguage });
     }
     if (standby) console.log(`interpreter ${attempt}: standing by in ${room.name}`);
     // Both tracks are published now; listening starts when this attempt is active.

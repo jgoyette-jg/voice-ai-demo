@@ -14,7 +14,7 @@
  */
 import { initializeLogger, stt as sttTypes } from '@livekit/agents';
 import { BUILT_IN, inLang } from '@desk/packs';
-import { Conversation, cascade, type StageTimes } from '../../apps/interpreter/src/cascade.ts';
+import { Conversation, cascade, KeptVoices, type StageTimes } from '../../apps/interpreter/src/cascade.ts';
 import { makeLLM, makeTTS } from '../../apps/interpreter/src/models.ts';
 import type { Lang } from '@desk/domain';
 
@@ -22,7 +22,8 @@ initializeLogger({ pretty: false, level: 'error' });
 const ROUNDS = Number(process.argv[2] ?? 3);
 const pack = BUILT_IN.clinic!;
 const llm = makeLLM();
-const tts = (l: Lang) => makeTTS({ language: l, voice: inLang(pack, pack.voices, l) }).tts;
+// One voice per language for the run, as the interpreter keeps one per call (L3).
+const tts = new KeptVoices((l: Lang) => makeTTS({ language: l, voice: inLang(pack, pack.voices, l) }).tts).get;
 
 // Without end punctuation, as a recognizer gives a sentence the speaker trailed off on.
 const SENTENCES: Array<{ from: Lang; to: Lang; text: string }> = [

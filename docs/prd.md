@@ -145,12 +145,24 @@ about 300 ms (each sentence's final arrives about 0.3 s later); and committing s
   - `pnpm eval:interp` (`interp-2026-12-02-22-00`): clean audio 24/24 voiced intact, 0 critical errors, as
     before. Noisy without Krisp: the same one background-voice error as every run.
 
-### L3. Reuse one voice per language
+### L3. Reuse one voice per language (done 2026-12-02)
 
 - `apps/interpreter/src/agent.ts:50` creates a TTS object for every sentence, and `cascade.ts` closes it
   after each, which likely opens a new provider connection per sentence. Keep one per language per lane,
   closed at the end of the call.
 - **Done when:** the `tts` stage is measured before and after; the saving is recorded, whatever it is.
+- **Result.**
+  - Confirmed: each Inworld voice object holds its own WebSocket (the plugin's `WSConnectionPool`), so
+    a voice per sentence meant a new connection per sentence.
+  - Now each lane keeps one voice per language for the call (`KeptVoices` in `cascade.ts`), closed at
+    the end of the call. The cascade closes only its per-sentence stream.
+  - The voice alone (`eval/interp/voiceReuse.ts`, n=24 each): text to first audio p50 239 ms with a new
+    voice, 108 ms with a kept one (p90 405 / 128 ms).
+  - In calls (`pnpm eval:call`, 3 runs each, the server's `tts` stage): p50 208 ms before, 134 ms after
+    (p90 321 / 197 ms). 3 of 3 pass.
+  - **To watch:** the fallback adapter now lives for the whole call. If Inworld fails mid-call, the call
+    stays on the fallback voice until the SDK's recovery check brings Inworld back. Before, each sentence
+    tried Inworld first.
 
 ### L4. Synthesize while the guard checks
 

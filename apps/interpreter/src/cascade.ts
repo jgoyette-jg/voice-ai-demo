@@ -150,6 +150,10 @@ export interface CascadeDeps {
   traceContext?: Context;
   stt: () => sttTypes.STT;
   llm: llm.LLM;
+  /**
+   * The voice for a language. The cascade opens a stream on it per sentence and never closes the voice
+   * itself: the caller keeps one per language for the call (KeptVoices) and closes it at the end.
+   */
   tts: (language: Lang) => ttsTypes.TTS;
   conversation: Conversation;
   onCaption: (c: Caption) => void;
@@ -282,6 +286,27 @@ export function endsNegated(text: string, lang: Lang | undefined): boolean {
   const last = fold(text.trim()).match(/[\p{L}']+$/u)?.[0];
   if (!last || /[.,;:?!]$/.test(text.trim())) return false;
   return (lang ? [lang] : LANGS).some((l) => LANGUAGES[l].negation.test(last));
+}
+
+/**
+ * L3: one voice per language, kept for the call. A new voice object per sentence opened a new
+ * connection to the provider each time: text to first audio p50 239 ms, against 108 ms on a kept one
+ * (eval/interp/voiceReuse.ts). One per lane, so a lane's streams (a draft and the sentence before it)
+ * share a connection, and the two lanes do not.
+ */
+export class KeptVoices {
+  private readonly voices = new Map<Lang, ttsTypes.TTS>();
+  constructor(private readonly make: (language: Lang) => ttsTypes.TTS) {}
+  get = (language: Lang): ttsTypes.TTS => {
+    let v = this.voices.get(language);
+    if (!v) this.voices.set(language, (v = this.make(language)));
+    return v;
+  };
+  async close(): Promise<void> {
+    const all = [...this.voices.values()];
+    this.voices.clear();
+    await Promise.all(all.map((v) => v.close().catch(() => {})));
+  }
 }
 
 /**
@@ -508,7 +533,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
             for (const r of resample(ev.frame)) ch.push(r);
           }
         } finally {
-          await tts.close().catch(() => {});
+          out.close(); // the stream only: the voice is kept for the call (L3, KeptVoices)
         }
         return;
       }
@@ -567,7 +592,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
             }
           } finally {
             span.end();
-            await tts.close().catch(() => {});
+            out.close(); // the stream only: the voice is kept for the call (L3, KeptVoices)
           }
           return;
         }
@@ -617,7 +642,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           }
         } finally {
           span.end();
-          await tts.close().catch(() => {});
+          out.close(); // the stream only: the voice is kept for the call (L3, KeptVoices)
         }
       });
     }
