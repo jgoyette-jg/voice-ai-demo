@@ -25,8 +25,8 @@ function lineNoise(n: number): Int16Array {
 const cache = new Map<string, Awaited<ReturnType<typeof synth>>>();
 /** Once Inworld has failed, every later line uses OpenAI: one voice for the whole call. */
 let fallback = false;
-/** The fallback's caller voice: not 'coral', the interpreter's own fallback voice. */
-const FALLBACK_VOICE = 'ash';
+/** The fallback's caller voice: not 'ash', the interpreter's own fallback voice. */
+const FALLBACK_VOICE = 'onyx';
 export const usingFallbackVoice = () => fallback;
 /** A Spanish line in the caller's voice, synthesized once per text. */
 export async function line(text: string, voice = 'Diego', language = 'es') {

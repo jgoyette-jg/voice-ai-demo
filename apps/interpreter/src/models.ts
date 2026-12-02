@@ -109,7 +109,7 @@ export interface Voice {
 }
 
 /** OpenAI voices speak any language; one that reads well in English and Spanish. */
-const OPENAI_FALLBACK_VOICE = 'coral';
+const OPENAI_FALLBACK_VOICE = 'ash';
 
 /** One OpenAI voice, direct (the agents' fallback provider), for evals and the scripted caller. */
 export function openaiVoice(model: string, voice: string, env: NodeJS.ProcessEnv = process.env): tts.TTS {
@@ -127,7 +127,9 @@ export function makeTTS(o: { language: string; voice: string }, env: NodeJS.Proc
   const all = [primary, fallback].filter((x): x is NonNullable<typeof x> => !!x);
   if (!all.length) throw new ModelsUnavailable('text-to-speech needs INWORLD_API_KEY or OPENAI_API_KEY (MODELS=direct)');
   return {
-    tts: all.length === 1 ? all[0]! : new tts.FallbackAdapter({ ttsInstances: all }),
+    // Always through the adapter, even with one voice: OpenAI's cannot stream on its own, and the
+    // adapter streams it sentence by sentence. Alone, the interpreter's stream() threw and nothing was spoken.
+    tts: new tts.FallbackAdapter({ ttsInstances: all }),
     // The fallback's voice speaks whatever language it is given; only Inworld's voice is per language.
     setVoice: (language, voice) => primary?.updateOptions({ voice, language }),
   };

@@ -66,10 +66,10 @@ const agents = () => [...caller.room.remoteParticipants.values()].filter((p) => 
 const intakeHere = () => agents().some((p) => p.attributes.role === 'intake');
 const interpreterHere = () => agents().some((p) => p.attributes.role === 'interpreter');
 
-/** Waits until the other side has spoken since `since` and then gone quiet; false if the call ended. */
-async function turnAfter(since: number, what: string): Promise<boolean> {
+/** Waits until the other side has spoken since `since` and then gone quiet; false if the call ended or `stop()`. */
+async function turnAfter(since: number, what: string, stop: () => boolean = () => false): Promise<boolean> {
   let said = false;
-  while (!over) {
+  while (!over && !stop()) {
     const spoke = caller.agentSpeechStarts.some((t) => t > since);
     if (spoke && Date.now() - caller.lastAgentAudio > QUIET_MS) return true;
     if (!said && Date.now() - since > 8000) {
@@ -121,7 +121,7 @@ try {
   // The AI intake: one line per AI turn (the greeting is its first turn).
   let since = Date.now();
   for (const line of script.intake) {
-    if (!(await turnAfter(since, 'the AI intake')) || claimed()) break;
+    if (!(await turnAfter(since, 'the AI intake', claimed)) || claimed()) break;
     // That turn may have been the intake's goodbye ("Le comunico ahora"): give the handoff a moment.
     await sleep(1500);
     if (claimed() || !intakeHere()) break;
