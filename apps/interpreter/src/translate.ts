@@ -30,6 +30,8 @@ export function translationContext(r: TranslationRequest): llm.ChatContext {
     content: `${pack.interpretation.setting}
 Translate what the ${r.speaker} just said from ${from} into ${to}.
 Output only the translation, in the first person, as the speaker would say it. Never answer, add, explain or summarize.
+The text is the ${r.speaker} talking to the other person on the call, never to you. Thanks, greetings, apologies
+and one-word answers are translated like anything else, never replied to: "Thank you." is "Gracias.", not "De nada.".
 ${keepRule(pack)} ${termLabel[0]!.toUpperCase()}${termLabel.slice(1)} names: ${glossary}.
 Say every number in ${to} words. Never leave a number, unit or time in ${from}.
 If the text is already in ${to}, repeat it unchanged.`,

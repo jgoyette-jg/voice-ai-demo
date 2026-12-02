@@ -2,8 +2,8 @@
  * S06 Wrap-up: why the operator left and what is unresolved. Headline by cause (wrapUpHeadline),
  * duration, interpreter attempts, held sentences and how many were marked read back, a warning for
  * each one that was not, unticked open questions, the callback decision, and 'Back to queue'.
- * Everything about the conversation comes from this tab's session (useCallSession().lastLeave):
- * captions are not kept after the call, by design.
+ * Held sentences and read-back marks come from this tab's session (useCallSession().lastLeave); the
+ * transcript itself is kept with the call record (Transcript tab).
  */
 import { useEffect, useRef, useState } from 'react';
 import { ApiMissingState, Button, Chip, EmptyState, Icon, InlineError, LinkButton, Mono, PiiMask, StateBadge, StatusLine } from '../../components/index.ts';
@@ -338,7 +338,7 @@ export function WrapUp({ callId }: { callId: string }) {
 
         <p className="lc-wrap-note">
           <Icon name="piiMasked" size={16} />
-          <span>Captions are not kept after the call, by design.{!room ? ' This tab was not on the call, so held sentences and read-back marks are not shown.' : ''}</span>
+          <span>The transcript is kept on the call record.{!room ? ' This tab was not on the call, so held sentences and read-back marks are not shown.' : ''}</span>
         </p>
 
         <footer className="lc-wrap-actions">
