@@ -104,20 +104,38 @@ try {
   await new AgentDispatchClient(http, key, secret).createDispatch(roomName, 'intake');
   log(`calling the clinic from ${roomName}`);
 
+  // When a person claimed the call: the moment the interpreter joined. Watched all along, so an
+  // early claim (the intake's "connecting you now" line, then the interpreter) is never mistaken for
+  // an intake turn, and the receptionist's first words are never mistaken for the intake's.
+  let handoffAt = 0;
+  const watch = setInterval(() => {
+    if (!handoffAt && interpreterHere()) handoffAt = Date.now();
+  }, 100);
+  const claimed = () => handoffAt > 0 || interpreterHere();
+
   // The AI intake: one line per AI turn (the greeting is its first turn).
   let since = Date.now();
   for (const line of script.intake) {
-    if (!(await turnAfter(since, 'the AI intake'))) break;
-    if (interpreterHere()) break; // already claimed: on to the receptionist
+    if (!(await turnAfter(since, 'the AI intake')) || claimed()) break;
+    // That turn may have been the intake's goodbye ("Le comunico ahora"): give the handoff a moment.
+    await sleep(1500);
+    if (claimed() || !intakeHere()) break;
     since = await caller.say(line);
   }
 
-  log('>>> waiting for you to claim the call in the desk (Queue)');
-  while (!over && !(interpreterHere() && !intakeHere())) await sleep(200);
+  if (!claimed()) log('>>> waiting for you to claim the call in the desk (Queue)');
+  while (!over && !claimed()) await sleep(100);
+  clearInterval(watch);
+  handoffAt ||= Date.now();
   log('>>> interpreter joined: go ahead and speak as the receptionist');
 
-  // The receptionist: each time you finish a turn, the next line.
-  since = Date.now();
+  // The intake may still be saying "Le comunico ahora" as the interpreter joins: count from when it left.
+  const leaveBy = Date.now() + 10_000;
+  while (!over && intakeHere() && Date.now() < leaveBy) await sleep(100);
+  const intakeGoneAt = Date.now();
+
+  // The receptionist: each time you finish a turn, the next line (counted from the handoff).
+  since = Math.max(handoffAt, intakeGoneAt - 100);
   for (const line of script.receptionist) {
     if (!(await turnAfter(since, 'the receptionist'))) break;
     since = await caller.say(line);
