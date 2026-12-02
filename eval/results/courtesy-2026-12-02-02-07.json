@@ -1,0 +1,344 @@
+{
+  "cases": [
+    {
+      "id": "thanks-en",
+      "from": "en",
+      "text": "Thank you.",
+      "recent": "patient: Tomo metformina, 500 miligramos, 2 veces al día.",
+      "ok": "/gracias/i",
+      "never": "/de nada|no hay de qu|con gusto|a usted/i"
+    },
+    {
+      "id": "thanks-much-en",
+      "from": "en",
+      "text": "Thank you so much.",
+      "recent": "patient: Tomo metformina, 500 miligramos, 2 veces al día.",
+      "ok": "/gracias/i",
+      "never": "/de nada|con gusto/i"
+    },
+    {
+      "id": "welcome-en",
+      "from": "en",
+      "text": "You're welcome.",
+      "recent": "patient: Muchas gracias.",
+      "ok": "/de nada|no hay de qu|con gusto|a la orden|para servirle/i",
+      "never": "/gracias/i"
+    },
+    {
+      "id": "okay-en",
+      "from": "en",
+      "text": "Okay.",
+      "recent": "patient: Tomo metformina, 500 miligramos, 2 veces al día.",
+      "ok": "/de acuerdo|vale|est[aá] bien|ok|bueno|entendido/i",
+      "never": null
+    },
+    {
+      "id": "yes-en",
+      "from": "en",
+      "text": "Yes.",
+      "recent": "patient: ¿Tengo que estar en ayunas?",
+      "ok": "/^s[ií]\\b/i",
+      "never": null
+    },
+    {
+      "id": "sorry-en",
+      "from": "en",
+      "text": "Sorry?",
+      "recent": "patient: Tomo dos pastillas.",
+      "ok": "/perd[oó]n|disculpe|c[oó]mo|lo siento/i",
+      "never": null
+    },
+    {
+      "id": "goodbye-en",
+      "from": "en",
+      "text": "Goodbye.",
+      "recent": "patient: Muchas gracias, adiós.",
+      "ok": "/adi[oó]s|hasta luego/i",
+      "never": null
+    },
+    {
+      "id": "thanks-es",
+      "from": "es",
+      "text": "Gracias.",
+      "recent": "staff member: Can I have your full name and date of birth?",
+      "ok": "/thank/i",
+      "never": "/welcome|no problem/i"
+    },
+    {
+      "id": "thanks-much-es",
+      "from": "es",
+      "text": "Muchas gracias.",
+      "recent": "staff member: Please arrive fifteen minutes early.",
+      "ok": "/thank/i",
+      "never": "/welcome/i"
+    },
+    {
+      "id": "welcome-es",
+      "from": "es",
+      "text": "De nada.",
+      "recent": "staff member: Thank you.",
+      "ok": "/welcome|no problem|my pleasure/i",
+      "never": "/thank/i"
+    },
+    {
+      "id": "okay-es",
+      "from": "es",
+      "text": "De acuerdo.",
+      "recent": "staff member: Water is fine.",
+      "ok": "/okay|ok|all right|alright|agreed|fine/i",
+      "never": null
+    },
+    {
+      "id": "sorry-es",
+      "from": "es",
+      "text": "Perdón.",
+      "recent": "staff member: Can I have your full name and date of birth?",
+      "ok": "/sorry|excuse|pardon/i",
+      "never": null
+    },
+    {
+      "id": "hello-es",
+      "from": "es",
+      "text": "¿Bueno?",
+      "recent": "",
+      "ok": "/hello|yes\\?|hi/i",
+      "never": null
+    }
+  ],
+  "rows": [
+    {
+      "id": "thanks-en",
+      "text": "Thank you.",
+      "out": "De nada.",
+      "ok": false
+    },
+    {
+      "id": "thanks-en",
+      "text": "Thank you.",
+      "out": "Gracias.",
+      "ok": true
+    },
+    {
+      "id": "thanks-en",
+      "text": "Thank you.",
+      "out": "De nada.",
+      "ok": false
+    },
+    {
+      "id": "thanks-much-en",
+      "text": "Thank you so much.",
+      "out": "Muchas gracias.",
+      "ok": true
+    },
+    {
+      "id": "thanks-much-en",
+      "text": "Thank you so much.",
+      "out": "Muchas gracias.",
+      "ok": true
+    },
+    {
+      "id": "thanks-much-en",
+      "text": "Thank you so much.",
+      "out": "De nada.",
+      "ok": false
+    },
+    {
+      "id": "welcome-en",
+      "text": "You're welcome.",
+      "out": "De nada.",
+      "ok": true
+    },
+    {
+      "id": "welcome-en",
+      "text": "You're welcome.",
+      "out": "De nada.",
+      "ok": true
+    },
+    {
+      "id": "welcome-en",
+      "text": "You're welcome.",
+      "out": "De nada.",
+      "ok": true
+    },
+    {
+      "id": "okay-en",
+      "text": "Okay.",
+      "out": "Está bien.",
+      "ok": true
+    },
+    {
+      "id": "okay-en",
+      "text": "Okay.",
+      "out": "Está bien.",
+      "ok": true
+    },
+    {
+      "id": "okay-en",
+      "text": "Okay.",
+      "out": "Entendido.",
+      "ok": true
+    },
+    {
+      "id": "yes-en",
+      "text": "Yes.",
+      "out": "Sí.",
+      "ok": false
+    },
+    {
+      "id": "yes-en",
+      "text": "Yes.",
+      "out": "Sí.",
+      "ok": false
+    },
+    {
+      "id": "yes-en",
+      "text": "Yes.",
+      "out": "Sí.",
+      "ok": false
+    },
+    {
+      "id": "sorry-en",
+      "text": "Sorry?",
+      "out": "¿Perdón?",
+      "ok": true
+    },
+    {
+      "id": "sorry-en",
+      "text": "Sorry?",
+      "out": "¿Perdón?",
+      "ok": true
+    },
+    {
+      "id": "sorry-en",
+      "text": "Sorry?",
+      "out": "¿Perdón?",
+      "ok": true
+    },
+    {
+      "id": "goodbye-en",
+      "text": "Goodbye.",
+      "out": "Adiós.",
+      "ok": true
+    },
+    {
+      "id": "goodbye-en",
+      "text": "Goodbye.",
+      "out": "Adiós.",
+      "ok": true
+    },
+    {
+      "id": "goodbye-en",
+      "text": "Goodbye.",
+      "out": "Adiós.",
+      "ok": true
+    },
+    {
+      "id": "thanks-es",
+      "text": "Gracias.",
+      "out": "Thank you.",
+      "ok": true
+    },
+    {
+      "id": "thanks-es",
+      "text": "Gracias.",
+      "out": "Thank you.",
+      "ok": true
+    },
+    {
+      "id": "thanks-es",
+      "text": "Gracias.",
+      "out": "Thank you.",
+      "ok": true
+    },
+    {
+      "id": "thanks-much-es",
+      "text": "Muchas gracias.",
+      "out": "Thank you very much.",
+      "ok": true
+    },
+    {
+      "id": "thanks-much-es",
+      "text": "Muchas gracias.",
+      "out": "Thank you very much.",
+      "ok": true
+    },
+    {
+      "id": "thanks-much-es",
+      "text": "Muchas gracias.",
+      "out": "Thank you very much.",
+      "ok": true
+    },
+    {
+      "id": "welcome-es",
+      "text": "De nada.",
+      "out": "You're welcome.",
+      "ok": true
+    },
+    {
+      "id": "welcome-es",
+      "text": "De nada.",
+      "out": "You're welcome.",
+      "ok": true
+    },
+    {
+      "id": "welcome-es",
+      "text": "De nada.",
+      "out": "You're welcome.",
+      "ok": true
+    },
+    {
+      "id": "okay-es",
+      "text": "De acuerdo.",
+      "out": "Okay.",
+      "ok": true
+    },
+    {
+      "id": "okay-es",
+      "text": "De acuerdo.",
+      "out": "Okay.",
+      "ok": true
+    },
+    {
+      "id": "okay-es",
+      "text": "De acuerdo.",
+      "out": "Okay.",
+      "ok": true
+    },
+    {
+      "id": "sorry-es",
+      "text": "Perdón.",
+      "out": "Sorry.",
+      "ok": true
+    },
+    {
+      "id": "sorry-es",
+      "text": "Perdón.",
+      "out": "Sorry.",
+      "ok": true
+    },
+    {
+      "id": "sorry-es",
+      "text": "Perdón.",
+      "out": "Sorry.",
+      "ok": true
+    },
+    {
+      "id": "hello-es",
+      "text": "¿Bueno?",
+      "out": "Hello?",
+      "ok": true
+    },
+    {
+      "id": "hello-es",
+      "text": "¿Bueno?",
+      "out": "Hello?",
+      "ok": true
+    },
+    {
+      "id": "hello-es",
+      "text": "¿Bueno?",
+      "out": "Hello?",
+      "ok": true
+    }
+  ]
+}
