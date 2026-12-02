@@ -67,7 +67,7 @@ The live call measured p50 1.7 s and p95 2.9 s across all of these, from a lapto
 checked. Each item is proven by `eval/sim/interpret.ts` before and after (stage timings) and
 `pnpm eval:interp` (critical errors stay at 0 of 24 on clean audio).
 
-### L1. Translate during the commit wait
+### L1. Translate during the commit wait (done 2026-12-02)
 
 - When a final transcript arrives without end punctuation, start the translation and the voice at once,
   and buffer the audio without playing it.
@@ -76,6 +76,17 @@ checked. Each item is proven by `eval/sim/interpret.ts` before and after (stage 
 - Guarded sentences run the guard on the draft too; a draft that fails is never voiced.
 - **Done when:** an unpunctuated sentence's `llm` and `tts` stages overlap its `commit` stage, saving about
   300 ms; LLM requests per sentence are reported, so the extra cost is visible.
+- **Result.** Built in `cascade.ts` (`drafts`, on by default; `INTERP_DRAFTS=0` turns it off). A draft's
+  captions, guard report and conversation context are held and released only when it is adopted, so a
+  sentence that was never committed is never shown, logged or given to the translator. Unpunctuated
+  sentences through the real model and voice (`eval/interp/drafts.ts`, n=18 each): final transcript to
+  first translated audio p50 1459 ms off, 740 ms on (p90 1598 / 1179 ms): 719 ms saved, more than
+  estimated because the model's first token took about 500 ms, not 145–220 ms. With drafts on most such
+  sentences play the moment they commit (`llm 0, tts 0`). `pnpm eval:call`: 3 of 3 pass both ways; only
+  2 of 19 sentences were unpunctuated there, so the call totals barely move. Cost: 23 LLM requests for
+  19 sentences against 19 (+21%): a draft of a sentence's first piece is paid for again when the rest
+  arrives. Each sentence's `requests` and `drafted` go with its stage timings. `pnpm eval:interp`: 0
+  critical errors of 24 on clean audio, as before.
 
 ### L2. A smarter end of sentence
 

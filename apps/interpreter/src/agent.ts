@@ -224,7 +224,7 @@ export default defineAgent({
         otel.recordStages(t);
         sendMetric({ type: 'stages', ...t });
         if (callId) void desk?.stages(callId, t);
-        console.log(`sentence ${t.direction}: total ${Math.round(t.total)} ms (stt ${Math.round(t.stt)}, commit ${Math.round(t.commit)}, llm ${Math.round(t.llm)}, tts ${Math.round(t.tts)}, queue ${Math.round(t.queue)})`);
+        console.log(`sentence ${t.direction}: total ${Math.round(t.total)} ms (stt ${Math.round(t.stt)}, commit ${Math.round(t.commit)}, llm ${Math.round(t.llm)}, tts ${Math.round(t.tts)}, queue ${Math.round(t.queue)}; ${t.requests} LLM request(s)${t.drafted ? ', drafted' : ''})`);
       };
       const onGuard = (g: { direction: string; voiced: boolean; retried: boolean; reasons: string[] }) => {
         otel.recordGuard(g);
@@ -243,6 +243,8 @@ export default defineAgent({
         attempt,
         onGuardReport: sendGuard,
         onPlayback: sendPlayback,
+        // L1: translate while waiting to commit an unpunctuated sentence (INTERP_DRAFTS=0 turns it off).
+        drafts: process.env.INTERP_DRAFTS !== '0',
         onLanguage: () => sendSession(),
         traceContext: jobTrace,
       };

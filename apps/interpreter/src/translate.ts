@@ -43,9 +43,17 @@ If the text is already in ${to}, repeat it unchanged.`,
 }
 
 /** The whole translation at once. Used when the guard must see all of it before anything is spoken. */
-export async function translateOnce(model: llm.LLM, r: TranslationRequest): Promise<string> {
+/** `signal`: abort closes the model's stream (a cancelled draft, cascade.ts); what came back so far is returned. */
+export async function translateOnce(model: llm.LLM, r: TranslationRequest, signal?: AbortSignal): Promise<string> {
   let out = '';
-  for await (const chunk of model.chat({ chatCtx: translationContext(r) })) out += chunk.delta?.content ?? '';
+  const stream = model.chat({ chatCtx: translationContext(r) });
+  const close = () => stream.close();
+  signal?.addEventListener('abort', close, { once: true });
+  try {
+    for await (const chunk of stream) out += chunk.delta?.content ?? '';
+  } finally {
+    signal?.removeEventListener('abort', close);
+  }
   return out.trim();
 }
 

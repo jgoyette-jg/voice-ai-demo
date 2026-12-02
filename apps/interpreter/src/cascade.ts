@@ -126,6 +126,10 @@ export interface StageTimes {
   queue: number;
   /** End of speech to the listener's first translated audio: what the listener experiences. */
   total: number;
+  /** LLM requests made for this sentence, cancelled drafts and guard retries included. */
+  requests: number;
+  /** 1 when the audio played was a draft started before the commit (L1), else 0. */
+  drafted: number;
 }
 
 export interface Direction {
@@ -154,6 +158,11 @@ export interface CascadeDeps {
   onGuard?: (g: { direction: string; voiced: boolean; retried: boolean; reasons: string[] }) => void;
   /** How long to wait after a final transcript without end punctuation before treating it as a sentence. */
   commitAfterMs?: number;
+  /**
+   * Translate and voice a sentence without end punctuation while waiting to commit it, holding the
+   * audio until it commits unchanged (docs/prd.md, L1). Default on; INTERP_DRAFTS=0 turns it off.
+   */
+  drafts?: boolean;
   /** This interpreter's attempt, for caption ids. */
   attempt?: number;
   /** Every guard decision, structured, for the operator's 'guard' topic. */
@@ -168,6 +177,43 @@ interface Job {
   id: string;
   audio: AsyncIterable<AudioFrame>;
   stamps: { speechEnd: number; final: number; commit: number; firstToken?: number; firstAudio?: number };
+  requests: number;
+  drafted: boolean;
+}
+
+/**
+ * Where a translation's side effects go: captions, guard reports, the conversation's context. Live, each
+ * runs at once. Held (a draft), they wait: released in order if the draft is adopted, dropped if it is
+ * cancelled, so a sentence that was never committed is never captioned, logged or remembered.
+ */
+export class Effects {
+  private queue: Array<() => void> | undefined;
+  constructor(held: boolean) {
+    if (held) this.queue = [];
+  }
+  run = (effect: () => void): void => {
+    if (this.queue) this.queue.push(effect);
+    else effect();
+  };
+  /** Runs what was held, in order, and everything after at once. */
+  release(): void {
+    const q = this.queue ?? [];
+    this.queue = undefined;
+    for (const e of q) e();
+  }
+}
+
+/** A translation started before its sentence committed (L1). */
+interface Draft {
+  text: string;
+  from: Lang;
+  to: Lang;
+  id: string;
+  stamps: Job['stamps'];
+  audio: AsyncIterable<AudioFrame>;
+  effects: Effects;
+  abort: AbortController;
+  requests: { n: number };
 }
 
 let nextId = 1;
@@ -265,18 +311,48 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
     let pendingFinalAt = 0;
     // A sentence without end punctuation waits for quiet; partials mean the speaker is still going.
     const quiet = new SentenceTimer(() => commit(), deps.commitAfterMs ?? 700, 4000, undefined, () => voice.active());
+    // L1: the translation of the words heard so far, started while waiting to commit them.
+    let draft: Draft | undefined;
+    // LLM requests of drafts cancelled since the last commit: the next sentence's cost.
+    let wasted = 0;
+    const cancelDraft = () => {
+      if (!draft) return;
+      draft.abort.abort();
+      wasted += draft.requests.n;
+      draft = undefined;
+    };
+    const startDraft = (text: string) => {
+      cancelDraft();
+      const from = dir.from() ?? langs.staff;
+      const to = dir.to() ?? langs.staff;
+      const id = captionId(attempt, nextId++);
+      const stamps: Job['stamps'] = { speechEnd: pendingEnd, final: pendingFinalAt, commit: Number.NaN };
+      const d: Draft = { text, from, to, id, stamps, effects: new Effects(true), abort: new AbortController(), requests: { n: 0 }, audio: undefined as never };
+      d.audio = translate(text, id, stamps, { from, to, effects: d.effects, signal: d.abort.signal, requests: d.requests });
+      draft = d;
+    };
     const commit = () => {
       quiet.cancel();
       const text = pending.trim();
       act?.set(`${dir.speaker}:heard`, false);
-      if (!text) return;
+      if (!text) return cancelDraft();
       pending = '';
-      const id = captionId(attempt, nextId++);
       const voice = pendingVoice;
       pendingVoice = undefined;
-      const stamps: Job['stamps'] = { speechEnd: pendingEnd, final: pendingFinalAt, commit: performance.now() };
+      const now = performance.now();
+      // The draft is used only if it translated exactly these words, between the same languages.
+      const d = draft && draft.text === text && draft.from === (dir.from() ?? langs.staff) && draft.to === (dir.to() ?? langs.staff) ? draft : undefined;
+      if (d) draft = undefined;
+      else cancelDraft();
+      const id = d?.id ?? captionId(attempt, nextId++);
+      const stamps: Job['stamps'] = d ? Object.assign(d.stamps, { speechEnd: pendingEnd, final: pendingFinalAt, commit: now }) : { speechEnd: pendingEnd, final: pendingFinalAt, commit: now };
       deps.onCaption({ speaker: dir.speaker, kind: 'source', language: dir.from() ?? 'und', text, id, ...(voice ? { voice } : {}) });
-      enqueue({ id, stamps, audio: translate(text, id, stamps) });
+      const requests = d?.requests ?? { n: 0 };
+      const audio = d ? d.audio : translate(text, id, stamps, { requests });
+      d?.effects.release(); // its captions and guard report now, after the source line
+      const before = wasted;
+      wasted = 0;
+      enqueue({ id, stamps, audio, drafted: !!d, get requests() { return before + requests.n; } });
     };
 
     void (async () => {
@@ -298,7 +374,13 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
           if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
-          else quiet.piece(hangsOn(pending, dir.from()));
+          else {
+            const hangs = hangsOn(pending, dir.from());
+            quiet.piece(hangs);
+            // A sentence left on "setenta y" will almost surely go on: no draft for it.
+            if (deps.drafts !== false && !hangs) startDraft(pending.trim());
+            else cancelDraft();
+          }
         }
       }
     })().catch(() => {});
@@ -312,26 +394,45 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       return r.push(f);
     }
 
-    /** Starts translating now; the audio is buffered until it is this sentence's turn to play. */
-    function translate(text: string, id: string, stamps: Job['stamps']): AsyncIterable<AudioFrame> {
+    /**
+     * Starts translating now; the audio is buffered until it is this sentence's turn to play. A draft
+     * passes held effects and a signal: aborting it closes the LLM and voice streams.
+     */
+    function translate(
+      text: string,
+      id: string,
+      stamps: Job['stamps'],
+      o: { from?: Lang; to?: Lang; effects?: Effects; signal?: AbortSignal; requests: { n: number } },
+    ): AsyncIterable<AudioFrame> {
       const ch = channel<AudioFrame>();
-      void produce(text, id, stamps, ch).catch(() => {}).finally(() => ch.close());
+      void produce(text, id, stamps, ch, o).catch(() => {}).finally(() => ch.close());
       return ch;
     }
 
-    async function produce(text: string, id: string, stamps: Job['stamps'], ch: Channel<AudioFrame>): Promise<void> {
-      const from = dir.from() ?? langs.staff;
-      const to = dir.to() ?? langs.staff;
+    async function produce(
+      text: string,
+      id: string,
+      stamps: Job['stamps'],
+      ch: Channel<AudioFrame>,
+      o: { from?: Lang; to?: Lang; effects?: Effects; signal?: AbortSignal; requests: { n: number } },
+    ): Promise<void> {
+      const from = o.from ?? dir.from() ?? langs.staff;
+      const to = o.to ?? dir.to() ?? langs.staff;
+      const fx = (o.effects ?? new Effects(false)).run;
+      const signal = o.signal;
+      /** Closes a voice stream when the draft is cancelled. */
+      const closeOnAbort = (out: { close(): void }) => signal?.addEventListener('abort', () => out.close(), { once: true });
       if (from === to) {
         // Same language both sides (for example an English caller detected late): re-speak, never drop.
-        deps.conversation.add(dir.speaker, text);
+        fx(() => deps.conversation.add(dir.speaker, text));
         const tts = deps.tts(to);
         const out = tts.stream();
+        closeOnAbort(out);
         out.pushText(text);
         out.flush();
         out.endInput();
         stamps.firstToken = performance.now();
-        deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text, id });
+        fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text, id }));
         try {
           for await (const ev of out) {
             if (typeof ev === 'symbol') continue;
@@ -352,34 +453,40 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         pack,
         recent: deps.conversation.recent(),
       };
-      deps.conversation.add(dir.speaker, text);
+      fx(() => deps.conversation.add(dir.speaker, text));
       const parent = deps.traceContext ?? otelContext.active();
-      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', context: parent, attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker } });
+      const span = telemetry.tracer.startSpan({ name: 'interpret_sentence', context: parent, attributes: { 'interp.direction': `${from}->${to}`, 'interp.speaker': dir.speaker, 'interp.draft': !!signal } });
+      signal?.addEventListener('abort', () => span.setAttribute('interp.draft_cancelled', true), { once: true });
       // Everything below runs in the sentence's span, so the SDK's LLM and voice spans nest inside it.
       return otelContext.with(trace.setSpan(parent, span), async () => {
 
         if (needsGuard(text, from, pack)) {
           // Numbers, doses or medications: the whole translation is checked before a word of it is spoken.
           span.setAttribute('interp.guarded', true);
-          const verdict = await guardedTranslate((r) => translateOnce(deps.llm, r), request).finally(() => (stamps.firstToken ??= performance.now()));
-          deps.onGuard?.({ direction: dir.speaker, voiced: verdict.voice, retried: verdict.voice && verdict.retried, reasons: verdict.voice ? [] : verdict.reasons });
-          report(
-            id,
-            verdict.voice ? (verdict.retried ? 'retried' : 'voiced') : verdict.empty ? 'empty' : 'held',
-            'before',
-            reasonsOf(verdict.found),
+          // A draft is guarded exactly like a committed sentence: one that fails is never voiced.
+          const verdict = await guardedTranslate((r) => (o.requests.n++, translateOnce(deps.llm, r, signal)), request).finally(() => (stamps.firstToken ??= performance.now()));
+          if (signal?.aborted) return span.end(); // cancelled: its verdict is about words that changed
+          fx(() => deps.onGuard?.({ direction: dir.speaker, voiced: verdict.voice, retried: verdict.voice && verdict.retried, reasons: verdict.voice ? [] : verdict.reasons }));
+          fx(() =>
+            report(
+              id,
+              verdict.voice ? (verdict.retried ? 'retried' : 'voiced') : verdict.empty ? 'empty' : 'held',
+              'before',
+              reasonsOf(verdict.found),
+            ),
           );
           if (!verdict.voice) {
             span.setAttribute('interp.blocked', true);
             span.end();
-            deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: `Not spoken: ${verdict.reasons.join('; ')}. Ask them to repeat it, or read it back.`, id });
+            fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: `Not spoken: ${verdict.reasons.join('; ')}. Ask them to repeat it, or read it back.`, id }));
             return;
           }
-          deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: verdict.text, id });
-          if (verdict.advisory.length) deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: verdict.advisory.join('; '), id });
-          deps.conversation.add(`${dir.speaker} (translated)`, verdict.text);
+          fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: verdict.text, id }));
+          if (verdict.advisory.length) fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: verdict.advisory.join('; '), id }));
+          fx(() => deps.conversation.add(`${dir.speaker} (translated)`, verdict.text));
           const tts = deps.tts(to);
           const out = tts.stream();
+          closeOnAbort(out);
           out.pushText(verdict.text);
           out.flush();
           out.endInput();
@@ -400,10 +507,14 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         const ctx = translationContext(request);
         const tts = deps.tts(to);
         const out = tts.stream();
+        closeOnAbort(out);
         let translation = '';
+        o.requests.n++;
+        const reply = deps.llm.chat({ chatCtx: ctx });
+        signal?.addEventListener('abort', () => reply.close(), { once: true });
         void (async () => {
           try {
-            for await (const chunk of deps.llm.chat({ chatCtx: ctx })) {
+            for await (const chunk of reply) {
               const d = chunk.delta?.content;
               if (!d) continue;
               stamps.firstToken ??= performance.now();
@@ -411,18 +522,21 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
               out.pushText(d);
             }
           } finally {
-            out.flush();
-            out.endInput();
-            if (!translation.trim()) {
-              deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id });
-              report(id, 'empty', null);
-            } else deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id });
-            const added = invented(text, from, translation, to, pack);
-            if (added.length) {
-              deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id });
-              report(id, 'voiced', 'after', reasonsOf(inventedFindings(text, from, translation, to, pack)));
+            if (!signal?.aborted) {
+              out.flush();
+              out.endInput();
+              if (!translation.trim()) {
+                fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'blocked', language: to, text: 'Not spoken: no translation came back. Ask them to repeat it.', id }));
+                fx(() => report(id, 'empty', null));
+              } else fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'translation', language: to, text: translation.trim(), id }));
+              const added = invented(text, from, translation, to, pack);
+              if (added.length) {
+                fx(() => deps.onCaption({ speaker: dir.speaker, kind: 'flag', language: to, text: added.join('; '), id }));
+                fx(() => report(id, 'voiced', 'after', reasonsOf(inventedFindings(text, from, translation, to, pack))));
+              }
+              const said = translation.trim();
+              fx(() => deps.conversation.add(`${dir.speaker} (translated)`, said));
             }
-            deps.conversation.add(`${dir.speaker} (translated)`, translation.trim());
           }
         })().catch(() => {});
 
@@ -460,14 +574,19 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
               deps.onPlayback?.({ captionId: job.id, phase: 'playing' });
               const s = job.stamps;
               const playing = performance.now();
+              // A draft's first token and audio may come before the commit: that overlap is the saving,
+              // and those stages count from the commit, so they are 0 rather than negative.
+              const token = Math.max(s.firstToken ?? playing, s.commit);
               deps.onStages({
                 direction: `${dir.speaker}`,
                 stt: s.final - s.speechEnd,
                 commit: s.commit - s.final,
-                llm: (s.firstToken ?? playing) - s.commit,
-                tts: (s.firstAudio ?? playing) - (s.firstToken ?? s.commit),
-                queue: playing - (s.firstAudio ?? playing),
+                llm: token - s.commit,
+                tts: Math.max(s.firstAudio ?? playing, token) - token,
+                queue: playing - Math.max(s.firstAudio ?? playing, s.commit),
                 total: playing - s.speechEnd,
+                requests: job.requests,
+                drafted: job.drafted ? 1 : 0,
               });
             }
             yield frame;
@@ -481,6 +600,7 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       }
     } finally {
       quiet.cancel();
+      cancelDraft();
       await stt.close().catch(() => {});
     }
   };

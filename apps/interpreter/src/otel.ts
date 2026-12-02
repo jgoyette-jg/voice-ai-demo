@@ -26,6 +26,9 @@ class CallAttributes implements SpanProcessor {
   }
 }
 
+/** StageTimes fields that are not durations. */
+const NOT_MS = new Set(['direction', 'requests', 'drafted']);
+
 type Telemetry = { recordStages: (t: StageTimes) => void; recordGuard: (g: GuardOutcome) => void; shutdown: () => Promise<void> };
 let current: Telemetry | undefined;
 
@@ -96,7 +99,7 @@ function setUp(service: string): Telemetry {
     },
     recordStages(t: StageTimes) {
       for (const [name, ms] of Object.entries(t)) {
-        if (name !== 'direction' && typeof ms === 'number' && Number.isFinite(ms)) stage.record(ms, { stage: name, direction: t.direction });
+        if (!NOT_MS.has(name) && typeof ms === 'number' && Number.isFinite(ms)) stage.record(ms, { stage: name, direction: t.direction });
       }
     },
     // Flush, never shut down: the SDK's own job_shutdown and job_entrypoint spans end after the job's
