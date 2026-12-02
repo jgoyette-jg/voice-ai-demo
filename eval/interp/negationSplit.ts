@@ -10,14 +10,14 @@
  * Each cut is labelled with what the commit rule does there (cascade.ts, endsOpen):
  *   open:  the first piece does not read as finished, or has a negation; it waits the full 700 ms.
  *   early: it reads as finished, so with L2 it may be committed after the shorter pause.
- *   hang:  it ends on a connector or a negation; it waits for the rest, up to the 4 s cap.
+ *   hang:  it ends on a connector (waits up to the 4 s cap) or a negation (waits 1.5 s of quiet).
  * What matters is the early cuts: those are the ones a shorter wait makes more likely. A failing open
  * cut can already happen today, after a 700 ms pause, and is reported but not counted against L2.
  */
 import { initializeLogger, llm as llmNs } from '@livekit/agents';
 import { BUILT_IN } from '@desk/packs';
 import type { Lang } from '@desk/domain';
-import { Conversation, hangsOn, readsComplete } from '../../apps/interpreter/src/cascade.ts';
+import { Conversation, endsNegated, hangsOn, readsComplete } from '../../apps/interpreter/src/cascade.ts';
 import { makeLLM } from '../../apps/interpreter/src/models.ts';
 import { translateOnce } from '../../apps/interpreter/src/translate.ts';
 
@@ -142,7 +142,7 @@ for (let r = 0; r < ROUNDS; r++) {
       tasks.push(async () => {
         const heard = await translatePieces([a, b], s.lang, to);
         const v = await judged(s.text, heard);
-        rows.push({ id: s.id, cut: `${a} | ${b}`, rule: hangsOn(a, s.lang) ? 'hang' : readsComplete(a, s.lang) ? 'early' : 'open', ok: v.ok, heard, why: v.why });
+        rows.push({ id: s.id, cut: `${a} | ${b}`, rule: hangsOn(a, s.lang) || endsNegated(a, s.lang) ? 'hang' : readsComplete(a, s.lang) ? 'early' : 'open', ok: v.ok, heard, why: v.why });
       });
     }
   }

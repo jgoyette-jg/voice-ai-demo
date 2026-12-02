@@ -25,6 +25,8 @@ export class SentenceTimer {
     private readonly busy: () => boolean = () => false,
     /** L2: the shorter spell for a piece that reads as a finished sentence (cascade.ts, readsComplete). */
     private readonly completeMs = quietMs,
+    /** The longer spell for a piece ending on a negation, whose verb is probably coming (cascade.ts, endsNegated). */
+    private readonly negatedMs = Math.max(quietMs, 1500),
   ) {
     this.spell = quietMs;
   }
@@ -35,11 +37,12 @@ export class SentenceTimer {
   /**
    * A finished piece without end punctuation: wait for quiet. `hanging`: it ends on a connector
    * ("setenta y", "two point"), so the rest is surely coming: wait for it, up to the cap. `complete`:
-   * it reads as a finished sentence, so a shorter quiet spell is enough.
+   * it reads as a finished sentence, so a shorter quiet spell is enough. `negated`: it ends on "no", so
+   * a longer spell (1.5 s), short of the cap.
    */
-  piece(kind: 'hanging' | 'open' | 'complete' = 'open'): void {
+  piece(kind: 'hanging' | 'negated' | 'open' | 'complete' = 'open'): void {
     if (!this.timer) this.since = this.now();
-    this.spell = kind === 'complete' ? Math.min(this.completeMs, this.quietMs) : this.quietMs;
+    this.spell = kind === 'complete' ? Math.min(this.completeMs, this.quietMs) : kind === 'negated' ? this.negatedMs : this.quietMs;
     this.arm(kind === 'hanging');
   }
 

@@ -218,3 +218,22 @@ it('a sentence that ended with punctuation is not continued', async () => {
   await sleep(300);
   expect(c.model.told[1]).not.toMatch(/paused in the middle/);
 });
+
+it('a negation waits for its verb, and a bare "no" is still voiced after about 1.5 s', async () => {
+  const c = start();
+  c.stt.final('I do not');
+  await sleep(600); // past the usual quiet spell: still waiting for the verb
+  expect(c.model.asked).toEqual([]); // no draft of a lone negation either
+  c.stt.final('want the morning slot.');
+  await sleep(200);
+  expect(c.model.asked).toEqual(['I do not want the morning slot.']); // one sentence, negation and verb together
+
+  const d = start();
+  const at = performance.now();
+  d.stt.final("I don't");
+  await sleep(1400);
+  expect(d.heard).toEqual([]);
+  await sleep(400);
+  expect(d.heard).toHaveLength(1);
+  expect(d.heard[0]! - at).toBeLessThan(1800); // not the 4 s cap
+}, 10_000);

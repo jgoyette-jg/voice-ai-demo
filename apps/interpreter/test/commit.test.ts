@@ -137,12 +137,29 @@ it('knows which endings hang', async () => {
   expect(hangsOn('Tomo 500 miligramos,', 'es')).toBe(false); // a comma: the usual wait
   expect(hangsOn('Tomo 500 miligramos', 'es')).toBe(false);
   expect(hangsOn('setenta y', undefined)).toBe(true); // language not known yet: any language's list
-  // A negation waits for its verb: "Ya no | tomo la warfarina" came out "Not anymore. / I take warfarin."
-  expect(hangsOn('Ya no', 'es')).toBe(true);
-  expect(hangsOn('No, no', 'es')).toBe(true);
-  expect(hangsOn("You don't", 'en')).toBe(true);
-  expect(hangsOn('Never', 'en')).toBe(true);
-  expect(hangsOn('No.', 'es')).toBe(false); // an answer, punctuated
+  expect(hangsOn('Ya no', 'es')).toBe(false); // a negation is not a cut number: endsNegated, below
+});
+
+it('knows which pieces end on a negation', async () => {
+  const { endsNegated } = await import('../src/cascade.ts');
+  // "Ya no | tomo la warfarina" came out "Not anymore. / I take warfarin."
+  expect(endsNegated('Ya no', 'es')).toBe(true);
+  expect(endsNegated('No, no', 'es')).toBe(true);
+  expect(endsNegated("You don't", 'en')).toBe(true);
+  expect(endsNegated('Never', 'en')).toBe(true);
+  expect(endsNegated('No.', 'es')).toBe(false); // an answer, punctuated
+  expect(endsNegated('Tomo la pastilla', 'es')).toBe(false);
+});
+
+it('a piece ending on a negation waits 1.5 s for its verb, not the 4 s cap: a plain "no" is not left in silence', () => {
+  const fired: number[] = [];
+  const t = new SentenceTimer(() => fired.push(Date.now()), 700, 4000, () => Date.now(), () => false, 300);
+  const start = Date.now();
+  t.piece('negated');
+  vi.advanceTimersByTime(1499);
+  expect(fired).toEqual([]); // "tengo alergia a la penicilina" would arrive here and join it
+  vi.advanceTimersByTime(1);
+  expect(fired).toEqual([start + 1500]);
 });
 
 describe('L2: a piece that reads as a finished sentence commits after a shorter pause', () => {

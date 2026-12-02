@@ -265,15 +265,23 @@ function channel<T>(): Channel<T> {
  * committed from final transcripts, translated with the recent conversation as context, and spoken in
  * order. A sentence that arrives while another is playing waits; nothing is dropped.
  */
-/**
- * The text ends on a word nothing finished ends on ("setenta y", "two point", "doce de"), or on a
- * negation ("Ya no", "You don't"): the rest is surely coming, and a negation translated apart from its
- * verb came out flipped ("Ya no | tomo la warfarina" as "Not anymore. / I take warfarin.").
- */
+/** The text ends on a word nothing finished ends on ("setenta y", "two point", "doce de"): a number cut in half. */
 export function hangsOn(text: string, lang: Lang | undefined): boolean {
   const last = fold(text.trim()).match(/[\p{L}']+$/u)?.[0];
   if (!last || /[.,;:?!]$/.test(text.trim())) return false;
-  return (lang ? [lang] : LANGS).some((l) => (LANGUAGES[l].connectors as readonly string[]).includes(last) || LANGUAGES[l].negation.test(last));
+  return (lang ? [lang] : LANGS).some((l) => (LANGUAGES[l].connectors as readonly string[]).includes(last));
+}
+
+/**
+ * The text ends on a negation without end punctuation ("Ya no", "You don't"): its verb is probably
+ * coming, and a negation translated apart from its verb came out flipped ("Ya no | tomo la warfarina"
+ * as "Not anymore. / I take warfarin."). It waits longer for the rest (NEGATED_MS), but not to the 4 s
+ * cap: a caller's plain "no" without the recognizer's period must not leave the operator in silence.
+ */
+export function endsNegated(text: string, lang: Lang | undefined): boolean {
+  const last = fold(text.trim()).match(/[\p{L}']+$/u)?.[0];
+  if (!last || /[.,;:?!]$/.test(text.trim())) return false;
+  return (lang ? [lang] : LANGS).some((l) => LANGUAGES[l].negation.test(last));
 }
 
 /**
@@ -285,7 +293,7 @@ export function hangsOn(text: string, lang: Lang | undefined): boolean {
 export function endsOpen(text: string, lang: Lang | undefined): boolean {
   const t = text.trim();
   if (/[.?!]["')\]]?$/.test(t)) return false;
-  if (hangsOn(t, lang) || /[,;:]$/.test(t)) return true;
+  if (hangsOn(t, lang) || endsNegated(t, lang) || /[,;:]$/.test(t)) return true;
   const words = fold(t).match(/[\p{L}']+|\d+(?:[.,]\d+)*/gu) ?? [];
   const last = words.at(-1);
   if (!last) return true;
@@ -435,10 +443,10 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           pendingFinalAt = performance.now();
           if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
           else {
-            const hangs = hangsOn(pending, dir.from());
-            quiet.piece(hangs ? 'hanging' : readsComplete(pending, dir.from()) ? 'complete' : 'open');
-            // A sentence left on "setenta y" will almost surely go on: no draft for it.
-            if (deps.drafts !== false && !hangs) startDraft(pending.trim());
+            const kind = hangsOn(pending, dir.from()) ? 'hanging' : endsNegated(pending, dir.from()) ? 'negated' : readsComplete(pending, dir.from()) ? 'complete' : 'open';
+            quiet.piece(kind);
+            // A sentence left on "setenta y" or "ya no" will almost surely go on: no draft for it.
+            if (deps.drafts !== false && kind !== 'hanging' && kind !== 'negated') startDraft(pending.trim());
             else cancelDraft();
           }
         }

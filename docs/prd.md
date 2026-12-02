@@ -115,13 +115,17 @@ about 300 ms (each sentence's final arrives about 0.3 s later); and committing s
   penicilina" became "No, I don't have any. / I have a penicillin allergy." "Ya no | tomo la warfarina"
   became "Not anymore. / I take warfarin." 37 of 289 such cuts failed.
 - **Fixes:**
-  - A piece that ends on a negation ("Ya no", "You don't") now waits for its verb, like "setenta y" (`hangsOn`, up to the 4 s cap).
+  - A piece that ends on a negation ("Ya no", "You don't") now waits 1.5 s of quiet for its verb
+    (`endsNegated`), not 700 ms. First built with the 4 s cap used for "setenta y"; cut to 1.5 s because a
+    caller's plain "no" without the recognizer's period would have left the operator 4 s in silence. A
+    verb that is coming arrives within about a second.
   - A piece that follows one committed without end punctuation, within 5 s, is translated as the rest of that
     sentence. The translator is told the earlier words and that a negation at its start is not a reply
     (`TranslationRequest.continues`).
-  - After both fixes, cuts the rule allows: 46/46 kept the negation (early), 220/233 (full wait). Cuts right
-    after a bare negation still fail 21 of 56; those pieces now wait for the rest, so such a cut needs a 4 s
-    pause.
+  - After both fixes, cuts the rule allows: 46/46 kept the negation (early), 220/233 (full wait). A rerun
+    gave 44/46 early: both failures were "Your results came | back normal", heard as "returned to normal",
+    a phrasal verb split, the negation intact. Cuts right after a bare negation still fail 21 of 56; those
+    pieces now wait 1.5 s of quiet for the rest, so such a cut needs a pause that long.
 - **The shorter wait** (`readsComplete`, `INTERP_COMPLETE_MS`, default 300; 700 turns it off):
   - Only a piece that reads as finished commits after 300 ms of quiet: at least three words, not ending on an
     article, auxiliary, preposition, pronoun or comma, and no number in its last two words ("500 miligramos |
