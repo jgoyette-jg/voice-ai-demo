@@ -79,6 +79,11 @@ checked. Each item is proven by `eval/sim/interpret.ts` before and after (stage 
 
 ### L2. A smarter end of sentence
 
+**Done 2026-12-02 (part):** a partial transcript now restarts the 700 ms wait, so a pause at a comma
+no longer splits a sentence (`apps/interpreter/src/commit.ts`, capped at 4 s). Still open: the
+recognizer sometimes ends a piece with its own period at a pause ("Tomo metformina."), which commits
+at once; and committing sooner than 700 ms, below.
+
 - Commit sooner (about 300 ms) when the pending text reads as complete. Keep 700 ms when it ends on a
   connective (`y`, `pero`, `que`, `and`, `but`, `because`) or a number still being spoken.
 - Alternative to evaluate: the recognizer's own end-of-turn signal (Deepgram Flux, already the STT fallback).
