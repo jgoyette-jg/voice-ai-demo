@@ -17,6 +17,8 @@ export interface DeskConfig {
   webhookHosts: string[];
   secretsStoreReady: boolean;
   features: { history: boolean; callbacks: boolean; ops: boolean };
+  /** CALL_RECORDER=1 (local testing): the operator's browser lets the hidden 'recorder' hear its mic. */
+  recorder: boolean;
 }
 
 const on = (v: string | undefined) => !!v && v !== '0' && v !== 'false';
@@ -32,6 +34,7 @@ export function deskConfig(env: NodeJS.ProcessEnv, s: { outboundConfigured: bool
     webhookHosts: [...allowedWebhookHosts(env.WEBHOOK_ALLOWED_HOSTS)].sort(),
     secretsStoreReady: s.secretsStoreReady,
     features: { history: true, callbacks: true, ops: !!env.ADMIN_TOKEN },
+    recorder: env.CALL_RECORDER === '1',
   };
 }
 

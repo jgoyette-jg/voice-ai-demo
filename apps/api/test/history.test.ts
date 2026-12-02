@@ -261,6 +261,7 @@ describe('config', () => {
       webhookHosts: ['hooks.example.com'],
       secretsStoreReady: false, // this desk has no Secrets store, whatever the environment says
       features: { history: true, callbacks: true, ops: true },
+      recorder: false, // CALL_RECORDER is off unless set to 1
       inference: null, // nobody has reported a refusal
     });
     expect(res.body).not.toContain(ADMIN);

@@ -10,6 +10,7 @@ import { heldAnnouncement, isWithOperator, type LeaveCause } from './derive.ts';
 import { useOperator } from './operator.tsx';
 import { navigate, parseHash } from './router.ts';
 import { href, matchRoute } from './routes.ts';
+import { useConfig } from './config.tsx';
 import { useSettings } from './settings.tsx';
 import { readJson, readString, STORAGE_KEYS, writeJson, writeString } from './storage.ts';
 import { isOlder, useStreamCall } from './stream.tsx';
@@ -65,6 +66,7 @@ const CallSessionContext = createContext<CallSession | null>(null);
 export function CallSessionProvider({ children }: { children: ReactNode }) {
   const { operatorId } = useOperator();
   const { settings } = useSettings();
+  const { config } = useConfig();
   const announce = useAnnouncer();
   const [joined, setJoined] = useState<CallJoin | null>(null);
   const [lastLeave, setLastLeave] = useState<LastLeave | null>(null);
@@ -85,6 +87,7 @@ export function CallSessionProvider({ children }: { children: ReactNode }) {
     micDeviceId: settings.micDeviceId,
     outputDeviceId: settings.outputDeviceId,
     startMuted: settings.pushToTalk,
+    recorder: !!config?.recorder,
   });
   const roomRef = useRef(room);
   roomRef.current = room;

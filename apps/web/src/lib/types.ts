@@ -221,6 +221,8 @@ export interface DeskConfig {
   webhookHosts: string[];
   secretsStoreReady: boolean;
   features: { history: boolean; callbacks: boolean; ops: boolean };
+  /** CALL_RECORDER=1: let the hidden local recorder (eval/sim/recorder.ts) hear this operator's mic. */
+  recorder?: boolean;
   /** Set while workers or preflight report that models refuse for credits or quota; it expires. */
   inference?: { status: 'credits_exhausted'; source: 'worker' | 'preflight'; at: string; detail: string | null } | null;
 }

@@ -258,6 +258,8 @@ export interface ConnectDeps {
   outputDeviceId?: string;
   /** Push to talk is on now: the mic stays off when this connection comes up (read at connect). */
   startMuted?: () => boolean;
+  /** The local call recorder (identity 'recorder') may hear the operator's mic too. */
+  recorder?: () => boolean;
   onChange: () => void;
   /** Where remote audio elements go (document.body); null in tests. */
   audioParent?: HTMLElement | null;
@@ -334,10 +336,12 @@ export function connectCallRoom(room: Room, join: CallJoin, deps: ConnectDeps): 
     if (disposed) return;
     const all = interpreters();
     // Only interpreters may hear the operator; everyone else (the phone leg included) is denied.
-    room.localParticipant.setTrackSubscriptionPermissions(
-      false,
-      all.map((p) => ({ participantIdentity: p.identity, allowAll: true })),
-    );
+    // The one exception, when switched on for local testing: the hidden call recorder.
+    const recorder = deps.recorder?.() ? [{ participantIdentity: 'recorder', allowAll: true }] : [];
+    room.localParticipant.setTrackSubscriptionPermissions(false, [
+      ...all.map((p) => ({ participantIdentity: p.identity, allowAll: true })),
+      ...recorder,
+    ]);
     const current = deps.bridgeAttempt();
     const withTracks = all.filter((p) => p.getTrackPublications().length > 0);
     const active = withTracks.filter((p) => {
@@ -661,6 +665,8 @@ export function useRealCallRoom(join: CallJoin | null, options: UseCallRoomOptio
   devices.current = { mic: options.micDeviceId ?? '', out: options.outputDeviceId ?? '' };
   const startMuted = useRef(options.startMuted ?? false);
   startMuted.current = options.startMuted ?? false;
+  const recorder = useRef(options.recorder ?? false);
+  recorder.current = options.recorder ?? false;
 
   // One store per call: a rejoin with a fresh token keeps the session's captions.
   const store = useRef<{ callId: string; store: CaptionStore } | null>(null);
@@ -678,6 +684,7 @@ export function useRealCallRoom(join: CallJoin | null, options: UseCallRoomOptio
       micDeviceId: devices.current.mic,
       outputDeviceId: devices.current.out,
       startMuted: () => startMuted.current,
+      recorder: () => recorder.current,
       onChange: bump,
     });
     handle.current = h;

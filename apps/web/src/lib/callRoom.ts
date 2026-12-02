@@ -166,6 +166,8 @@ export interface UseCallRoomOptions {
   outputDeviceId?: string;
   /** Push to talk is on: every new connection starts with the mic off, so it opens only while F2 is held. */
   startMuted?: boolean;
+  /** The local call recorder may hear the operator's mic (CALL_RECORDER=1). */
+  recorder?: boolean;
 }
 
 /** The hook both implementations provide. `join` null means not joined: return IDLE_CALL_ROOM-like state. */
