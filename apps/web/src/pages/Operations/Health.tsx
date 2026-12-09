@@ -12,7 +12,7 @@ import { useDeskStream } from '../../lib/stream.tsx';
 import type { AdminHealth, HealthCheck, PreflightResult } from '../../lib/types.ts';
 import { useNow } from '../../lib/time.ts';
 import { GROUP_HELP, GROUP_TITLES, groupChecks, inferenceView, type InferenceView, PRIVACY_NOTE, READINESS_WORDS, type ReadinessSummary, summarize, TELEMETRY_OFF } from './ops.ts';
-import { AdminAccessState, CheckMark, ForgetTokenButton, GrafanaLink, OpsNav, Tile } from './parts.tsx';
+import { AdminAccessState, CheckMark, GrafanaLink, OpsNav, Tile } from './parts.tsx';
 import { isAccessFailure, useAdminResource } from './useAdmin.ts';
 
 const HEALTH_POLL_MS = 15_000;
@@ -35,7 +35,6 @@ export default function HealthView() {
         subtitle="Whether the desk is safe to run right now. Counts, states and presence only."
         actions={
           <>
-            <ForgetTokenButton onForget={() => void reloadAll()} />
             <GrafanaLink telemetryOff={health.data?.services.telemetry.status === 'off'} />
             {!accessFailure && (
               <Button

@@ -182,16 +182,8 @@ export const putSecret = (name: string, value: string, mode: SecretWriteMode = '
 
 export const deleteSecret = (name: string) => request<Ok>({ method: 'DELETE', path: `/api/secrets/${enc(name)}` });
 
-// ---- Operations (behind ADMIN_TOKEN, sent as x-admin-token; not under /api) ----
-// 503 {error} when ADMIN_TOKEN is not set on the API, 401 without the right token.
-
-let adminToken: string | null = null;
-/** Held in memory for this tab only: never written to storage, never put in a URL. */
-export const setAdminToken = (token: string | null) => {
-  adminToken = token && token.trim() ? token.trim() : null;
-};
-export const hasAdminToken = () => adminToken !== null;
-const admin = () => (adminToken ? { headers: { 'x-admin-token': adminToken } } : {});
+// ---- Operations (not under /api): the same sign-in, and the org admin role ----
+// 401 when not signed in, 403 for an operator or another org's data.
 
 // ---- Billing and operator accounts (apps/api/src/billingRoutes.ts) ----
 
@@ -254,26 +246,26 @@ export const listOperatorAccounts = () => request<OperatorAccount[]>({ method: '
 /** Signing in makes the account an active seat for the month (once). */
 export const signInOperator = (id: string) => request<OperatorAccount>({ method: 'POST', path: `/api/operators/${enc(id)}/sign-in`, body: {} });
 
-export const listBillingOrgs = () => request<BillingOrg[]>({ method: 'GET', path: '/admin/billing/orgs', ...admin() });
-export const getStatement = (org: string, period: string) => request<Statement>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/statement?period=${enc(period)}`, ...admin() });
-export const getRecentUsage = (org: string) => request<UsageEventRow[]>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/usage?limit=40`, ...admin() });
-export const getPrices = (org: string) => request<{ current: PriceRow[]; history: PriceRow[] }>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/prices`, ...admin() });
+export const listBillingOrgs = () => request<BillingOrg[]>({ method: 'GET', path: '/admin/billing/orgs' });
+export const getStatement = (org: string, period: string) => request<Statement>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/statement?period=${enc(period)}` });
+export const getRecentUsage = (org: string) => request<UsageEventRow[]>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/usage?limit=40` });
+export const getPrices = (org: string) => request<{ current: PriceRow[]; history: PriceRow[] }>({ method: 'GET', path: `/admin/billing/orgs/${enc(org)}/prices` });
 export const setPrice = (org: string, code: string, p: { unitMicros: number; per: number; rounding: 'exact' | 'call'; note?: string }) =>
-  request<Ok>({ method: 'PUT', path: `/admin/billing/orgs/${enc(org)}/prices/${enc(code)}`, body: p, ...admin() });
-export const listAllOperators = () => request<OperatorAccount[]>({ method: 'GET', path: '/admin/operators', ...admin() });
-export const setOperatorDisabled = (id: string, disabled: boolean) => request<OperatorAccount>({ method: 'PATCH', path: `/admin/operators/${enc(id)}`, body: { disabled }, ...admin() });
+  request<Ok>({ method: 'PUT', path: `/admin/billing/orgs/${enc(org)}/prices/${enc(code)}`, body: p });
+export const listAllOperators = () => request<OperatorAccount[]>({ method: 'GET', path: '/admin/operators' });
+export const setOperatorDisabled = (id: string, disabled: boolean) => request<OperatorAccount>({ method: 'PATCH', path: `/admin/operators/${enc(id)}`, body: { disabled } });
 
-/** The ledger as CSV. Fetched with the admin token (a link could not carry it), then saved. */
+/** The ledger as CSV, fetched then saved. */
 export async function downloadLedger(org: string, period: string): Promise<{ ok: true; blob: Blob } | { ok: false; error: string }> {
-  const res = await fetch(`/admin/billing/orgs/${enc(org)}/ledger.csv?period=${enc(period)}`, { headers: adminToken ? { 'x-admin-token': adminToken } : {} }).catch(() => null);
+  const res = await fetch(`/admin/billing/orgs/${enc(org)}/ledger.csv?period=${enc(period)}`).catch(() => null);
   if (!res) return { ok: false, error: 'the API did not answer' };
   if (!res.ok) return { ok: false, error: `${res.status} ${await res.text().catch(() => '')}` };
   return { ok: true, blob: await res.blob() };
 }
 
 /**
- * Usage as it is recorded, for one org: server-sent events over fetch (the admin token is a header,
- * which EventSource cannot send). Returns a stop function. Reconnects after a drop.
+ * Usage as it is recorded, for one org: server-sent events read over fetch. Returns a stop function.
+ * Reconnects after a drop.
  */
 export function streamUsage(org: string, onEvent: (e: UsageEventRow) => void, onState: (live: boolean) => void): () => void {
   let stopped = false;
@@ -282,7 +274,7 @@ export function streamUsage(org: string, onEvent: (e: UsageEventRow) => void, on
     while (!stopped) {
       controller = new AbortController();
       try {
-        const res = await fetch(`/admin/billing/orgs/${enc(org)}/stream`, { headers: adminToken ? { 'x-admin-token': adminToken } : {}, signal: controller.signal });
+        const res = await fetch(`/admin/billing/orgs/${enc(org)}/stream`, { signal: controller.signal });
         if (!res.ok || !res.body) throw new Error(String(res.status));
         onState(true);
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -313,8 +305,8 @@ export function streamUsage(org: string, onEvent: (e: UsageEventRow) => void, on
   };
 }
 
-export const getAdminHealth = () => request<AdminHealth>({ method: 'GET', path: '/admin/health', ...admin() });
+export const getAdminHealth = () => request<AdminHealth>({ method: 'GET', path: '/admin/health' });
 /** Presence checks and service probes; never a model request. */
-export const runPreflight = () => request<PreflightResult>({ method: 'POST', path: '/admin/preflight', body: {}, ...admin() });
-export const listWorkers = () => request<WorkerInfo[]>({ method: 'GET', path: '/admin/workers', ...admin() });
-export const drainWorker = (id: string) => request<DrainResult>({ method: 'POST', path: `/admin/workers/${enc(id)}/drain`, body: {}, ...admin() });
+export const runPreflight = () => request<PreflightResult>({ method: 'POST', path: '/admin/preflight', body: {} });
+export const listWorkers = () => request<WorkerInfo[]>({ method: 'GET', path: '/admin/workers' });
+export const drainWorker = (id: string) => request<DrainResult>({ method: 'POST', path: `/admin/workers/${enc(id)}/drain`, body: {} });

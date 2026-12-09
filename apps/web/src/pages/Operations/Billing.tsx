@@ -1,5 +1,5 @@
 /**
- * #/ops/billing, behind ADMIN_TOKEN: one org's usage for a month, rated by its price book, updating as
+ * #/ops/billing, for org admins: their org's usage for a month, rated by its price book, updating as
  * usage is recorded; the latest usage events as they arrive; the price book; and the org's operator
  * accounts (its seats). Codes, quantities, ids and money only: never call content.
  */
@@ -22,7 +22,7 @@ import {
 } from '../../lib/api.ts';
 import { useOnCallLock } from '../../lib/callSession.tsx';
 import { timeOfDay } from '../../lib/format.ts';
-import { AdminAccessState, ForgetTokenButton, OpsNav } from './parts.tsx';
+import { AdminAccessState, OpsNav } from './parts.tsx';
 import { isAccessFailure, useAdminResource } from './useAdmin.ts';
 
 /** This month and the five before it, newest first. */
@@ -58,8 +58,7 @@ export default function BillingView() {
     <Page className="ops-page">
       <PageHeader
         title="Billing"
-        subtitle="Usage per org as it is recorded, priced by its price book. Codes, quantities and money only."
-        actions={<ForgetTokenButton onForget={() => void orgs.reload()} />}
+        subtitle="Usage for your org as it is recorded, priced by its price book. Codes, quantities and money only."
       />
       <OpsNav current="ops.billing" />
       {access ? (

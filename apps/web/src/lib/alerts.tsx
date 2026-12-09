@@ -1,12 +1,12 @@
 /**
  * Desk-wide alerts (DeskAlertBanner): each appears only when a signal exists.
  *   - credits used up: GET /api/config `inference` (public: workers and preflight report refusals, so an
- *     operator without the admin token sees it too), GET /admin/health `inference`, or a POST
+ *     operator who is not an admin sees it too), GET /admin/health `inference`, or a POST
  *     /admin/preflight 'models' check that blocks. Silent without any of them.
  *   - translation service failing: 3 no-translation items in 60 s on the joined call (client-derived)
  *   - dev switch on: a preflight 'switches' check that blocks
- * Admin routes need ADMIN_TOKEN (setAdminToken in lib/api.ts); without it they answer 401/503 and the
- * alerts that depend on them stay silent.
+ * Admin routes need the org admin role; for an operator they answer 403 and the alerts that depend on
+ * them stay silent.
  */
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { getAdminHealth, getConfig, runPreflight } from './api.ts';
@@ -33,7 +33,7 @@ interface AlertsState {
   health: AdminHealth | null;
   healthStatus: FetchStatus;
   preflight: PreflightResult | null;
-  /** Ask again now (after setAdminToken, say). */
+  /** Ask again now. */
   refresh(): void;
 }
 

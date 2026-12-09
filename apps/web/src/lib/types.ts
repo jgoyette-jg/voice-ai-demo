@@ -296,7 +296,7 @@ export interface SecretInfo {
 /** Phase 2: create must not overwrite, replace must not create (412 otherwise). */
 export type SecretWriteMode = 'create' | 'replace' | 'any';
 
-// Admin routes (apps/api/src/admin.ts; behind ADMIN_TOKEN via x-admin-token, not under /api).
+// Admin routes (apps/api/src/admin.ts; org admins only, not under /api).
 export type CheckStatus = 'ok' | 'warn' | 'block' | 'unchecked';
 /** One readiness check (apps/api/src/admin.ts Check). Presence only, never a value. */
 export interface HealthCheck {

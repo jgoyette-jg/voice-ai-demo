@@ -86,7 +86,7 @@ flowchart LR
 - **The API** owns call state: an append-only event log in Postgres, projected into a `calls` row
   changed only by compare-and-set. It hands out room tokens, dispatches agents, dials, runs the
   reconciler (one leader, by a Redis lease) and serves the operator screen's REST routes and live event
-  stream. `/admin/*` routes (health, preflight, workers, drain) need `ADMIN_TOKEN`.
+  stream. `/admin/*` routes (health, preflight, workers, drain, billing) need an org admin, and show only that org.
 - **The workers** run one process per call. The intake is an `AgentSession` with tools; the interpreter
   is two pipelines (caller to operator, operator to caller) without a session. Both report to the API
   over internal routes (`INTERNAL_TOKEN`) and fetch their pack version and any secret a tool needs.
@@ -130,7 +130,7 @@ flowchart LR
 
 Needs Node 24, pnpm, Docker Desktop, a LiveKit Cloud project and a Twilio SIP trunk. Copy
 `.env.example` to `.env` and fill it in: LiveKit, the desk's number and trunk, `INTERNAL_TOKEN`,
-`SECRETS_KEY`, `ADMIN_TOKEN`, and for `MODELS=direct` the provider keys (`DEEPGRAM_API_KEY`,
+`SECRETS_KEY`, and for `MODELS=direct` the provider keys (`DEEPGRAM_API_KEY`,
 `OPENAI_API_KEY`, `INWORLD_API_KEY`, optionally `GOOGLE_API_KEY`). `LLM_ORDER` sets the LLM fallback order.
 
 ```

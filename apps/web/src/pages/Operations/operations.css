@@ -350,28 +350,6 @@
   font: var(--text-small);
 }
 
-/* ---- Token form ---- */
-.ops-token-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-}
-.ops-token-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ops-token-row .field {
-  flex: 1 1 280px;
-  max-width: 420px;
-}
-.ops-token-row .btn {
-  margin-bottom: 26px;
-}
-
 /* ---- Workers ---- */
 .ops-worker-id {
   font-weight: 600;
@@ -547,9 +525,6 @@ th.ops-num {
 @media (max-width: 767px) {
   .ops-check .ops-mark {
     min-width: 0;
-  }
-  .ops-token-row .btn {
-    margin-bottom: 0;
   }
 }
 

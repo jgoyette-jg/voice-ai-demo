@@ -44,6 +44,8 @@ interface NavItem {
   /** Route names that light this row. */
   match: RouteName[];
   feature?: FeatureName;
+  /** Only for org admins (the /admin routes): hidden once the session is known to be an operator. */
+  adminOnly?: boolean;
   plannedRoute?: string;
   badge?: number;
 }
@@ -57,6 +59,7 @@ export const NAV_ID = 'app-nav';
 export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null; mobileOpen?: boolean }) {
   const { isJoined } = useCallSession();
   const { feature, deskPack } = useConfig();
+  const { me } = useOperator();
   const homePack = useHomePack(deskPack);
   const { calls } = useDeskStream();
   const [userCollapsed, setUserCollapsed] = useState(() => readString(STORAGE_KEYS.navCollapsed) === '1');
@@ -90,10 +93,10 @@ export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null;
     {
       title: 'Operations',
       items: [
-        { label: 'Health', icon: 'health', href: href.ops(), match: ['ops'], feature: 'ops', plannedRoute: 'GET /admin/health' },
-        { label: 'Workers', icon: 'workers', href: href.opsWorkers(), match: ['ops.workers'], feature: 'ops', plannedRoute: 'GET /admin/workers' },
+        { label: 'Health', icon: 'health', href: href.ops(), match: ['ops'], feature: 'ops', adminOnly: true, plannedRoute: 'GET /admin/health' },
+        { label: 'Workers', icon: 'workers', href: href.opsWorkers(), match: ['ops.workers'], feature: 'ops', adminOnly: true, plannedRoute: 'GET /admin/workers' },
         { label: 'Quality', icon: 'latency', href: href.opsQuality(), match: ['ops.quality'], feature: 'ops', plannedRoute: 'GET /api/calls/:id/stages' },
-        { label: 'Billing', icon: 'billing', href: href.opsBilling(), match: ['ops.billing'], feature: 'ops', plannedRoute: 'GET /admin/billing/orgs' },
+        { label: 'Billing', icon: 'billing', href: href.opsBilling(), match: ['ops.billing'], feature: 'ops', adminOnly: true, plannedRoute: 'GET /admin/billing/orgs' },
       ],
     },
   ];
@@ -139,7 +142,7 @@ export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null;
       {sections.map((s) => (
         <div key={s.title} className="nav-section">
           {!collapsed ? <h2 className="nav-heading">{s.title}</h2> : <hr className="nav-rule" />}
-          <ul>{s.items.map(renderItem)}</ul>
+          <ul>{s.items.filter((i) => !i.adminOnly || me === null || me.role === 'admin').map(renderItem)}</ul>
         </div>
       ))}
       <div className="nav-bottom">

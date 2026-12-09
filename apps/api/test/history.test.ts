@@ -14,7 +14,6 @@ import type { Store } from '../src/store.ts';
 import { testStore } from './db.ts';
 
 const TOKEN = 'test-internal-token';
-const ADMIN = 'test-admin-token';
 // Fictional (555-01xx is reserved for fiction). 15:00 UTC in November is 10:00 in New York.
 const PHONE = '+12125550142';
 const OPEN = new Date('2026-11-26T15:00:00Z').getTime();
@@ -38,7 +37,7 @@ const fakeLiveKit: LiveKit = {
   dispatchIntake: async () => {},
 };
 
-const build = (env: NodeJS.ProcessEnv = { ADMIN_TOKEN: ADMIN }) => buildApp(desk, TOKEN, { env });
+const build = (env: NodeJS.ProcessEnv = {}) => buildApp(desk, TOKEN, { env });
 
 beforeAll(async () => ({ store, drop } = await testStore()));
 afterAll(async () => drop());
@@ -307,7 +306,7 @@ describe('outbound', () => {
 
 describe('config', () => {
   it('reports what this deployment can do, with no secret values', async () => {
-    app = build({ ADMIN_TOKEN: ADMIN, DIAL_ALLOWLIST: `${PHONE}, +12125550143`, SIM_DIAL: '1', WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com', SECRETS_KEY: 'c2VjcmV0' });
+    app = build({ DIAL_ALLOWLIST: `${PHONE}, +12125550143`, SIM_DIAL: '1', WEBHOOK_ALLOWED_HOSTS: 'hooks.example.com', SECRETS_KEY: 'c2VjcmV0' });
     const res = await get('/api/config');
     expect(res.json()).toEqual({
       deskPack: 'clinic',
@@ -320,35 +319,20 @@ describe('config', () => {
       recorder: false, // CALL_RECORDER is off unless set to 1
       inference: null, // nobody has reported a refusal
     });
-    expect(res.body).not.toContain(ADMIN);
     expect(res.body).not.toContain('5550142');
-    app = build({});
-    expect((await get('/api/config')).json().features.ops).toBe(false);
   });
 });
 
+// Who may call /admin (an org admin, own org only) is in access.test.ts; here, with no identity
+// provider, the tests act as an admin of every org.
 describe('admin', () => {
-  const admin = (method: 'GET' | 'POST', url: string, token = ADMIN) => app.inject({ method, url, headers: { 'x-admin-token': token } });
+  const admin = (method: 'GET' | 'POST', url: string) => app.inject({ method, url });
 
-  it('is off without ADMIN_TOKEN, and refuses a wrong token', async () => {
-    app = build({});
-    const off = await admin('GET', '/admin/health');
-    expect(off.statusCode).toBe(503);
-    expect(off.json().error).toMatch(/ADMIN_TOKEN/);
-    app = build();
-    expect((await admin('GET', '/admin/health', 'nope')).statusCode).toBe(401);
-    expect((await app.inject({ method: 'GET', url: '/admin/workers' })).statusCode).toBe(401);
-  });
-
-  it('a percent-encoded path does not get past the token checks', async () => {
-    for (const url of ['/%61dmin/health', '/%61dmin/workers', '/admin%2Fhealth']) {
-      expect([401, 404]).toContain((await app.inject({ method: 'GET', url })).statusCode);
-    }
+  it('a percent-encoded path does not get past the internal token check', async () => {
     for (const url of ['/%69nternal/secrets/x', '/%69nternal/calls']) {
       const res = await app.inject({ method: url.endsWith('calls') ? 'POST' : 'GET', url, payload: url.endsWith('calls') ? { room: 'x' } : undefined });
       expect([401, 404]).toContain(res.statusCode);
     }
-    expect((await app.inject({ method: 'GET', url: '/%61dmin/health' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/%69nternal/secrets/x' })).statusCode).toBe(401);
   });
 
@@ -364,10 +348,9 @@ describe('admin', () => {
   });
 
   it('preflight: presence only, never a value', async () => {
-    app = build({ ADMIN_TOKEN: ADMIN, SIM_DIAL: '1', LIVEKIT_API_SECRET: 'super-secret-value' });
+    app = build({ SIM_DIAL: '1', LIVEKIT_API_SECRET: 'super-secret-value' });
     const res = await admin('POST', '/admin/preflight');
     expect(res.body).not.toContain('super-secret-value');
-    expect(res.body).not.toContain(ADMIN);
     const p = res.json();
     expect(p.ok).toBe(false); // SIM_DIAL blocks a real demo
     expect(p.checks).toEqual(expect.arrayContaining([
@@ -395,11 +378,11 @@ describe('whether models answer (inference)', () => {
   const config = async (app: FastifyInstance) => (await app.inject({ method: 'GET', url: '/api/config' })).json().inference;
 
   it('a worker refusal shows on the public config and admin health, and preflight clears it', async () => {
-    const app = buildApp(desk, TOKEN, { env: { ADMIN_TOKEN: ADMIN }, inference: memoryInference() });
+    const app = buildApp(desk, TOKEN, { env: {}, inference: memoryInference() });
     expect(await config(app)).toBeNull();
     expect((await report(app, { status: 'credits_exhausted', source: 'worker', detail: 'MaxGatewayCredits: monthly credits used' })).statusCode).toBe(200);
     expect(await config(app)).toMatchObject({ status: 'credits_exhausted', source: 'worker', detail: 'MaxGatewayCredits: monthly credits used' });
-    const health = (await app.inject({ method: 'GET', url: '/admin/health', headers: { 'x-admin-token': ADMIN } })).json();
+    const health = (await app.inject({ method: 'GET', url: '/admin/health' })).json();
     expect(health.inference).toMatchObject({ status: 'credits_exhausted', lastResult: 'MaxGatewayCredits: monthly credits used' });
     await report(app, { status: 'ok', source: 'preflight' });
     expect(await config(app)).toBeNull();

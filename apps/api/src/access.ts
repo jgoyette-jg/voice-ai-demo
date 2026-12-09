@@ -14,7 +14,7 @@
  * Our operators table mirrors each person on their first request: billing counts seats from it, and
  * calls name who claimed them. Disabling an account here locks it out even while Descope still vouches.
  *
- * The platform admin is not a principal here: /admin routes keep their own ADMIN_TOKEN.
+ * /admin routes (operations, accounts, billing) need the `admin` role and see only that org.
  */
 import type { AuthenticationInfo } from '@descope/node-sdk';
 import type pg from 'pg';

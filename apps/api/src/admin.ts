@@ -33,7 +33,7 @@ export function deskConfig(env: NodeJS.ProcessEnv, s: { outboundConfigured: bool
     allowlistCount: new Set([...listed, ...own].map(normalize)).size,
     webhookHosts: [...allowedWebhookHosts(env.WEBHOOK_ALLOWED_HOSTS)].sort(),
     secretsStoreReady: s.secretsStoreReady,
-    features: { history: true, callbacks: true, ops: !!env.ADMIN_TOKEN },
+    features: { history: true, callbacks: true, ops: true },
     recorder: env.CALL_RECORDER === '1',
   };
 }

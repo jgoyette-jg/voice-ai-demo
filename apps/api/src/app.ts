@@ -96,8 +96,6 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   const app = Fastify({ logger: false });
   const secret = Buffer.from(internalToken);
   const env = options.env ?? process.env;
-  // Admin routes need their own token. Unset: they are off. The token is never logged or returned.
-  const adminToken = env.ADMIN_TOKEN ? Buffer.from(env.ADMIN_TOKEN) : undefined;
   const same = (given: unknown, expected: Buffer) => {
     const g = Buffer.from(String(given ?? ''));
     return g.length === expected.length && timingSafeEqual(g, expected);
@@ -153,10 +151,13 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
 
   app.addHook('onRequest', async (req, reply) => {
     const path = pathOf(req);
-    if (identity && path.startsWith('/api/') && !PUBLIC_API.has(path)) {
+    const adminPath = path.startsWith('/admin/') || path === '/admin';
+    // /admin (operations, accounts, billing) takes the same sign-in as /api, and an org admin.
+    if (identity && ((path.startsWith('/api/') && !PUBLIC_API.has(path)) || adminPath)) {
       try {
         const p = await identity.resolve(req);
         if (!p) return reply.code(401).send({ error: 'sign in first' });
+        if (adminPath) requireAdmin(p);
         principals.set(req, p);
         await countSeat(p.operatorId);
       } catch (err) {
@@ -164,11 +165,6 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
         if (err instanceof Forbidden) return reply.code(403).send({ error: err.message });
         throw err;
       }
-      return;
-    }
-    if (path.startsWith('/admin/') || path === '/admin') {
-      if (!adminToken) return reply.code(503).send({ error: 'admin endpoints are off: set ADMIN_TOKEN in .env and restart the API' });
-      if (!same(req.headers['x-admin-token'], adminToken)) return reply.code(401).send({ error: 'unauthorized' });
       return;
     }
     if (!path.startsWith('/internal/') && path !== '/internal') return;
@@ -382,9 +378,10 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
   // Orgs, operator accounts and billing (billingRoutes.ts).
   billingRoutes(app, desk.billing, options.usageFeed, () => new Date(), {
     principalOf,
+    scopeOf,
   });
 
-  // Operations, behind ADMIN_TOKEN (x-admin-token). Counts, states and presence only.
+  // Operations, for org admins (the onRequest hook). Counts, states and presence only.
   app.get('/admin/health', async () => {
     const [h, inf] = await Promise.all([health(desk, env), inference.get().catch(() => null)]);
     // The shape the Health page reads; 'unknown' means nobody has reported a refusal recently.

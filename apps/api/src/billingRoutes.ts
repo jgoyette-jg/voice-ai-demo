@@ -1,14 +1,15 @@
 /**
- * Billing and operator-account routes. Under /admin (ADMIN_TOKEN, checked by buildApp's hook): usage,
- * statements, prices, the ledger export, accounts, and the live usage stream. Under /api: the list of
- * accounts to sign in as, and signing in, which makes an operator an active seat for the month.
+ * Billing and operator-account routes. Under /admin (an org admin, checked by buildApp's hook): usage,
+ * statements, prices, the ledger export, accounts, and the live usage stream, each for the admin's own
+ * org only. Under /api: who is signed in.
  */
 import { CODES, ITEM_CODES, periodOf } from '@desk/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { Principal } from './access.ts';
+import { Forbidden, type Principal } from './access.ts';
 import { type Billing, OperatorNotFound, type UsageEvent } from './billing.ts';
 import type { Bus } from './shared.ts';
+import type { OrgScope } from './store.ts';
 
 const OrgParam = z.object({ org: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/) });
 const Period = z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() });
@@ -27,8 +28,16 @@ export function billingRoutes(
   billing: Billing | undefined,
   feed: Bus<UsageEvent[]> | undefined,
   now: () => Date,
-  access: { principalOf: (req: object) => Principal | undefined } = { principalOf: () => undefined },
+  access: { principalOf: (req: object) => Principal | undefined; scopeOf?: (req: object) => OrgScope } = { principalOf: () => undefined },
 ): void {
+  const scopeOf = access.scopeOf ?? (() => 'all' as const);
+  /** The :org a request names, refused unless it is the admin's own org. */
+  const orgOf = (req: { params: unknown }): string => {
+    const org = OrgParam.parse(req.params).org;
+    const scope = scopeOf(req);
+    if (scope !== 'all' && scope !== org) throw new Forbidden('that org is not yours');
+    return org;
+  };
   const b = () => {
     if (!billing) throw new Error('billing is not configured');
     return billing;
@@ -50,34 +59,47 @@ export function billingRoutes(
     const o = await b().operator(p.operatorId);
     return { operatorId: p.operatorId, name: o.name, orgId: p.orgId, role: p.role, via: p.via };
   });
-  app.get('/admin/operators', async () => b().operators());
+  app.get('/admin/operators', async (req) => {
+    const scope = scopeOf(req);
+    return b().operators(scope === 'all' ? undefined : scope);
+  });
   // People and their roles are managed in Descope; accounts appear here on first sign-in (access.ts).
   // Disabling one locks it out of the desk even while Descope still vouches for it.
   app.patch('/admin/operators/:id', async (req, reply) => {
     const id = OperatorId.parse((req.params as { id: string }).id);
     const { disabled } = z.object({ disabled: z.boolean() }).parse(req.body);
-    return notFound(reply, async () => b().setDisabled(id, disabled, now()));
+    return notFound(reply, async () => {
+      const scope = scopeOf(req);
+      // Someone in another org reads as not found, so ids are not probed across orgs.
+      if (scope !== 'all' && (await b().operator(id)).orgId !== scope) throw new OperatorNotFound(id);
+      if (access.principalOf(req)?.operatorId === id && disabled) throw new Forbidden('you cannot disable your own account');
+      return b().setDisabled(id, disabled, now());
+    });
   });
   // ---- Billing ----
   app.get('/admin/billing/items', async () => ITEM_CODES);
-  app.get('/admin/billing/orgs', async () => b().orgs());
+  app.get('/admin/billing/orgs', async (req) => {
+    const scope = scopeOf(req);
+    const orgs = await b().orgs();
+    return scope === 'all' ? orgs : orgs.filter((o) => o.id === scope);
+  });
   app.get('/admin/billing/orgs/:org/statement', async (req) => {
-    const { org } = OrgParam.parse(req.params);
+    const org = orgOf(req);
     const { period } = Period.parse(req.query);
     return b().statement(org, period ?? periodOf(now()));
   });
   app.get('/admin/billing/orgs/:org/usage', async (req) => {
-    const { org } = OrgParam.parse(req.params);
+    const org = orgOf(req);
     const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50) }).parse(req.query);
     return b().recent(org, limit);
   });
   app.get('/admin/billing/orgs/:org/prices', async (req) => {
-    const { org } = OrgParam.parse(req.params);
+    const org = orgOf(req);
     const at = now();
     return { current: await b().currentPrices(org, at), history: await b().prices(org) };
   });
   app.put('/admin/billing/orgs/:org/prices/:code', async (req) => {
-    const { org } = OrgParam.parse(req.params);
+    const org = orgOf(req);
     const { code } = z.object({ code: z.enum(CODES as [string, ...string[]]) }).parse(req.params);
     const p = z
       .object({
@@ -91,7 +113,7 @@ export function billingRoutes(
     return { ok: true };
   });
   app.get('/admin/billing/orgs/:org/ledger.csv', async (req, reply) => {
-    const { org } = OrgParam.parse(req.params);
+    const org = orgOf(req);
     const period = Period.parse(req.query).period ?? periodOf(now());
     const rows = await b().ledger(org, period);
     const head = ['event_id', 'occurred_at', 'item_code', 'quantity', 'call_id', 'operator_id', 'pack_id', 'price_id', 'detail'];
@@ -102,10 +124,9 @@ export function billingRoutes(
       .send([head.join(','), ...body].join('\n') + '\n');
   });
 
-  // Live usage, as it is recorded, for one org: server-sent events over a fetch (the admin token is a
-  // header, which EventSource cannot send).
+  // Live usage, as it is recorded, for one org: server-sent events.
   app.get('/admin/billing/orgs/:org/stream', async (req, reply) => {
-    const { org } = OrgParam.parse(req.params);
+    const org = orgOf(req);
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });

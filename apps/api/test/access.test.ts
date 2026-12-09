@@ -201,6 +201,26 @@ describe('the API, per org', () => {
     expect((await app.inject({ url: '/api/me', headers: as('bayview-admin') })).json()).toMatchObject({ operatorId: 'bayview-admin', orgId: 'bayview', role: 'admin', via: 'test' });
   });
 
+  it('/admin needs an org admin, and shows only their org', async () => {
+    expect((await app.inject({ url: '/admin/workers' })).statusCode).toBe(401);
+    expect((await app.inject({ url: '/admin/workers', headers: as('ana') })).statusCode).toBe(403);
+    expect((await app.inject({ url: '/%61dmin/workers', headers: as('ana') })).statusCode).toBe(403); // decoded before the check
+    expect((await app.inject({ url: '/admin/workers', headers: as('riverside-admin') })).statusCode).toBe(200);
+    const orgs = (await app.inject({ url: '/admin/billing/orgs', headers: as('riverside-admin') })).json() as Array<{ id: string }>;
+    expect(orgs.map((o) => o.id)).toEqual(['riverside']);
+    expect((await app.inject({ url: '/admin/billing/orgs/riverside/statement', headers: as('riverside-admin') })).statusCode).toBe(200);
+    for (const url of ['statement', 'usage', 'prices', 'ledger.csv']) {
+      expect((await app.inject({ url: `/admin/billing/orgs/bayview/${url}`, headers: as('riverside-admin') })).statusCode).toBe(403);
+    }
+    const put = { method: 'PUT' as const, url: '/admin/billing/orgs/bayview/prices/SEAT-ACTIVE', payload: { unitMicros: 0, per: 1, rounding: 'exact' } };
+    expect((await app.inject({ ...put, headers: as('riverside-admin') })).statusCode).toBe(403);
+    const people = (await app.inject({ url: '/admin/operators', headers: as('riverside-admin') })).json() as Array<{ orgId: string }>;
+    expect(new Set(people.map((p) => p.orgId))).toEqual(new Set(['riverside']));
+    const disable = (id: string) => app.inject({ method: 'PATCH', url: `/admin/operators/${id}`, headers: as('riverside-admin'), payload: { disabled: true } });
+    expect((await disable('bayview-ops')).statusCode).toBe(404); // another org's account does not exist
+    expect((await disable('riverside-admin')).statusCode).toBe(403); // nor can an admin lock themselves out
+  });
+
   it("the first request of a month counts the account's active seat, once", async () => {
     await app.inject({ url: '/api/me', headers: as('bayview-ops') });
     await app.inject({ url: '/api/calls', headers: as('bayview-ops') });

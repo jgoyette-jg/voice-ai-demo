@@ -727,7 +727,7 @@ not "Spoken", until the playback signal says so).
 
 **What was built.** Hash routes with no router dependency; the call stays reachable from every page; one
 folder per area; the API endpoints the screens needed (history with filters, call records, callbacks,
-outbound job detail, config, publish conflicts, secret preconditions, admin behind `ADMIN_TOKEN`).
+outbound job detail, config, publish conflicts, secret preconditions, the admin routes).
 `?demo` runs every screen on synthetic data without the API. Tested in the browser against the real
 desk: a two-operator claim race (1 ms apart, one winner), release and re-claim, hold-to-hang-up,
 publish and rollback, secrets, a do-not-call job never dialed, drain; Lighthouse accessibility 95 to 100.
@@ -904,7 +904,7 @@ provider (Auth0, Descope, Okta, Entra), and that should be configuration, not a 
 **One principal per request.** Every `/api` request resolves to a `Principal` (`apps/api/src/access.ts`):
 operator id, org id, role (`operator` or `admin`), and which provider vouched for it. Routes read the
 principal, never headers or cookies. Only health, config and the desk's own sign-in are public; `/admin`
-keeps the platform `ADMIN_TOKEN`, and workers keep `INTERNAL_TOKEN`.
+takes the same sign-in and the `admin` role, scoped to that org, and workers keep `INTERNAL_TOKEN`.
 
 **Descope is the identity provider, and the source of truth for who someone is.** One provider, chosen
 concretely rather than abstracted over:
@@ -948,7 +948,9 @@ the desk shows none of the clinic's 176 calls.
 **Not done.**
 - People are added and given roles in Descope only; the desk lists them (from first sign-in) and can
   disable one, nothing more.
-- No audit of who viewed which call. Platform admins (`ADMIN_TOKEN`) see every org.
+- No audit of who viewed which call.
+- No platform operator above the orgs: an org admin sets its own org's prices, and sees and drains the
+  workers every org shares.
 - Database-level isolation (row-level security, or a schema per org) is not used: scoping is in the
   application, one indexed column per table.
 

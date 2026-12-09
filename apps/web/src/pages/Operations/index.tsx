@@ -1,5 +1,5 @@
 /**
- * The Operations area (S17), behind ADMIN_TOKEN except Quality:
+ * The Operations area (S17), for org admins except Quality:
  *   'ops'          #/ops          readiness checklist, Inference, tiles, metrics
  *   'ops.workers'  #/ops/workers  workers table and the Drain dialog (typed id)
  *   'ops.quality'  #/ops/quality  guard decisions on your call and stage medians over recent calls

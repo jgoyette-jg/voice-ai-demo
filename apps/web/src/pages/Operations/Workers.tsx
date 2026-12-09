@@ -12,7 +12,7 @@ import { useDeskStream } from '../../lib/stream.tsx';
 import { useNow } from '../../lib/time.ts';
 import type { WorkerInfo } from '../../lib/types.ts';
 import { DRAIN_HOURS, loadShare, loadWords, othersTakingCalls, PRIVACY_NOTE, WORKER_STATE_WORDS, workerState } from './ops.ts';
-import { AdminAccessState, ForgetTokenButton, LoadMeter, OpsNav } from './parts.tsx';
+import { AdminAccessState, LoadMeter, OpsNav } from './parts.tsx';
 import { isAccessFailure, useAdminResource } from './useAdmin.ts';
 
 const POLL_MS = 10_000;
@@ -69,7 +69,6 @@ export default function WorkersView() {
         subtitle={list ? `${plural(total, 'worker')}, ${drainingCount} draining. Ids, capacity and call ids only.` : 'Which workers carry calls, how full they are, and which are draining.'}
         actions={
           <>
-            <ForgetTokenButton onForget={() => void workers.reload()} />
             {!access && (
               <Button icon="retry" onClick={() => void workers.reload()} pending={workers.loading} pendingLabel="Refreshing…">
                 Refresh
