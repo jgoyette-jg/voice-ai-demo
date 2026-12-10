@@ -15,6 +15,10 @@ describe('what a stretch of a call is billed as', () => {
 
   it('a caller in the staff language is passed through: no interpretation billed', () => {
     expect(segmentCodes('live', { interpreted: false })).toEqual(['CALL-OPERATOR-SEC']);
+    // In person: no AI intake, so the moments before live are the staff member's time only.
+    expect(segmentCodes('claimed', { interpreted: true, inPerson: true })).toEqual(['CALL-OPERATOR-SEC']);
+    expect(segmentCodes('bridging', { interpreted: true, inPerson: true })).toEqual(['CALL-OPERATOR-SEC']);
+    expect(segmentCodes('live', { interpreted: true, inPerson: true })).toEqual(['CALL-OPERATOR-SEC', 'CALL-INTERP-SEC']);
   });
 
   it('nothing while ringing or after the end', () => {

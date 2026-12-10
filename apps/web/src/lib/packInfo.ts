@@ -3,7 +3,8 @@
  * Read once per tab per pack from GET /api/packs/:id and shared by every caller; without it the desk
  * still works.
  */
-import { guardFor, type PackBody } from '@desk/packs';
+import type { Lang } from '@desk/domain';
+import { guardFor, languagesOf, type PackBody } from '@desk/packs';
 import { useEffect, useState } from 'react';
 import { getActivePack } from './api.ts';
 import { useConfig } from './config.tsx';
@@ -11,11 +12,13 @@ import { useConfig } from './config.tsx';
 export interface PackInfo {
   clinicName: string | null;
   guardWords: string[];
+  /** The staff's language, and those the pack interprets for callers and patients; null until loaded. */
+  languages: { staff: Lang; callers: Lang[] } | null;
 }
 
 const cache = new Map<string, PackInfo>();
 const inflight = new Map<string, Promise<PackInfo | null>>();
-const EMPTY: PackInfo = { clinicName: null, guardWords: [] };
+const EMPTY: PackInfo = { clinicName: null, guardWords: [], languages: null };
 
 function load(deskPack: string): Promise<PackInfo | null> {
   let p = inflight.get(deskPack);
@@ -23,8 +26,10 @@ function load(deskPack: string): Promise<PackInfo | null> {
     p = getActivePack(deskPack).then((r) => {
       inflight.delete(deskPack);
       if (!r.ok) return null;
-      const words = guardFor(r.data.body as PackBody).words();
-      const next: PackInfo = { clinicName: r.data.body.name, guardWords: [...words.terms, ...words.units] };
+      const body = r.data.body as PackBody;
+      const words = guardFor(body).words();
+      const { staff, callers } = languagesOf(body);
+      const next: PackInfo = { clinicName: body.name, guardWords: [...words.terms, ...words.units], languages: { staff, callers } };
       cache.set(deskPack, next);
       return next;
     });

@@ -5,7 +5,7 @@
 import type { Lang } from '@desk/domain';
 import { buildHash, type HashLocation, useHashRoute } from './router.ts';
 
-export type Area = 'Desk' | 'LiveCall' | 'History' | 'Outbound' | 'Packs' | 'Secrets' | 'Operations' | 'Settings';
+export type Area = 'Desk' | 'LiveCall' | 'InPerson' | 'History' | 'Outbound' | 'Packs' | 'Secrets' | 'Operations' | 'Settings';
 
 export const PACK_SECTIONS = ['identity', 'intake', 'interpretation', 'glossary', 'outbound', 'advanced'] as const;
 export type PackSection = (typeof PACK_SECTIONS)[number];
@@ -24,6 +24,7 @@ export const ROUTES = [
   { name: 'desk', pattern: '/desk', area: 'Desk' },
   { name: 'call.live', pattern: '/desk/call/:id', area: 'LiveCall' },
   { name: 'call.wrapup', pattern: '/desk/call/:id/wrap-up', area: 'LiveCall' },
+  { name: 'in-person', pattern: '/in-person', area: 'InPerson' },
   { name: 'history', pattern: '/history', area: 'History' },
   { name: 'history.call', pattern: '/history/:callId', area: 'History' },
   { name: 'callbacks', pattern: '/callbacks', area: 'History' },
@@ -110,6 +111,8 @@ export const href = {
   /** The live workspace (S04). */
   liveCall: (id: string) => `#/desk/call/${e(id)}`,
   wrapUp: (id: string) => `#/desk/call/${e(id)}/wrap-up`,
+  /** An in-person tablet session: full screen, two push-to-talk buttons (docs/in-person.md). */
+  inPerson: () => '#/in-person',
   history: (q: Record<string, string | number | undefined> = {}) => buildHash('/history', q),
   historyCall: (callId: string, tab?: HistoryTab) => buildHash(`/history/${e(callId)}`, { tab }),
   callbacks: (q: { status?: 'open' | 'done' } = {}) => buildHash('/callbacks', q),

@@ -23,7 +23,7 @@ let evicted: Array<{ room: string; identity: string }> = [];
 const fakeLiveKit: LiveKit = {
   url: 'wss://example.invalid',
   dispatchInterpreter: async (room, meta) => void dispatched.push({ room, ...meta }),
-  operatorToken: async (room, operatorId) => `token:${room}:${operatorId}`,
+  operatorToken: async (room, operatorId, opts) => `token:${room}:${operatorId}${opts?.tablet ? ':tablet' : ''}`,
   observe: async () => world,
   deleteRoom: async (room) => void deleted.push(room),
   removeParticipant: async (room, identity) => void evicted.push({ room, identity }),
@@ -358,4 +358,80 @@ it('an interpreter that reports itself lost is replaced at once, and the reconci
   // A late duplicate (the reconciler's own, same event id) changes nothing.
   expect((await internal(`/internal/calls/${id}/events`, { eventId: 'bridge-lost-1', type: 'bridge_lost', attempt: 1 })).json().status).not.toBe('applied');
   expect(mine().slice(before)).toHaveLength(1);
+});
+
+describe('in person (docs/in-person.md)', () => {
+  const open = (payload: object = { language: 'es', operatorId: 'ana' }) => app.inject({ method: 'POST', url: '/api/in-person', payload });
+
+  it('a tablet opens a session held by its staff member, and an in-person interpreter is sent with the language', async () => {
+    const res = await open();
+    expect(res.statusCode).toBe(200);
+    const { call, token } = res.json();
+    expect(call).toMatchObject({ direction: 'in_person', state: 'bridging', operatorId: 'ana', brief: { language: 'es' } });
+    expect(token).toMatch(/^token:inperson-/);
+    expect(dispatched).toEqual([expect.objectContaining({ callId: call.id, attempt: 1, language: 'es', inPerson: true })]);
+  });
+
+  it('there is no phone leg: the tablet being there keeps the session open', async () => {
+    const { call } = (await open()).json();
+    await internal(`/internal/calls/${call.id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+    await internal(`/internal/calls/${call.id}/heartbeat`, { role: 'interpreter', attempt: 1 });
+    clock += LIMITS.roomGraceMs + 1;
+    world = { exists: true, callerPresent: false, operatorPresent: true, interpreters: [] };
+    await internal(`/internal/calls/${call.id}/heartbeat`, { role: 'interpreter', attempt: 1 });
+    await desk.reconcile();
+    expect((await store.get(call.id)).state).toBe('live');
+  });
+
+  it('a lost interpreter is replaced by another in-person one', async () => {
+    const { call } = (await open()).json();
+    await internal(`/internal/calls/${call.id}/heartbeat`, { role: 'interpreter', attempt: 1 });
+    await internal(`/internal/calls/${call.id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+    world = { exists: true, callerPresent: false, operatorPresent: true, interpreters: [] };
+    clock += LIMITS.beatMs + 1;
+    await desk.reconcile(); // live -> degraded
+    await desk.reconcile(); // degraded -> interpreter 2
+    expect(dispatched.map((d) => [d.attempt, (d as { inPerson?: boolean }).inPerson])).toEqual([[1, true], [2, true]]);
+  });
+
+  it('a tablet that drops briefly keeps its session; one that stays gone ends it, never queued', async () => {
+    const { call } = (await open()).json();
+    clock += LIMITS.roomGraceMs + 1;
+    await internal(`/internal/calls/${call.id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+    await internal(`/internal/calls/${call.id}/heartbeat`, { role: 'interpreter', attempt: 1 });
+    world = { exists: true, callerPresent: false, operatorPresent: false, interpreters: [] };
+    const pass = async (ms: number, operatorPresent: boolean) => {
+      clock += ms;
+      world = { exists: true, callerPresent: false, operatorPresent, interpreters: [] };
+      await internal(`/internal/calls/${call.id}/heartbeat`, { role: 'interpreter', attempt: 1 });
+      await desk.reconcile();
+      return (await store.get(call.id)).state;
+    };
+    expect(await pass(3_600_000, true)).toBe('live'); // an hour in, then it drops
+    expect(await pass(1_000, false)).toBe('live');
+    expect(await pass(LIMITS.operatorGraceMs - 1, false)).toBe('live');
+    expect(await pass(1_000, true)).toBe('live'); // back: the next drop has a whole grace of its own
+    expect(await pass(1_000, false)).toBe('live');
+    expect(await pass(LIMITS.operatorGraceMs - 1, false)).toBe('live');
+    expect(await pass(2, false)).toBe('ended');
+    const ended = await store.get(call.id);
+    expect(ended).toMatchObject({ state: 'ended', endReason: 'tablet_left' });
+    expect(intakeSent).toEqual([]);
+    expect(deleted).toContain(ended.room);
+  });
+
+  it('a reloaded tablet comes back with a token of its own; another operator cannot take it', async () => {
+    const { call } = (await open()).json();
+    await internal(`/internal/calls/${call.id}/events`, { eventId: 'ready-1', type: 'bridge_ready', attempt: 1 });
+    const back = await app.inject({ method: 'POST', url: `/api/calls/${call.id}/claim`, payload: { operatorId: 'ana' } });
+    expect(back.statusCode).toBe(200);
+    expect(back.json()).toMatchObject({ call: { state: 'live' }, token: expect.stringMatching(/^token:inperson-.*:tablet$/) });
+    const other = await app.inject({ method: 'POST', url: `/api/calls/${call.id}/claim`, payload: { operatorId: 'ben' } });
+    expect(other.statusCode).toBe(409);
+    expect(dispatched).toHaveLength(1);
+  });
+
+  it('a language nobody interprets is refused', async () => {
+    expect((await open({ language: 'xx', operatorId: 'ana' })).statusCode).toBe(400);
+  });
 });

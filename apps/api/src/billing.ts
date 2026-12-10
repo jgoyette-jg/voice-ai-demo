@@ -58,9 +58,9 @@ export async function recordUsage(q: Q, u: UsageInput): Promise<UsageEvent | nul
 }
 
 /** The org and pack a call bills to, and the pack's staff language: from its pin, else the desk's pack. */
-export async function callAccount(q: Q, callId: string): Promise<{ orgId: string | null; packId: string; staff: string; callerLanguage: string | null } | null> {
-  const { rows } = await q.query<{ org_id: string | null; pack_id: string; staff: string | null; lang: string | null }>(
-    `SELECT p.org_id, p.pack_id, v.body->'languages'->>'staff' AS staff, k.brief->>'language' AS lang
+export async function callAccount(q: Q, callId: string): Promise<{ orgId: string | null; packId: string; staff: string; callerLanguage: string | null; inPerson: boolean } | null> {
+  const { rows } = await q.query<{ org_id: string | null; pack_id: string; staff: string | null; lang: string | null; direction: string }>(
+    `SELECT p.org_id, p.pack_id, v.body->'languages'->>'staff' AS staff, k.brief->>'language' AS lang, k.direction
        FROM calls k
        JOIN packs p ON p.pack_id = coalesce(k.pack_id, $2)
        LEFT JOIN pack_versions v ON v.pack_id = p.pack_id AND v.version = coalesce(k.pack_version, p.enabled_version, p.active_version)
@@ -69,7 +69,7 @@ export async function callAccount(q: Q, callId: string): Promise<{ orgId: string
   );
   const r = rows[0];
   // Pack versions from before packs named languages: English staff (packages/packs/src/schema.ts).
-  return r ? { orgId: r.org_id, packId: r.pack_id, staff: r.staff ?? 'en', callerLanguage: r.lang } : null;
+  return r ? { orgId: r.org_id, packId: r.pack_id, staff: r.staff ?? 'en', callerLanguage: r.lang, inPerson: r.direction === 'in_person' } : null;
 }
 
 /**
@@ -88,7 +88,7 @@ export async function meterTransition(c: pg.PoolClient, callId: string, from: Ca
   // A caller in the staff's language is passed through; unknown means the interpreter is translating.
   const interpreted = account.callerLanguage !== account.staff;
   const out: UsageEvent[] = [];
-  for (const code of segmentCodes(from, { interpreted })) {
+  for (const code of segmentCodes(from, { interpreted, inPerson: account.inPerson })) {
     const ev = await recordUsage(c, {
       eventId: `call:${callId}:${from}:${since.toISOString()}:${code}`,
       orgId: account.orgId,

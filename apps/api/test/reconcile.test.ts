@@ -155,3 +155,24 @@ describe('who may publish in a call room', () => {
     expect(plan(call(), { publishers: [{ identity: 'intruder', kind: 'other' }] }, T)).toEqual([]);
   });
 });
+
+describe('in person: one tablet, no phone leg', () => {
+  const tablet = (patch: Partial<CallView> = {}) => call({ inPerson: true, ...patch });
+  const noLine = { roomExists: true, callerPresent: false, interpreterBeatAt: T - 1000 };
+
+  it('no phone caller is not a hangup', () => {
+    expect(plan(tablet(), { ...noLine, operatorPresent: true }, T)).toEqual([]);
+  });
+
+  it('a tablet gone for less than the grace is waited for', () => {
+    // Live for an hour: the grace counts from the tablet leaving, not from the last state change.
+    const hour = tablet({ createdAt: T - 3_600_000, updatedAt: T - 3_600_000 });
+    expect(plan(hour, { ...noLine, operatorPresent: false, tabletGoneSince: T - 1000 }, T)).toEqual([]);
+    expect(plan(hour, { ...noLine, operatorPresent: false }, T)).toEqual([]);
+  });
+
+  it('a tablet gone past the grace ends the session instead of releasing it to a queue', () => {
+    const actions = plan(tablet(), { ...noLine, operatorPresent: false, tabletGoneSince: T - LIMITS.operatorGraceMs - 1 }, T);
+    expect(actions).toEqual([{ kind: 'apply', body: { type: 'hangup', reason: 'tablet_left' }, eventId: 'hangup' }]);
+  });
+});

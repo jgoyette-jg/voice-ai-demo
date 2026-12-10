@@ -11,8 +11,36 @@ import type { Finding } from '@desk/domain';
  *             language is detected.
  *   guard     GuardReport: every guard decision, structured.
  *   playback  Playback: a translated sentence queued, starting to play, and played to its end.
+ *
+ * And one the other way, from an in-person tablet to the interpreter:
+ *
+ *   turn      Turn: a push-to-talk button was pressed (its side's turn starts) or let go (it is over).
  */
-export const TOPICS = { captions: 'captions', metrics: 'metrics', session: 'session', guard: 'guard', playback: 'playback' } as const;
+export const TOPICS = { captions: 'captions', metrics: 'metrics', session: 'session', guard: 'guard', playback: 'playback', turn: 'turn' } as const;
+
+/**
+ * In person (docs/in-person.md): the tablet splits its one mic into two tracks and sends sound only on
+ * the side whose button is held, so each of the interpreter's two lanes hears one person, as on a call.
+ * Both translations play on the tablet. The patient is the caller's lane; the staff member, the operator's.
+ */
+export const IN_PERSON = { staffMic: 'staff-mic', patientMic: 'patient-mic', toStaff: 'to-staff', toPatient: 'to-patient' } as const;
+
+export interface Turn {
+  side: 'staff' | 'patient';
+  phase: 'start' | 'end';
+}
+
+/** A turn's start or end from the tablet; anything else is ignored. */
+export function parseTurn(payload: Uint8Array): Turn | undefined {
+  try {
+    const m: unknown = JSON.parse(new TextDecoder().decode(payload));
+    const { side, phase } = (m ?? {}) as { side?: unknown; phase?: unknown };
+    if (side !== 'staff' && side !== 'patient') return undefined;
+    return phase === 'start' || phase === 'end' ? { side, phase } : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Caption ids are `${attempt}:${n}`: unique across interpreters, so a replacement's sentence 1 never
@@ -31,6 +59,8 @@ export interface SessionInfo {
   guard: boolean;
   /** The caller's line labels voices (a hint, not people). */
   diarize: boolean;
+  /** An in-person tablet session with push-to-talk, not a phone call. */
+  inPerson: boolean;
 }
 
 export interface GuardReason {
@@ -60,8 +90,10 @@ export interface Playback {
 
 export const reasonsOf = (found: Finding[]): GuardReason[] => found.map(({ kind, heard, translated }) => ({ kind, heard, translated }));
 
-export function sessionInfo(s: { engine: 'cascade' | 's2s'; testing: boolean; translating: boolean; attempt: number; callerLanguage: string | undefined }): SessionInfo {
+export function sessionInfo(s: { engine: 'cascade' | 's2s'; testing: boolean; translating: boolean; attempt: number; callerLanguage: string | undefined; inPerson?: boolean }): SessionInfo {
   const mode = s.testing ? 'tone' : s.translating ? 'translating' : 'passthrough';
   const checks = mode === 'translating' && s.engine === 'cascade';
-  return { engine: s.engine, mode, attempt: s.attempt, callerLanguage: s.callerLanguage ?? null, guard: checks, diarize: checks };
+  // One person per button: there is no speakerphone to label voices on.
+  const inPerson = s.inPerson === true;
+  return { engine: s.engine, mode, attempt: s.attempt, callerLanguage: s.callerLanguage ?? null, guard: checks, diarize: checks && !inPerson, inPerson };
 }

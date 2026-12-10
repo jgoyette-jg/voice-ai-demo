@@ -3,9 +3,10 @@ import { AudioFrame, AudioResampler } from '@livekit/rtc-node';
 import { type Context, context as otelContext, trace } from '@opentelemetry/api';
 import { BUILT_IN, languagesOf, type PackBody } from '@desk/packs';
 import { SAMPLE_RATE } from './bridge.ts';
-import { type GuardReport, type Playback, captionId, reasonsOf } from './topics.ts';
+import { type GuardReport, type Playback, type Turn, captionId, reasonsOf } from './topics.ts';
 import { guardedTranslate, invented, inventedFindings, needsGuard, translateOnce, translationContext, type TranslationRequest } from './translate.ts';
 import { SentenceTimer, VoiceActivity } from './commit.ts';
+import type { Floor } from './floor.ts';
 
 export type { Lang } from '@desk/domain';
 import { fold, isLang, type Lang, LANGS, LANGUAGES } from '@desk/domain';
@@ -137,7 +138,25 @@ export interface Direction {
   /** The speaker's language; for the caller it may be unknown and is detected. */
   from: () => Lang | undefined;
   to: () => Lang | undefined;
+  /**
+   * In person (docs/in-person.md): calls back each time this lane's speaker presses the push-to-talk
+   * button, and lets it go. Everything said in one hold is one turn: one line, one translation. Returns
+   * a function that stops listening. Absent on a phone call, where only punctuation and quiet say a
+   * sentence is over.
+   */
+  turns?: (on: (phase: Turn['phase']) => void) => () => void;
+  /** In person: both lanes play on one tablet, so each sentence waits for the floor (floor.ts). */
+  floor?: Pick<Floor, 'take'>;
 }
+
+/**
+ * After a push-to-talk turn ends, how long to wait for the speech-to-text's last words before committing
+ * what it has heard. The flush (a Deepgram Finalize) normally answers well inside this; whether the
+ * Inference gateway passes it on is not yet measured, and this bounds the wait either way.
+ */
+export const TURN_SETTLE_MS = 600;
+/** Once the flushed tail of a finished turn arrives: a moment for any piece still behind it. */
+export const TURN_TAIL_MS = 120;
 
 export interface CascadeDeps {
   /** In-flight work, so a handover can wait for a pause. */
@@ -448,13 +467,40 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
       enqueue({ id, stamps, audio, drafted: !!d, get requests() { return before + requests.n; } });
     };
 
+    // Push-to-talk (in person): one hold is one turn. While the button is held nothing is committed: the
+    // pieces are collected, whatever their punctuation and pauses. Letting go ends the turn, and nothing
+    // said later can continue it, so none of the waits for a sentence's rest apply: it is committed as
+    // soon as the speech-to-text has given its last words, or TURN_SETTLE_MS after the release at most.
+    let holding = false;
+    let turnOver: ReturnType<typeof setTimeout> | undefined;
+    const endTurn = () => {
+      clearTimeout(turnOver);
+      turnOver = undefined;
+      commit();
+      unfinished = undefined; // a finished turn: the next one is never translated as its continuation
+    };
+    const stopTurns = dir.turns?.((phase) => {
+      holding = phase === 'start';
+      if (holding) return quiet.cancel();
+      stream.flush();
+      if (pending.trim() && deps.drafts !== false) startDraft(pending.trim()); // probably all of it
+      clearTimeout(turnOver);
+      turnOver = setTimeout(endTurn, TURN_SETTLE_MS);
+    });
+    signal.addEventListener('abort', () => (stopTurns?.(), clearTimeout(turnOver)), { once: true });
+
     void (async () => {
       for await (const ev of stream) {
         const alt = ev.alternatives?.[0];
+        // An empty final after a turn ended answers the flush: there is nothing more to wait for.
+        if (turnOver && ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT && !alt?.text.trim()) {
+          endTurn();
+          continue;
+        }
         if (!alt?.text.trim()) continue;
         if (ev.type === sttTypes.SpeechEventType.INTERIM_TRANSCRIPT) {
           act?.touch();
-          quiet.speaking();
+          if (!holding) quiet.speaking();
           deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: (pending + ' ' + alt.text).trim(), id: captionId(attempt, 0) });
         } else if (ev.type === sttTypes.SpeechEventType.FINAL_TRANSCRIPT) {
           if (dir.speaker === 'caller' && !deps.conversation.callerLanguage && isLang(alt.language) && langs.callers.includes(alt.language)) {
@@ -466,7 +512,16 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
           act?.set(`${dir.speaker}:heard`, true);
           pendingEnd = wallAt(alt.endTime);
           pendingFinalAt = performance.now();
-          if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
+          if (turnOver) {
+            // The tail of a turn already over: commit it in a moment, drafting it meanwhile.
+            quiet.cancel();
+            if (deps.drafts !== false) startDraft(pending.trim());
+            clearTimeout(turnOver);
+            turnOver = setTimeout(endTurn, TURN_TAIL_MS);
+          } else if (holding) {
+            // More may come: show the turn so far.
+            deps.onCaption({ speaker: dir.speaker, kind: 'interim', language: alt.language ?? '', text: pending.trim(), id: captionId(attempt, 0) });
+          } else if (/[.?!]["')\]]?$/.test(pending.trim())) commit();
           else {
             const kind = hangsOn(pending, dir.from()) ? 'hanging' : endsNegated(pending, dir.from()) ? 'negated' : readsComplete(pending, dir.from()) ? 'complete' : 'open';
             quiet.piece(kind);
@@ -661,9 +716,14 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
         }
         // Start translating every queued sentence now; play them one after another.
         let first = true;
+        let giveBack: (() => void) | undefined;
+        /** When the listener will have heard all of it: the sink buffers up to a second ahead. */
+        let heardBy = 0;
         try {
           for await (const frame of job.audio) {
             if (first) {
+              giveBack = await dir.floor?.take(signal);
+              if (signal.aborted) return;
               first = false;
               deps.onPlayback?.({ captionId: job.id, phase: 'playing' });
               const s = job.stamps;
@@ -683,12 +743,14 @@ export function cascade(deps: CascadeDeps, dir: Direction) {
                 drafted: job.drafted ? 1 : 0,
               });
             }
+            heardBy = Math.max(heardBy, performance.now()) + (frame.samplesPerChannel / frame.sampleRate) * 1000;
             yield frame;
             act?.touch();
           }
           // Only a sentence that was heard is 'played'; a held one never started.
           if (!first) deps.onPlayback?.({ captionId: job.id, phase: 'played' });
         } finally {
+          if (giveBack) setTimeout(giveBack, signal.aborted ? 0 : Math.max(0, heardBy - performance.now()));
           act?.add(`${dir.speaker}:sentences`, -1);
         }
       }

@@ -39,18 +39,22 @@ export class Sink {
 /**
  * Calls `onFrames` for each audio track a participant publishes, aborting when that track goes
  * away. Survives reconnects and republished tracks. Returns a function that stops listening.
+ * `trackName`: only the track of that name, for a participant publishing more than one (an in-person
+ * tablet publishes staff-mic and patient-mic).
  */
 export function listen(
   room: Room,
   identity: string,
   onFrames: (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => Promise<void>,
   filter?: () => FrameProcessor<AudioFrame>,
+  trackName?: string,
 ): () => void {
   const active = new Map<string, AbortController>();
 
   const start = (track: RemoteTrack, pub: RemoteTrackPublication, who: RemoteParticipant) => {
     const sid = pub.sid;
     if (who.identity !== identity || track.kind !== TrackKind.KIND_AUDIO || !sid || active.has(sid)) return;
+    if (trackName !== undefined && pub.name !== trackName) return;
     const abort = new AbortController();
     active.set(sid, abort);
     void pump(track, abort.signal, onFrames, filter?.())
@@ -154,10 +158,12 @@ export interface Leg {
   filter?: () => FrameProcessor<AudioFrame>;
   /** Publish now, listen once this resolves: a standby has its track ready but hears nothing yet. */
   ready?: Promise<void>;
+  /** Hear only the speaker's track of this name (in person: staff-mic or patient-mic). */
+  speakerTrack?: string;
 }
 
 /** One direction of interpretation: hears one speaker, publishes one track. */
-export async function runLeg({ from, speaker, to, trackName, process = (f) => f, filter, ready }: Leg): Promise<() => void> {
+export async function runLeg({ from, speaker, to, trackName, process = (f) => f, filter, ready, speakerTrack }: Leg): Promise<() => void> {
   const sink = await Sink.publish(to, trackName);
   if (ready) await ready;
   return listen(
@@ -167,7 +173,25 @@ export async function runLeg({ from, speaker, to, trackName, process = (f) => f,
       for await (const frame of process(frames, signal)) await sink.write(frame);
     },
     filter,
+    speakerTrack,
   );
+}
+
+/** Waits for the in-person tablet to be in the room; `null` if it never comes. */
+export function tablet(room: Room, timeoutMs = 30_000): Promise<RemoteParticipant | null> {
+  return new Promise((resolve) => {
+    const done = (p: RemoteParticipant | null) => {
+      clearTimeout(timer);
+      room.off(RoomEvent.ParticipantConnected, check);
+      resolve(p);
+    };
+    const check = (p: RemoteParticipant) => {
+      if (p.identity === OPERATOR) done(p);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    room.on(RoomEvent.ParticipantConnected, check);
+    room.remoteParticipants.forEach(check);
+  });
 }
 
 /** Waits for the phone leg to be in the room; `null` if it never comes. */

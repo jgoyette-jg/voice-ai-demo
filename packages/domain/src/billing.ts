@@ -42,8 +42,10 @@ export const itemOf = (code: string): ItemCode | undefined => ITEM_CODES.find((c
  * - An operator holds the call from `claimed` until it ends, including a degraded stretch.
  * - Interpretation is billed only while `live` and the caller speaks a language other than the staff's:
  *   a caller in the staff's language is passed straight through.
+ * - An in-person session has no AI intake: before `live` it is only the staff member's time.
  */
-export function segmentCodes(state: CallState, ctx: { interpreted: boolean }): Code[] {
+export function segmentCodes(state: CallState, ctx: { interpreted: boolean; inPerson?: boolean }): Code[] {
+  if (ctx.inPerson && (state === 'claimed' || state === 'bridging')) return ['CALL-OPERATOR-SEC'];
   switch (state) {
     case 'ai_active':
     case 'offered':

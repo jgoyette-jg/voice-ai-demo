@@ -49,6 +49,19 @@ describe('equivalent across languages', () => {
     ['It is on April first.', 'Es el primero de abril.'],
     ['Come at three fifteen.', 'Venga a las tres y cuarto.'],
     ['First, take two tablets.', 'Primero, tome dos tabletas.'],
+    // "one" before the strength of what it counts: held 3 times of 3 in the first in-person run (2026-12-09).
+    ['Take one fifteen milligram tablet every morning.', 'Tome una tableta de quince miligramos cada mañana.'],
+    ['Take one 15 mg tablet.', 'Tome 1 tableta de 15 mg.'],
+    ['Take one five-hundred-milligram tablet.', 'Tome un comprimido de 500 miligramos.'],
+    ['Take one metformin tablet.', 'Tome una tableta de metformina.'],
+    ['Take one 10 mg lisinopril tablet.', 'Tome una tableta de lisinopril de 10 mg.'],
+    ['Come at one fifteen.', 'Venga a la una y cuarto.'],
+    // "daily" was not read as a day, so a correct translation was held (first trial by hand, 2026-12-09).
+    ['Take one fifteen milligram tablet twice daily with food.', 'Tome una tableta de quince miligramos dos veces al día con comida.'],
+    ['Take two tablets daily.', 'Tome dos tabletas diariamente.'],
+    ['Take 5 mg once daily.', 'Tome 5 mg una vez al día.'],
+    ['Take 5 mg every day.', 'Tome 5 mg diarios.'],
+    ['Take 5 mg weekly.', 'Tome 5 mg a la semana.'],
   ])('%s', (en, es) => expect(check(en, es)).toEqual({ blocking: [], advisory: [], found: [] }));
 });
 
@@ -76,6 +89,12 @@ describe('years, said in English as two pairs', () => {
   });
 });
 
+it('"one" is still a pronoun when it counts nothing', () => {
+  expect(extract('Take this one fifteen minutes before you eat.', 'en').numbers).toEqual(['15']);
+  expect(extract('That one is 15 mg.', 'en').numbers).toEqual(['15']);
+  expect(extract('The warfarin one is metformin.', 'en').numbers).toEqual([]);
+});
+
 it('a half tablet is not a clock time', () => {
   expect(extract('Tome dos tabletas y media.', 'es').numbers).toEqual(['2']);
   expect(extract('Wait a second, then take the first tablet.', 'en').numbers).toEqual([]);
@@ -88,6 +107,11 @@ describe('unsafe differences block', () => {
     ['dropped number', 'Take 2 tablets.', 'Tome las tabletas.'],
     ['invented number', 'Take the tablets.', 'Tome 3 tabletas.'],
     ['wrong unit', 'Take 5 mg.', 'Tome 5 ml.'],
+    ['one tablet turned into two', 'Take one fifteen milligram tablet.', 'Tome dos tabletas de quince miligramos.'],
+    ['daily turned into weekly', 'Take 5 mg daily.', 'Tome 5 mg a la semana.'],
+    ['daily lost', 'Take 5 mg daily.', 'Tome 5 mg.'],
+    ['a strength lost', 'Take one fifteen milligram tablet.', 'Tome una tableta.'],
+    ['a strength changed', 'Take one fifteen milligram tablet.', 'Tome una tableta de cincuenta miligramos.'],
     ['micrograms vs milligrams', 'Take 50 micrograms.', 'Tome 50 miligramos.'],
     ['wrong drug', 'Take warfarin.', 'Tome metformina.'],
     ['dropped drug', 'Take 5 mg of warfarin.', 'Tome 5 mg.'],

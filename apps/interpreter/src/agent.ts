@@ -10,12 +10,13 @@ import { initTelemetry, startTelemetry } from './otel.ts';
 import { s2s } from './s2s.ts';
 import { type AudioFrame, RoomEvent } from '@livekit/rtc-node';
 import { Audience } from './audience.ts';
-import { OPERATOR, phoneLeg, runLeg } from './bridge.ts';
+import { Floor } from './floor.ts';
+import { OPERATOR, phoneLeg, runLeg, tablet } from './bridge.ts';
 import { deskClient } from './deskClient.ts';
 import { onHangup } from './hangup.ts';
 import { describeModels, makeLLM, makeSTT, makeTTS } from './models.ts';
 import { forceResume, toneSwap } from './selfTest.ts';
-import { type GuardReport, type Playback, sessionInfo, TOPICS } from './topics.ts';
+import { type GuardReport, IN_PERSON, parseTurn, type Playback, sessionInfo, TOPICS, type Turn } from './topics.ts';
 
 type toneSwapType = typeof toneSwap;
 
@@ -31,6 +32,8 @@ interface Assignment {
   engine?: 'cascade' | 's2s';
   /** The pack version the call is pinned to. */
   pack?: { id: string; version: number };
+  /** An in-person tablet session (docs/in-person.md): two mics on one participant, no phone leg. */
+  inPerson?: boolean;
 }
 
 type LegProcess = (frames: AsyncIterable<AudioFrame>, signal: AbortSignal) => AsyncIterable<AudioFrame>;
@@ -73,6 +76,7 @@ export default defineAgent({
     const callId = job?.callId;
     const attempt = job?.attempt ?? 0;
     const standby = job?.standby === true;
+    const inPerson = job?.inPerson === true;
     // The call's pack, pinned when the call started; read before anything is built from it.
     const pack = await packFor(job?.pack);
     reportCpu(ctx, attempt);
@@ -160,14 +164,42 @@ export default defineAgent({
       });
     }
 
-    const caller = await phoneLeg(room);
-    if (!caller) return leave('no caller');
+    // In person there is no phone leg: both people are at the tablet, which joins as the operator. Its
+    // leaving is not a hangup here: a tablet drops and comes back, and the API gives it a grace (reconcile.ts).
+    const caller = inPerson ? await tablet(room) : await phoneLeg(room);
+    if (!caller) return leave(inPerson ? 'no tablet' : 'no caller');
     // This job never deletes the room: after a handoff that would hang up on the customer.
-    onHangup(room, caller.identity, () => {
-      console.log('customer hung up');
-      if (callId) void desk?.event(callId, 'hangup', { type: 'hangup', reason: 'caller' });
-      leave('customer hung up');
-    });
+    if (!inPerson) {
+      onHangup(room, caller.identity, () => {
+        console.log('customer hung up');
+        if (callId) void desk?.event(callId, 'hangup', { type: 'hangup', reason: 'caller' });
+        leave('customer hung up');
+      });
+    }
+    // Push-to-talk turns from the tablet: for the lane of the side whose button it is, and for the floor,
+    // so no translation starts while somebody is talking (floor.ts).
+    const floor = new Floor<Turn['side']>();
+    const turns = new Map<Turn['side'], Set<(phase: Turn['phase']) => void>>([['staff', new Set()], ['patient', new Set()]]);
+    const onTurns = (side: Turn['side']) => (cb: (phase: Turn['phase']) => void) => {
+      turns.get(side)!.add(cb);
+      return () => void turns.get(side)!.delete(cb);
+    };
+    const onTurn = ({ side, phase }: Turn) => {
+      floor[phase](side);
+      for (const cb of turns.get(side)!) cb(phase);
+    };
+    if (inPerson) {
+      room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        if (topic !== TOPICS.turn || participant?.identity !== OPERATOR) return;
+        const turn = parseTurn(payload);
+        if (!turn) return;
+        onTurn(turn);
+      });
+      room.on(RoomEvent.ParticipantDisconnected, (p) => {
+        // Gone while holding: that turn is over, with what was heard of it.
+        if (p.identity === OPERATOR) for (const side of ['staff', 'patient'] as const) onTurn({ side, phase: 'end' });
+      });
+    }
 
     const testing = process.env.INTERPRETER_TEST?.startsWith('tone') ?? false;
     // The pack's languages: the staff's, and those its callers may speak.
@@ -204,7 +236,7 @@ export default defineAgent({
     const sendSession = () => {
       if (!active) return;
       const callerLanguage = engine === 's2s' && translating ? (known ?? otherLanguage) : (conversation?.callerLanguage ?? known);
-      sendTo(TOPICS.session)(sessionInfo({ engine, testing, translating, attempt, callerLanguage }));
+      sendTo(TOPICS.session)(sessionInfo({ engine, testing, translating, attempt, callerLanguage, inPerson }));
     };
     if (translating && engine === 's2s') {
       const key = process.env.OPENAI_API_KEY;
@@ -253,27 +285,43 @@ export default defineAgent({
       // L3: each lane keeps one voice per language for the call, closed when the call ends.
       const kept = [new KeptVoices(m.tts), new KeptVoices(m.tts)] as const;
       ctx.addShutdownCallback(async () => void (await Promise.all(kept.map((k) => k.close()))));
-      toOperator = cascade({ ...deps, tts: kept[0].get, stt: () => m.stt(known ?? 'multi', true), voices: new Voices() }, {
+      // In person, one person per button: no speakerphone voices to label, and the release ends each turn.
+      const callerLane = inPerson ? { stt: () => m.stt(known ?? 'multi') } : { stt: () => m.stt(known ?? 'multi', true), voices: new Voices() };
+      toOperator = cascade({ ...deps, tts: kept[0].get, ...callerLane }, {
         speaker: 'caller',
         from: () => talk.callerLanguage,
         to: () => staff,
+        ...(inPerson ? { turns: onTurns('patient'), floor } : {}),
       });
-      toCustomer = cascade({ ...deps, tts: kept[1].get, stt: () => m.stt(staff) }, { speaker: 'operator', from: () => staff, to: () => talk.callerLanguage });
+      toCustomer = cascade({ ...deps, tts: kept[1].get, stt: () => m.stt(staff) }, {
+        speaker: 'operator',
+        from: () => staff,
+        to: () => talk.callerLanguage,
+        ...(inPerson ? { turns: onTurns('staff'), floor } : {}),
+      });
     }
     if (standby) console.log(`interpreter ${attempt}: standing by in ${room.name}`);
     // Both tracks are published now; listening starts when this attempt is active.
-    const stops = await Promise.all([
-      runLeg({ from: room, speaker: OPERATOR, to: room, trackName: 'to-customer', process: toCustomer, ready }),
-      // Krisp voice isolation on the phone leg: without it, a background voice's "five" reached the
-      // transcript and was translated (eval/interp, decisions.md 8). No translation check can see that.
-      runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator', process: toOperator, ...(process.env.INTERPRETER_KRISP === '0' ? {} : { filter: () => krisp.voiceIsolationTelephony() }), ready }),
-    ]);
+    const legs = inPerson
+      ? // One tablet: each lane hears one of its two mics, and both translations play on it. No telephony
+        // voice isolation: the tablet's mic is wideband and its owner holds the button (docs/in-person.md).
+        [
+          runLeg({ from: room, speaker: OPERATOR, speakerTrack: IN_PERSON.staffMic, to: room, trackName: IN_PERSON.toPatient, process: toCustomer, ready }),
+          runLeg({ from: room, speaker: OPERATOR, speakerTrack: IN_PERSON.patientMic, to: room, trackName: IN_PERSON.toStaff, process: toOperator, ready }),
+        ]
+      : [
+          runLeg({ from: room, speaker: OPERATOR, to: room, trackName: 'to-customer', process: toCustomer, ready }),
+          // Krisp voice isolation on the phone leg: without it, a background voice's "five" reached the
+          // transcript and was translated (eval/interp, decisions.md 8). No translation check can see that.
+          runLeg({ from: room, speaker: caller.identity, to: room, trackName: 'to-operator', process: toOperator, ...(process.env.INTERPRETER_KRISP === '0' ? {} : { filter: () => krisp.voiceIsolationTelephony() }), ready }),
+        ];
+    const stops = await Promise.all(legs);
     ctx.addShutdownCallback(async () => stops.forEach((stop) => stop()));
+    const outputs = inPerson ? [IN_PERSON.toStaff, IN_PERSON.toPatient] : ['to-customer', 'to-operator'];
     audience.allow([
-      { identity: caller.identity, tracks: ['to-customer'] },
-      { identity: OPERATOR, tracks: ['to-operator'] },
+      ...(inPerson ? [{ identity: OPERATOR, tracks: outputs }] : [{ identity: caller.identity, tracks: ['to-customer'] }, { identity: OPERATOR, tracks: ['to-operator'] }]),
       // Local testing only (CALL_RECORDER=1): the hidden recorder hears both outputs (apps/recorder/src/recorder.ts).
-      ...(process.env.CALL_RECORDER === '1' ? [{ identity: 'recorder', tracks: ['to-customer', 'to-operator'] }] : []),
+      ...(process.env.CALL_RECORDER === '1' ? [{ identity: 'recorder', tracks: outputs }] : []),
     ]);
     // Who and what is interpreting, for the operator's screen: now, when this standby becomes active, and
     // whenever the operator (re)joins the room.
@@ -282,7 +330,7 @@ export default defineAgent({
     room.on(RoomEvent.ParticipantConnected, (p) => {
       if (p.identity === OPERATOR) sendSession();
     });
-    console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}: ${testing ? 'tone test' : translating ? `translating with ${engine} (caller language ${known ?? 'to detect'})` : 'passthrough'}`);
+    console.log(`interpreting in ${room.name}${callId ? ` (attempt ${attempt})` : ''}${inPerson ? ' in person' : ''}: ${testing ? 'tone test' : translating ? `translating with ${engine} (caller language ${known ?? 'to detect'})` : 'passthrough'}`);
     console.log(`interpreter ${attempt} start-up: process up ${uptime.toFixed(1)} s before the job; connect ${Math.round(connected - entered)} ms; ready to interpret ${Math.round(performance.now() - entered)} ms after the job began`);
     if (callId && !joinedLive) await desk?.event(callId, `bridge-ready-${attempt}`, { type: 'bridge_ready', attempt });
     if (process.env.INTERPRETER_TEST === 'tone') void forceResume(room).catch(console.error);

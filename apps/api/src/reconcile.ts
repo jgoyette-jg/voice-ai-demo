@@ -12,6 +12,8 @@ export interface CallView {
   operatorId: string | null;
   createdAt: number;
   updatedAt: number;
+  /** An in-person session: one tablet, no phone leg (docs/in-person.md). */
+  inPerson?: boolean;
 }
 
 /** What the world looks like right now. `undefined` means the observation failed: do nothing. */
@@ -19,6 +21,8 @@ export interface Observed {
   roomExists?: boolean;
   callerPresent?: boolean;
   operatorPresent?: boolean;
+  /** In person: since when the tablet has been out of the room; absent while it is there. */
+  tabletGoneSince?: number | undefined;
   /** Last heartbeat from the interpreter of this attempt, if any. */
   interpreterBeatAt?: number;
   /** When we asked for this attempt's interpreter; unknown after an API restart. */
@@ -119,12 +123,20 @@ function planState(call: CallView, seen: Observed, now: number, limits = LIMITS)
     return age > limit ? [apply({ type: 'hangup', reason: 'dial_timeout' }, 'hangup')] : [];
   }
   if (seen.roomExists === false && age > limits.roomGraceMs) return [apply({ type: 'hangup', reason: 'room_gone' }, 'hangup')];
-  if (seen.roomExists && seen.callerPresent === false && age > limits.roomGraceMs) {
+  if (call.inPerson) {
+    // No phone leg: the tablet is both people. It gets the operator's grace for a dropped connection,
+    // counted from when it left (a session may have been live for an hour), and staying away ends the
+    // session, as there is no line to put back in a queue.
+    const goneFor = seen.tabletGoneSince === undefined ? 0 : now - seen.tabletGoneSince;
+    if (seen.operatorPresent === false && age > limits.roomGraceMs && goneFor > limits.operatorGraceMs) {
+      return [apply({ type: 'hangup', reason: 'tablet_left' }, 'hangup')];
+    }
+  } else if (seen.roomExists && seen.callerPresent === false && age > limits.roomGraceMs) {
     return [apply({ type: 'hangup', reason: 'caller' }, 'hangup')];
   }
 
   const withOperator = call.state === 'claimed' || call.state === 'bridging' || call.state === 'live' || call.state === 'degraded';
-  if (withOperator && seen.operatorPresent === false && sinceChange > limits.operatorGraceMs && call.operatorId) {
+  if (withOperator && !call.inPerson && seen.operatorPresent === false && sinceChange > limits.operatorGraceMs && call.operatorId) {
     return [apply({ type: 'released', operatorId: call.operatorId }, `released-${call.operatorId}-${attempt}`)];
   }
 

@@ -293,6 +293,20 @@ export function buildApp(desk: Desk, internalToken: string, options: AppOptions 
     return result.status === 'ok' ? result : reply.code(409).send(result);
   });
 
+  // In person (docs/in-person.md): a tablet opens a session in the patient's language and joins with the
+  // token it gets back. The signed-in staff member holds the session, as an operator holds a call.
+  const InPersonBody = z.object({
+    language: z.enum(LANGS as [Lang, ...Lang[]]),
+    packId: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/).optional(),
+  });
+  app.post('/api/in-person', async (req, reply) =>
+    packErrors(reply, async () => {
+      const body = InPersonBody.parse(req.body);
+      const result = await desk.startInPerson(actingAs(req), body, scopeOf(req));
+      return result.status === 'ok' ? result : reply.code(409).send(result);
+    }),
+  );
+
   app.post('/api/calls/:id/release', async (req, reply) => {
     const { id } = Id.parse(req.params);
     const result = await desk.release(id, actingAs(req), scopeOf(req));

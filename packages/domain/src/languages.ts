@@ -105,7 +105,8 @@ export const LANGUAGES = {
     fused: { once: [1, 'times'], twice: [2, 'times'] },
     negation: /\b(not|no|never|don't|doesn't|didn't|isn't|aren't|can't|cannot|won't|shouldn't|without)\b/,
     notQuantities: ['at times', 'at the same time', 'these days'],
-    units: { hour: ['hour', 'hours'], day: ['day', 'days'], week: ['week', 'weeks'], times: ['times'] },
+    // "daily" is "al día" or "diario": a frequency, however it is said, names the same unit.
+    units: { hour: ['hour', 'hours', 'hourly'], day: ['day', 'days', 'daily'], week: ['week', 'weeks', 'weekly'], times: ['times'] },
   },
   es: {
     name: 'Spanish',
@@ -136,7 +137,12 @@ export const LANGUAGES = {
     fused: {},
     negation: /\b(no|nunca|jamas|sin|tampoco)\b/,
     notQuantities: ['a la hora de', 'a veces', 'tal vez', 'de vez en cuando', 'a la vez', 'hoy en dia'],
-    units: { hour: ['hora', 'horas'], day: ['dia', 'dias'], week: ['semana', 'semanas'], times: ['vez', 'veces'] },
+    units: {
+      hour: ['hora', 'horas'],
+      day: ['dia', 'dias', 'diario', 'diaria', 'diarios', 'diarias', 'diariamente'],
+      week: ['semana', 'semanas', 'semanal', 'semanales', 'semanalmente'],
+      times: ['vez', 'veces'],
+    },
   },
 } as const satisfies Record<string, LanguageSupport>;
 

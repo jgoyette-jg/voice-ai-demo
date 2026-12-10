@@ -5,6 +5,7 @@
  *
  * With ?demo every function answers from the in-memory fixtures instead (lib/demo/transport.ts).
  */
+import type { Lang } from '@desk/domain';
 import { type ApiResult, query, request } from './http.ts';
 import type {
   AdminHealth,
@@ -61,6 +62,10 @@ export const releaseCall = (id: string, operatorId: string) =>
 /** Phase 2 adds 409 {error:'you do not hold this call'}. */
 export const hangUpCall = (id: string, operatorId: string) =>
   request<Ok>({ method: 'POST', path: `/api/calls/${enc(id)}/hangup`, body: { operatorId } });
+
+/** Opens an in-person tablet session in the patient's language; the tablet joins with the token (docs/in-person.md). */
+export const startInPerson = (language: Lang, operatorId: string) =>
+  request<ClaimOk, ClaimConflict>({ method: 'POST', path: '/api/in-person', body: { language, operatorId } });
 
 // ---- Calls (Phase 2) ----
 

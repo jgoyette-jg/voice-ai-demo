@@ -32,8 +32,10 @@ export interface InterpreterSeen {
 export interface LiveKit {
   url: string;
   /** Sends a new interpreter into the call room. Never restarted by LiveKit: the reconciler decides. */
-  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string; standby?: boolean; pack?: { id: string; version: number } }): Promise<void>;
-  operatorToken(room: string, operatorId: string): Promise<string>;
+  /** `inPerson`: listen to the tablet's two mics (staff-mic, patient-mic) instead of a phone leg. */
+  dispatchInterpreter(room: string, meta: { callId: string; attempt: number; language?: string; standby?: boolean; pack?: { id: string; version: number }; inPerson?: boolean }): Promise<void>;
+  /** `tablet`: an in-person tablet, which also sends the interpreter its turn ends as data. */
+  operatorToken(room: string, operatorId: string, opts?: { tablet?: boolean }): Promise<string>;
   /** `undefined` when LiveKit could not be asked. */
   observe(
     room: string,
@@ -63,10 +65,11 @@ export function liveKit(url: string, key: string, secret: string): LiveKit {
         restartPolicy: JobRestartPolicy.JRP_NEVER,
       });
     },
-    async operatorToken(room, operatorId) {
+    async operatorToken(room, operatorId, opts) {
       const token = new AccessToken(key, secret, { identity: OPERATOR, name: operatorId, ttl: '2h' });
-      // The operator's browser restricts its own mic to the interpreter before publishing.
-      token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: false });
+      // The operator's browser restricts its own mic to the interpreter before publishing. A tablet
+      // also tells the interpreter when a push-to-talk turn ends (docs/in-person.md); a desk sends no data.
+      token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: opts?.tablet === true });
       return token.toJwt();
     },
     async observe(room) {
