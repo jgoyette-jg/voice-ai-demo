@@ -13,8 +13,13 @@ export const CALL_STATES = [
 ] as const;
 export type CallState = (typeof CALL_STATES)[number];
 
+/** Inbound and outbound calls have a phone leg; an in-person session is one tablet between two people in a room. */
+export type CallDirection = 'inbound' | 'outbound' | 'in_person';
+
 export interface Call {
   state: CallState;
+  /** Absent in older tests and callers: a phone call. */
+  direction?: CallDirection;
   operatorId: string | null;
   brief: Brief | null;
   /** Interpreter generation. Events from an older, dead interpreter are ignored. */
@@ -61,6 +66,10 @@ export function transition(call: Call, event: CallEvent): Outcome {
 
     case 'dialing':
       return call.state === 'queued' ? to({ state: 'dialing' }) : no();
+
+    case 'in_person_started':
+      // A tablet session has no intake and no queue: the staff member who opens it holds it from the start.
+      return call.direction === 'in_person' && call.state === 'queued' ? to({ state: 'claimed', operatorId: event.operatorId, brief: event.brief }) : no();
 
     case 'ai_joined': // inbound calls skip `dialing`
       return call.state === 'queued' || call.state === 'dialing' ? to({ state: 'ai_active' }) : no();
@@ -113,6 +122,8 @@ export function transition(call: Call, event: CallEvent): Outcome {
       return call.pendingAttempt === event.attempt ? to({ pendingAttempt: null }) : no();
 
     case 'released': // tab closed or operator let go: back to the queue
+      // Nobody is waiting on a line in an in-person session: the tablet leaving ends it, never requeues it.
+      if (call.direction === 'in_person') return no();
       return WITH_OPERATOR.includes(call.state) && event.operatorId === call.operatorId
         ? to({ state: 'offered', operatorId: null, pendingAttempt: null })
         : no();

@@ -124,3 +124,29 @@ describe('hangup from the desk', () => {
     expect(transition(offered, ev({ type: 'hangup', reason: 'operator', operatorId: 'op2' }))).toMatchObject({ ok: true });
   });
 });
+
+describe('in person', () => {
+  const tablet = (): Call => ({ ...newCall(), direction: 'in_person' });
+
+  it('starts held by the staff member who opened it, then bridges like a call', () => {
+    const c = run(tablet(), { type: 'in_person_started', operatorId: 'op1', brief }, { type: 'bridge_requested', attempt: 1 }, { type: 'bridge_ready', attempt: 1 });
+    expect(c).toMatchObject({ state: 'live', operatorId: 'op1', bridgeAttempt: 1, brief: { language: 'es' } });
+  });
+
+  it('is never started on a phone call, nor twice', () => {
+    expect(transition(newCall(), ev({ type: 'in_person_started', operatorId: 'op1', brief })).ok).toBe(false);
+    const started = run(tablet(), { type: 'in_person_started', operatorId: 'op1', brief });
+    expect(transition(started, ev({ type: 'in_person_started', operatorId: 'op2', brief })).ok).toBe(false);
+  });
+
+  it('is never released back to a queue: nobody is waiting on a line', () => {
+    const c = run(tablet(), { type: 'in_person_started', operatorId: 'op1', brief }, { type: 'bridge_requested', attempt: 1 }, { type: 'bridge_ready', attempt: 1 });
+    expect(transition(c, ev({ type: 'released', operatorId: 'op1' })).ok).toBe(false);
+    expect(run(c, { type: 'hangup', reason: 'staff', operatorId: 'op1' }).state).toBe('ended');
+  });
+
+  it('recovers a lost interpreter the same way a call does', () => {
+    const c = run(tablet(), { type: 'in_person_started', operatorId: 'op1', brief }, { type: 'bridge_requested', attempt: 1 }, { type: 'bridge_ready', attempt: 1 }, { type: 'bridge_lost', attempt: 1 }, { type: 'bridge_requested', attempt: 2 }, { type: 'bridge_ready', attempt: 2 });
+    expect(c).toMatchObject({ state: 'live', bridgeAttempt: 2 });
+  });
+});

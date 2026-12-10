@@ -71,6 +71,7 @@ export function Nav({ route, mobileOpen = false }: { route: MatchedRoute | null;
       title: 'Desk',
       items: [
         { label: 'Calls', icon: 'calls', href: href.desk(), match: ['desk', 'call.live', 'call.wrapup', 'sign-in'], badge: waiting },
+        { label: 'In person', icon: 'calls', href: href.inPerson(), match: ['in-person'] },
         { label: 'History', icon: 'history', href: href.history(), match: ['history', 'history.call'], feature: 'history', plannedRoute: 'GET /api/calls?include=ended' },
         { label: 'Callbacks', icon: 'callbacks', href: href.callbacks(), match: ['callbacks'], feature: 'callbacks', plannedRoute: 'GET /api/callbacks' },
       ],

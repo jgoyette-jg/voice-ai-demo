@@ -69,6 +69,8 @@ export const STORAGE_KEYS = {
   navCollapsed: 'desk.navCollapsed',
   /** sessionStorage: calls this browser returned to the queue, so the queue can note that claiming again starts a new claim. */
   releasedByMe: 'desk.releasedByMe',
+  /** sessionStorage: the in-person session this tab has open, so a reload comes back to it. */
+  inPerson: 'desk.inPerson',
   /** sessionStorage, per call: local acknowledgements of held items. Temporary, not recorded on the call. */
   ack: (callId: string) => `desk.ack.v0.${callId}`,
   /** localStorage, per pack: an unsent editor draft. Convenience only. */

@@ -9,7 +9,7 @@ import type { Pack, PackBody, ToolSpec } from '@desk/packs';
 
 export type { CallState, Pack, PackBody, ToolSpec };
 
-export type Direction = 'inbound' | 'outbound';
+export type Direction = 'inbound' | 'outbound' | 'in_person';
 export type Speaker = 'caller' | 'operator';
 
 export interface Brief {

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { type CallEventBody, type CallState, isLang, type Lang } from '@desk/domain';
+import { type CallDirection, type CallEventBody, type CallState, isLang, type Lang } from '@desk/domain';
 import type { LiveKit } from './livekit.ts';
 import { type Action, LIMITS, plan, unanswered } from './reconcile.ts';
 import { type Bus, type Liveness, memoryBus, memoryLiveness, type WorkerReport } from './shared.ts';
 import type { DialTarget, Outbound } from './outbound.ts';
+import { languagesOf } from '@desk/packs';
+import { Forbidden } from './access.ts';
 import { PackInvalid, PackNotFound, type Packs } from './packs.ts';
 import type { Billing } from './billing.ts';
 import type { Secrets } from './secrets.ts';
@@ -23,7 +25,7 @@ export interface CallSummary {
   id: string;
   /** The org the call belongs to: the live stream sends each browser only its own org's calls. */
   orgId: string | null;
-  direction: 'inbound' | 'outbound';
+  direction: CallDirection;
   state: CallState;
   brief: CallRecord['brief'];
   operatorId: string | null;
@@ -174,6 +176,8 @@ export class Desk {
   readonly changes = new EventEmitter<{ call: [CallSummary] }>();
   /** Per instance on purpose: silence only counts from when this instance began watching. */
   private readonly watching = new Map<string, number>();
+  /** In-person sessions whose tablet is out of the room, and since when. */
+  private readonly tabletGone = new Map<string, number>();
   private readonly intakeTries = new Map<string, { count: number; at: number }>();
   /** When an intake was last sent to a known call. Per instance: only the reconciler sends one. */
   private readonly intakeSent = new Map<string, number>();
@@ -286,7 +290,7 @@ export class Desk {
   }
 
   /** Called by the intake agent when it answers. Idempotent per room. */
-  async register(room: string, direction: 'inbound' | 'outbound', via: CallOrigin = {}): Promise<CallSummary> {
+  async register(room: string, direction: CallDirection, via: CallOrigin = {}): Promise<CallSummary> {
     const call = summarize(await this.pinned(await this.store.createForRoom(direction, room, new Date(this.now())), via));
     await this.bus.publish(call);
     return call;
@@ -339,8 +343,42 @@ export class Desk {
       // Taking a call makes this operator an active seat for the month (once).
       await this.billing?.activeSeat(operatorId, new Date(this.now()), 'claim').catch((err: unknown) => console.error('billing: seat', err));
     }
-    // A repeated claim by the same operator (a retry or a reloaded tab) gets a fresh token.
-    return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId) };
+    // A repeated claim by the same operator (a retry, a reloaded tab, a tablet coming back) gets a fresh token.
+    const tablet = call.direction === 'in_person' ? { tablet: true } : undefined;
+    return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId, tablet) };
+  }
+
+  /**
+   * Opens an in-person session (docs/in-person.md): one tablet between a staff member and a patient in
+   * the same room. No intake and no queue: the staff member who opens it holds it from the start, and an
+   * interpreter is sent at once in the patient's language, chosen on the tablet. The tablet joins as the
+   * operator, so track locks, fencing and the reconciler treat it as the operator's browser.
+   */
+  async startInPerson(operatorId: string, o: { language: Lang; packId?: string | undefined }, scope: OrgScope = 'all'): Promise<ClaimResult> {
+    let packId = o.packId;
+    if (this.packs) {
+      if (o.packId) await this.packs.store.assertEnabled(o.packId);
+      packId = o.packId ?? this.packs.packId;
+      // A tablet opens sessions only for its own org's packs; another org's pack is "not found".
+      if (scope !== 'all' && (await this.packs.store.orgOf(packId)) !== scope) throw new PackNotFound(packId);
+      const { staff, callers } = languagesOf((await this.packs.store.live(packId)).body);
+      if (o.language === staff || !callers.includes(o.language)) {
+        throw new PackInvalid([`language: ${packId} does not interpret ${o.language} for ${staff}-speaking staff`]);
+      }
+    }
+    if (this.billing) {
+      const account = await this.billing.operator(operatorId).catch(() => null);
+      if (!account || account.disabledAt) throw new Forbidden(account ? 'this operator account is disabled' : `no operator account "${operatorId}": sign in with an account`);
+    }
+    const room = `inperson-${randomUUID()}`;
+    const created = await this.pinned(await this.store.createForRoom('in_person', room, new Date(this.now())), packId ? { packId } : {});
+    // The language goes into the brief: the interpreter is dispatched with it, as with a call's caller.
+    const brief = { reason: 'In-person session', language: o.language, facts: [], openQuestions: [], details: [] };
+    const started = await this.apply(created.id, { type: 'in_person_started', operatorId, brief }, 'in-person-started');
+    if (started.status !== 'applied') return { status: 'conflict', call: summarize(started.call), reason: started.status === 'rejected' ? started.reason : 'already started' };
+    const call = (await this.requestInterpreter(started.call)) ?? started.call;
+    await this.billing?.activeSeat(operatorId, new Date(this.now()), 'claim').catch((err: unknown) => console.error('billing: seat', err));
+    return { status: 'ok', call: summarize(call), url: this.lk.url, token: await this.lk.operatorToken(call.room, operatorId, { tablet: true }) };
   }
 
   async release(id: string, operatorId: string, scope: OrgScope = 'all'): Promise<ApplyResult> {
@@ -574,7 +612,7 @@ export class Desk {
     console.log(`call ${call.id.slice(0, 8)}: handing interpreter ${call.bridgeAttempt} over to ${attempt}`);
     await this.liveness.requested(call.id, attempt, this.now());
     await this.lk
-      .dispatchInterpreter(call.room, { callId: call.id, attempt, standby: true, ...(call.brief ? { language: call.brief.language } : {}), ...(call.pack ? { pack: call.pack } : {}) })
+      .dispatchInterpreter(call.room, { callId: call.id, attempt, standby: true, ...(call.brief ? { language: call.brief.language } : {}), ...(call.pack ? { pack: call.pack } : {}), ...(call.direction === 'in_person' ? { inPerson: true } : {}) })
       .catch((err: unknown) => console.error('standby dispatch failed', err));
   }
 
@@ -662,6 +700,11 @@ export class Desk {
         this.liveness.lastBeat(record.id, 'intake'),
         this.liveness.lastBeat(record.id, 'standby'),
       ]);
+      const inPerson = record.direction === 'in_person';
+      if (inPerson && seen) {
+        if (seen.operatorPresent) this.tabletGone.delete(record.id);
+        else if (!this.tabletGone.has(record.id)) this.tabletGone.set(record.id, now);
+      }
       const actions = plan(
         {
           id: record.id,
@@ -672,11 +715,13 @@ export class Desk {
           operatorId: record.operatorId,
           createdAt: record.createdAt.getTime(),
           updatedAt: record.updatedAt.getTime(),
+          inPerson,
         },
         {
           roomExists: seen?.exists,
           callerPresent: seen?.callerPresent,
           operatorPresent: seen?.operatorPresent,
+          tabletGoneSince: this.tabletGone.get(record.id),
           // Just after a handover the new active attempt's last beat is still filed as a standby's: it counts.
           interpreterBeatAt: beat?.attempt === record.bridgeAttempt ? beat.at : standby?.attempt === record.bridgeAttempt ? standby.at : undefined,
           requestedAt: asked?.attempt === record.bridgeAttempt ? asked.at : undefined,
@@ -743,7 +788,9 @@ export class Desk {
     await this.liveness.requested(call.id, attempt, this.now());
     try {
       const language = isLang(call.brief?.language) ? call.brief.language : undefined;
-      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt, ...(language ? { language } : {}), ...(call.pack ? { pack: call.pack } : {}) });
+      // A replacement or a standby for an in-person session listens to the tablet's two mics, not a phone leg.
+      const inPerson = call.direction === 'in_person' ? { inPerson: true } : {};
+      await this.lk.dispatchInterpreter(call.room, { callId: call.id, attempt, ...(language ? { language } : {}), ...(call.pack ? { pack: call.pack } : {}), ...inPerson });
     } catch (err) {
       // The reconciler sees no heartbeat within its join limit and asks again.
       console.error(`call ${call.id}: dispatching interpreter ${attempt} failed`, err);
@@ -753,6 +800,7 @@ export class Desk {
   private async forget(call: CallRecord): Promise<void> {
     await this.liveness.forget(call.id);
     this.watching.delete(call.id);
+    this.tabletGone.delete(call.id);
     this.intakeSent.delete(call.id);
     await this.lk.deleteRoom(call.room); // only the API deletes rooms
   }

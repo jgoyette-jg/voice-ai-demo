@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { meterTransition, type UsageEvent } from './billing.ts';
-import { Brief, transition, type Call, type CallEvent, type CallEventBody, type CallState } from '@desk/domain';
+import { Brief, transition, type Call, type CallEvent, type CallDirection, type CallEventBody, type CallState } from '@desk/domain';
 import pg from 'pg';
 
 export interface CallRecord extends Call {
@@ -12,7 +12,7 @@ export interface CallRecord extends Call {
   operatorName?: string | null;
   /** The pack version this call was pinned to when it started. */
   pack: { id: string; version: number } | null;
-  direction: 'inbound' | 'outbound';
+  direction: CallDirection;
   room: string;
   version: number;
   createdAt: Date;
@@ -48,7 +48,7 @@ export interface CallQuery {
   org: OrgScope;
   includeEnded?: boolean;
   state?: CallState;
-  direction?: 'inbound' | 'outbound';
+  direction?: CallDirection;
   operatorId?: string;
   endReason?: string;
   packId?: string;
@@ -87,7 +87,7 @@ export type ApplyResult =
 
 interface Row {
   id: string;
-  direction: 'inbound' | 'outbound';
+  direction: CallDirection;
   room: string;
   state: CallState;
   operator_id: string | null;
@@ -189,7 +189,7 @@ export class Store {
     });
   }
 
-  async create(direction: 'inbound' | 'outbound', room?: string): Promise<CallRecord> {
+  async create(direction: CallDirection, room?: string): Promise<CallRecord> {
     const id = randomUUID();
     await this.pool.query(
       'INSERT INTO calls (id, direction, room) VALUES ($1, $2, $3)',
@@ -200,7 +200,7 @@ export class Store {
   }
 
   /** Idempotent: a worker that retries, or two workers for one room, get the same call. */
-  async createForRoom(direction: 'inbound' | 'outbound', room: string, at = new Date()): Promise<CallRecord> {
+  async createForRoom(direction: CallDirection, room: string, at = new Date()): Promise<CallRecord> {
     const { rows } = await this.pool.query<{ id: string }>(
       `INSERT INTO calls (id, direction, room, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)
        ON CONFLICT (room) DO UPDATE SET room = excluded.room RETURNING id`,

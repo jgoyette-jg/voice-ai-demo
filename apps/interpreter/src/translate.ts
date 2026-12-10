@@ -1,4 +1,4 @@
-import { type Finding, type Lang, languageName } from '@desk/domain';
+import { type Comparison, type Finding, type Guard, type Lang, languageName } from '@desk/domain';
 import { BUILT_IN, glossaryText, guardFor, keepRule, type PackBody } from '@desk/packs';
 import { llm } from '@livekit/agents';
 
@@ -109,12 +109,27 @@ export async function guardedTranslate(
       if (i === 1) return { voice: false, reasons: ['no translation came back (the translation service failed)'], attempts, found: [], empty: true };
       continue;
     }
-    const result = g.compare(source, g.extract(text, r.to));
+    const whole = g.compare(source, g.extract(text, r.to));
+    const result = whole.blocking.length ? whole : (eachSentence(g, r, text) ?? whole);
     if (result.blocking.length === 0) return { voice: true, text, advisory: result.advisory, retried: i > 0, found: result.found };
     correction = `Your previous translation changed critical details (${result.blocking.join('; ')}). Translate again and keep every number, unit, identifier and ${g.rules.termLabel} name exactly as in the original.`;
     if (i === 1) return { voice: false, reasons: result.blocking, attempts, found: result.found.filter((f) => f.blocking), empty: false };
   }
   return { voice: false, reasons: ['unreachable'], attempts, found: [], empty: false };
+}
+
+/** "Take 2.5 mg. Then rest." is two: a mark inside a number ends nothing. */
+const sentencesOf = (text: string) => text.trim().split(/(?<=[.?!])\s+/);
+
+/**
+ * A push-to-talk turn may be several sentences, and the comparison is of sets: a turn whose two doses
+ * traded places would have the same ones. When the translation has as many sentences as the source, each
+ * is compared with its own. The first that differs, or undefined when none does or they do not line up.
+ */
+function eachSentence(g: Guard, r: TranslationRequest, translation: string): Comparison | undefined {
+  const [from, to] = [sentencesOf(r.text), sentencesOf(translation)];
+  if (from.length < 2 || from.length !== to.length) return undefined;
+  return from.map((s, i) => g.compare(g.extract(s, r.from), g.extract(to[i]!, r.to))).find((c) => c.blocking.length > 0);
 }
 
 /** After a sentence without critical details was spoken: did the translation invent any? */

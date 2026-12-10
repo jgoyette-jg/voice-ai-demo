@@ -21,6 +21,7 @@ import { useMediaQuery } from './lib/media.ts';
 const PAGES: Record<Area, LazyExoticComponent<ComponentType>> = {
   Desk: lazy(() => import('./pages/Desk/index.tsx')),
   LiveCall: lazy(() => import('./pages/LiveCall/index.tsx')),
+  InPerson: lazy(() => import('./pages/InPerson/index.tsx')),
   History: lazy(() => import('./pages/History/index.tsx')),
   Outbound: lazy(() => import('./pages/Outbound/index.tsx')),
   Packs: lazy(() => import('./pages/Packs/index.tsx')),
@@ -35,6 +36,7 @@ const PAGE_TITLES: Record<RouteName, string> = {
   desk: 'Calls',
   'call.live': 'On a call',
   'call.wrapup': 'Wrap-up',
+  'in-person': 'In person',
   history: 'Call history',
   'history.call': 'Call record',
   callbacks: 'Callbacks',
@@ -144,6 +146,17 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen]);
   const PageComponent = route ? PAGES[route.area] : null;
+
+  // In person, the tablet is the whole screen: no header or nav for a patient to touch by mistake.
+  if (route?.area === 'InPerson' && !redirect && PageComponent) {
+    return (
+      <main id="main" className="app-tablet" tabIndex={-1}>
+        <Suspense fallback={<LoadingState />}>
+          <PageComponent key={route.area} />
+        </Suspense>
+      </main>
+    );
+  }
 
   return (
     <div className={['app', onCallRoute && 'is-workspace'].filter(Boolean).join(' ')}>

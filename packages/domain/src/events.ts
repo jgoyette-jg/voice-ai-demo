@@ -18,6 +18,8 @@ export const CallEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('ai_joined') }),
   z.object({ ...base, type: z.literal('person_requested'), brief: Brief }),
   z.object({ ...base, type: z.literal('claimed'), operatorId: z.string().min(1) }),
+  // An in-person session opened on a tablet: held by the staff member who opened it (docs/in-person.md).
+  z.object({ ...base, type: z.literal('in_person_started'), operatorId: z.string().min(1), brief: Brief }),
   z.object({ ...base, type: z.literal('bridge_requested'), attempt: z.number().int().min(1) }),
   z.object({ ...base, type: z.literal('bridge_ready'), attempt: z.number().int().min(1) }),
   z.object({ ...base, type: z.literal('bridge_lost'), attempt: z.number().int().min(1) }),
