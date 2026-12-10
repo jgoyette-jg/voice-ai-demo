@@ -113,6 +113,27 @@ export class Guard {
   }
 
   /**
+   * Whether the word before `i` ("one", "una") counts something: a unit follows ("one tablet"), perhaps
+   * after the strength or the name of what is counted ("one fifteen milligram tablet", "one metformin
+   * tablet"). A number alone is not enough: "take this one fifteen minutes before" counts nothing.
+   */
+  private countsAt(toks: string[], i: number, lang: Lang): boolean {
+    if (this.unitAt(toks, i)) return true;
+    const L: LanguageSupport = LANGUAGES[lang];
+    let j = i;
+    const digits = /^\d/.test(toks[j] ?? '');
+    if (digits || L.numbers.has(toks[j] ?? '')) {
+      const after = digits ? j + 1 : readSpoken(toks, j, L).next;
+      const strength = this.unitAt(toks, after);
+      if (!strength) return false;
+      j = after + strength.len;
+    }
+    const term = this.terms.get(lang)!.find(([p]) => at(toks, j, p));
+    if (term) j += term[0].length;
+    return j > i && this.unitAt(toks, j) !== undefined;
+  }
+
+  /**
    * "nineteen seventy-eight" as 1978, "twenty twenty-four" as 2024, "nineteen oh five" as 1905: only
    * after a month or a year cue ("born", "since"), with a first pair of 13 to 20 (no twelve-hour clock
    * time starts there), and no unit after it ("in fifteen twenty minutes" stays 15 and 20).
@@ -164,7 +185,7 @@ export class Guard {
         afterNumber = i;
       } else if (L.numbers.has(tok)) {
         const { value, next } = this.spokenYear(toks, i, L) ?? readSpoken(toks, i, L);
-        const bareArticle = L.ambiguous.includes(tok) && next === i + 1 && !this.unitAt(toks, next);
+        const bareArticle = L.ambiguous.includes(tok) && next === i + 1 && !this.countsAt(toks, next, lang);
         if (!bareArticle) numbers.push(canonical(value));
         i = next;
         if (!bareArticle) afterNumber = i;
